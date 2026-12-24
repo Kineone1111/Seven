@@ -7,14 +7,27 @@ const { WebSocketServer } = require('ws');
 
 const PORT = process.env.PORT || 3000;
 
-// Serve index.html for any normal web request
+// Only these files are public. Anything else gets the game page.
+const FILES = {
+  '/manifest.json': 'application/manifest+json',
+  '/icon.svg': 'image/svg+xml',
+  '/icon-192.png': 'image/png',
+  '/icon-512.png': 'image/png',
+  '/apple-touch-icon.png': 'image/png',
+  '/solo-chords.html': 'text/html; charset=utf-8'
+};
+
 const server = http.createServer((req, res) => {
-  fs.readFile(path.join(__dirname, 'index.html'), (err, data) => {
+  const pathname = req.url.split('?')[0];
+  const known = Object.hasOwn(FILES, pathname);
+  const file = known ? pathname.slice(1) : 'index.html';
+  const type = known ? FILES[pathname] : 'text/html; charset=utf-8';
+  fs.readFile(path.join(__dirname, file), (err, data) => {
     if (err) {
       res.writeHead(500);
       return res.end('Could not load the page.');
     }
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.writeHead(200, { 'Content-Type': type });
     res.end(data);
   });
 });
