@@ -64,16 +64,15 @@ resize();
 window.addEventListener('resize', resize);
 
 /* ---------- Colour ----------
-   Each session gets one calm theme, hand-picked to sit well together.
-   Every comet takes one of that theme's hues, so the screen stays in one family. */
-const THEMES = [
-  { name: 'dusk',  hues: [262, 292, 330], sat: 45, mistHue: 285 },
-  { name: 'sea',   hues: [172, 192, 212], sat: 40, mistHue: 195 },
-  { name: 'ember', hues: [16, 30, 42],    sat: 55, mistHue: 25 },
-  { name: 'moss',  hues: [88, 110, 42],   sat: 35, mistHue: 100 }
-];
-const THEME = pick(THEMES);
-const paletteHue = () => pick(THEME.hues) + rand(-5, 5);
+   One deep ocean theme: deep blues and turquoise in the trails, with white
+   at the heart of each comet. Every comet takes one of these hues. */
+const THEME = {
+  name: 'ocean',
+  hues: [212, 192, 180],   // deep blue, turquoise, sea-green
+  sat: 60,
+  mistHue: 210             // the mist is a deep blue-black
+};
+const paletteHue = () => pick(THEME.hues) + rand(-4, 4);
 
 /* ---------- Invisible weather ---------- */
 const F = {};
