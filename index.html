@@ -2,29 +2,48 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Finger Trails</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Trails">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; font-family: system-ui, sans-serif; }
-  canvas { display: block; width: 100%; height: 100%; }
-  #status {
-    position: fixed; top: 14px; left: 0; right: 0; text-align: center;
-    color: #888; font-size: 14px; pointer-events: none; transition: opacity 1s;
+  canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: block; }
+  #m { z-index: 0; }
+  #c { z-index: 1; }
+  #label {
+    position: fixed; top: 14px; left: 0; right: 0; text-align: center; z-index: 2;
+    color: #666; font-size: 14px; pointer-events: none;
+  }
+  #fs {
+    position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 10px; z-index: 2;
+    background: rgba(255,255,255,0.06); color: #888; border: 1px solid #333;
+    border-radius: 999px; padding: 6px 12px; font-size: 13px;
   }
 </style>
 </head>
 <body>
+<canvas id="m"></canvas>
 <canvas id="c"></canvas>
-<div id="status">Connecting…</div>
+<div id="label">Connecting…</div>
+<button id="fs">Full screen</button>
 <script>
 const TAU = Math.PI * 2;
-const TAIL_LENGTH = 40;
-const MAX_MOTES = 600;
-const MAX_SPEED = 12;
+const TAIL_LENGTH = 60;
+const MAX_MOTES = 200;
+const MAX_SPEED = 6;
 const c = document.getElementById('c');
 const ctx = c.getContext('2d');
-const statusEl = document.getElementById('status');
+const mc = document.getElementById('m');
+const mctx = mc.getContext('2d');
+const labelEl = document.getElementById('label');
 let w, h, dpr;
+let mw, mh, mist, mistTmp, mistCanvas, mistCtx;
+const CELL = 10;
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
@@ -33,53 +52,124 @@ function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
   w = window.innerWidth;
   h = window.innerHeight;
-  c.width = w * dpr;
-  c.height = h * dpr;
+  for (const cv of [c, mc]) {
+    cv.width = w * dpr;
+    cv.height = h * dpr;
+  }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, w, h);
+  mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  initMist();
 }
 resize();
 window.addEventListener('resize', resize);
 
-function setStatus(text, fadeOut) {
-  statusEl.textContent = text;
-  statusEl.style.opacity = 1;
-  if (fadeOut) setTimeout(() => { statusEl.style.opacity = 0; }, 3000);
-}
+/* ---------- Colour ----------
+   Every session gets its own random colour scheme, and every comet its own colour. */
+const sessionHue = rand(0, 360);
+const paletteHue = () => rand(0, 360);
 
-/* ---------- Invisible weather ----------
-   Every session gets its own random field: wind, a swirl around a moving
-   centre, gravity, drag and sometimes a hidden attractor. The field drifts
-   to new random values every 8 to 20 seconds, so the physics never settles. */
-const F = {};   // what is acting right now (eases toward T)
-const T = {};   // where it is heading
+/* ---------- Invisible weather ---------- */
+const F = {};
+const T = {};
 let weatherTimer = null;
 
 function newWeather() {
-  T.wx = rand(-0.03, 0.03);
-  T.wy = rand(-0.02, 0.04);
-  T.gx = rand(-0.01, 0.01);
-  T.gy = rand(-0.005, 0.02);
-  T.swirl = rand(-0.0003, 0.0003);
+  T.wx = rand(-0.012, 0.012);
+  T.wy = rand(-0.008, 0.016);
+  T.gx = rand(-0.004, 0.004);
+  T.gy = rand(-0.002, 0.008);
+  T.swirl = rand(-0.00012, 0.00012);
   T.cx = rand(0.2, 0.8) * w;
   T.cy = rand(0.2, 0.8) * h;
-  T.drag = rand(0.985, 0.996);
+  T.drag = rand(0.988, 0.997);
   T.ax = rand(0.1, 0.9) * w;
   T.ay = rand(0.1, 0.9) * h;
-  T.attract = Math.random() < 0.5 ? 0 : rand(0.0005, 0.0015);
+  T.attract = Math.random() < 0.3 ? rand(0.0004, 0.001) : 0;
   T.mul = 1;
   clearTimeout(weatherTimer);
-  weatherTimer = setTimeout(newWeather, rand(8000, 20000));
+  weatherTimer = setTimeout(newWeather, rand(15000, 30000));
 }
 newWeather();
 Object.assign(F, T);
 
 function easeField() {
-  for (const k in T) F[k] += (T[k] - F[k]) * 0.01;
+  for (const k in T) F[k] += (T[k] - F[k]) * 0.005;
 }
 
-/* ---------- Motes: the particles that drift in the field ---------- */
+/* ---------- Living mist ----------
+   Mist rises only where fingers and their motes have been, then sinks back to black. */
+function initMist() {
+  mw = Math.ceil(w / CELL);
+  mh = Math.ceil(h / CELL);
+  mist = new Float32Array(mw * mh);
+  mistTmp = new Float32Array(mw * mh);
+  mistCanvas = document.createElement('canvas');
+  mistCanvas.width = mw;
+  mistCanvas.height = mh;
+  mistCtx = mistCanvas.getContext('2d');
+}
+
+function addMist(x, y, amount, r) {
+  const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const X = cx + dx, Y = cy + dy;
+      if (X < 0 || Y < 0 || X >= mw || Y >= mh) continue;
+      const falloff = 1 - Math.hypot(dx, dy) / (r + 1);
+      if (falloff > 0) {
+        const k = Y * mw + X;
+        mist[k] = Math.min(1, mist[k] + amount * falloff);
+      }
+    }
+  }
+}
+
+function stepMist() {
+  for (const cm of comets.values()) {
+    if (cm.points.length) addMist(cm.points[0].x, cm.points[0].y, 0.08, 3);
+  }
+  for (let i = 0; i < motes.length; i += 3) {
+    addMist(motes[i].x, motes[i].y, 0.03, 1);
+  }
+  for (let y = 0; y < mh; y++) {
+    for (let x = 0; x < mw; x++) {
+      const k = y * mw + x;
+      const l = x > 0 ? mist[k - 1] : 0, r = x < mw - 1 ? mist[k + 1] : 0;
+      const u = y > 0 ? mist[k - mw] : 0, d = y < mh - 1 ? mist[k + mw] : 0;
+      mistTmp[k] = (mist[k] * 0.6 + (l + r + u + d) * 0.1) * 0.95;
+    }
+  }
+  [mist, mistTmp] = [mistTmp, mist];
+}
+
+function hsl2rgb(hd, s, l) {
+  hd = ((hd % 360) + 360) % 360;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => {
+    const k = (n + hd / 30) % 12;
+    return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+  };
+  return [f(0) * 255, f(8) * 255, f(4) * 255];
+}
+
+function renderMist() {
+  const img = mistCtx.createImageData(mw, mh);
+  const [r, g, b] = hsl2rgb(sessionHue + Math.sin(hueDrift * 0.01) * 15, 0.7, 0.4);
+  for (let k = 0; k < mist.length; k++) {
+    img.data[k * 4] = r;
+    img.data[k * 4 + 1] = g;
+    img.data[k * 4 + 2] = b;
+    // Faint residue drops to true black
+    img.data[k * 4 + 3] = Math.pow(Math.max(0, mist[k] - 0.04), 1.3) * 90;
+  }
+  mistCtx.putImageData(img, 0, 0);
+  mctx.fillStyle = '#000';
+  mctx.fillRect(0, 0, w, h);
+  mctx.imageSmoothingEnabled = true;
+  mctx.drawImage(mistCanvas, 0, 0, w, h);
+}
+
+/* ---------- Motes ---------- */
 const motes = [];
 
 function burst(x, y, n, minSpeed, maxSpeed, hue) {
@@ -88,12 +178,14 @@ function burst(x, y, n, minSpeed, maxSpeed, hue) {
     motes.push({
       x, y, px: x, py: y,
       vx: Math.cos(a) * s, vy: Math.sin(a) * s,
-      life: 1, decay: rand(0.006, 0.02),
-      hue: hue === undefined ? rand(0, 360) : hue + rand(-20, 20)
+      life: 1, decay: rand(0.006, 0.014),
+      hue: hue === undefined ? paletteHue() : hue + rand(-8, 8)
     });
   }
   if (motes.length > MAX_MOTES) motes.splice(0, motes.length - MAX_MOTES);
 }
+
+let activeField = null;
 
 function updateMotes() {
   for (let i = motes.length - 1; i >= 0; i--) {
@@ -104,6 +196,19 @@ function updateMotes() {
     if (F.attract) {
       ax += (F.ax - m.x) * F.attract;
       ay += (F.ay - m.y) * F.attract;
+    }
+    if (activeField) {
+      const fx = m.x - activeField.x, fy = m.y - activeField.y;
+      const d = Math.hypot(fx, fy) || 1;
+      if (d < activeField.radius) {
+        if (activeField.mode === 'orbit') {
+          ax += (-fy / d) * 0.03 - (fx / d) * 0.01;
+          ay += (fx / d) * 0.03 - (fy / d) * 0.01;
+        } else {
+          ax -= fx * 0.002;
+          ay -= fy * 0.002;
+        }
+      }
     }
     m.vx = (m.vx + ax) * F.drag;
     m.vy = (m.vy + ay) * F.drag;
@@ -121,8 +226,8 @@ function updateMotes() {
 function drawMotes() {
   ctx.globalCompositeOperation = 'lighter';
   for (const m of motes) {
-    ctx.strokeStyle = `hsla(${(m.hue + hueDrift) % 360}, 100%, 70%, ${m.life * 0.8})`;
-    ctx.lineWidth = 1 + m.life * 2.5;
+    ctx.strokeStyle = `hsla(${m.hue}, 85%, 70%, ${m.life * 0.45})`;
+    ctx.lineWidth = 0.8 + m.life * 1.2;
     ctx.beginPath();
     ctx.moveTo(m.px, m.py);
     ctx.lineTo(m.x, m.y);
@@ -131,15 +236,18 @@ function drawMotes() {
   ctx.globalCompositeOperation = 'source-over';
 }
 
-/* ---------- Comets: the finger shapes ---------- */
-const comets = new Map();   // 'L<id>' = this phone, 'R<id>' = the other phone
+/* ---------- Connection ----------
+   'L<id>' = your fingers. 'R<id>' = the other person's fingers, sent over the server. */
+const comets = new Map();
 let hueDrift = 0;
 let frameCount = 0;
 let ws = null;
+let connected = false;
+let linkStatus = 'Connecting…';
 
 const room = new URLSearchParams(location.search).get('room');
 if (!room) {
-  setStatus('Add ?room=anything to the web address, and use the same word on both phones.');
+  linkStatus = 'Add ?room=anything to the web address, and use the same word on both phones.';
 } else {
   connect();
 }
@@ -147,42 +255,49 @@ if (!room) {
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   ws = new WebSocket(`${proto}://${location.host}/?room=${encodeURIComponent(room)}`);
-  ws.onclose = () => setStatus('Disconnected. Refresh to try again.');
+  ws.onclose = () => {
+    connected = false;
+    clearRemote();
+    linkStatus = 'Disconnected. Refresh to try again.';
+  };
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.type === 'joined') {
-      setStatus(m.others > 0 ? 'Connected to your person' : 'Waiting for your person…', m.others > 0);
+      connected = m.others > 0;
+      linkStatus = connected ? '' : 'Waiting for your person…';
     } else if (m.type === 'full') {
-      setStatus('This room already has two people.');
+      linkStatus = 'This room already has two people.';
     } else if (m.type === 'left') {
+      connected = false;
       clearRemote();
-      setStatus('Waiting for your person…');
+      linkStatus = 'Waiting for your person…';
     } else if (m.type === 'down') {
       onRemoteDown(m);
     } else if (m.type === 'move') {
       onRemoteMove(m);
     } else if (m.type === 'up') {
-      comets.delete('R' + m.id);
+      const cm = comets.get('R' + m.id);
+      if (cm) cm.released = true;
     }
   };
 }
 
 function clearRemote() {
   for (const key of [...comets.keys()]) {
-    if (key.startsWith('R')) comets.delete(key);
+    if (key[0] === 'R') comets.delete(key);
   }
 }
 
 function onRemoteDown(m) {
   const x = m.x * w, y = m.y * h;
-  comets.set('R' + m.id, { hue: rand(0, 360), points: [{ x, y }] });
-  burst(x, y, 12, 1, 4);
+  comets.set('R' + m.id, { hue: paletteHue(), points: [{ x, y }] });
+  burst(x, y, 6, 0.5, 2);
   if (navigator.vibrate) navigator.vibrate(15);
 }
 
 function onRemoteMove(m) {
   const cm = comets.get('R' + m.id);
-  if (!cm) return;
+  if (!cm || cm.released) return;
   cm.points.unshift({ x: m.x * w, y: m.y * h });
   if (cm.points.length > TAIL_LENGTH) cm.points.length = TAIL_LENGTH;
 }
@@ -195,22 +310,24 @@ function send(type, e) {
 }
 
 c.addEventListener('pointerdown', e => {
-  comets.set('L' + e.pointerId, { hue: rand(0, 360), points: [{ x: e.clientX, y: e.clientY }] });
-  burst(e.clientX, e.clientY, 8, 0.5, 2.5);
+  comets.set('L' + e.pointerId, { hue: paletteHue(), points: [{ x: e.clientX, y: e.clientY }] });
+  burst(e.clientX, e.clientY, 4, 0.5, 2);
   send('down', e);
 });
 
 c.addEventListener('pointermove', e => {
   const cm = comets.get('L' + e.pointerId);
-  if (cm) {
+  if (cm && !cm.released) {
     cm.points.unshift({ x: e.clientX, y: e.clientY });
     if (cm.points.length > TAIL_LENGTH) cm.points.length = TAIL_LENGTH;
   }
   send('move', e);
 });
 
+// A lifted finger's comet keeps its tail and burns away over a few seconds
 function lift(e) {
-  comets.delete('L' + e.pointerId);
+  const cm = comets.get('L' + e.pointerId);
+  if (cm) cm.released = true;
   send('up', e);
 }
 c.addEventListener('pointerup', lift);
@@ -221,9 +338,7 @@ function clearFaint() {
   const img = ctx.getImageData(0, 0, c.width, c.height);
   const d = img.data;
   for (let i = 0; i < d.length; i += 4) {
-    if (d[i] < 12 && d[i + 1] < 12 && d[i + 2] < 12) {
-      d[i] = 0; d[i + 1] = 0; d[i + 2] = 0;
-    }
+    if (d[i + 3] < 12) { d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0; }
   }
   ctx.putImageData(img, 0, 0);
 }
@@ -233,40 +348,163 @@ function drawComet(cm) {
   if (pts.length === 0) return;
   const head = pts[0];
   const speed = pts.length > 1 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0;
-  const hue = (cm.hue + speed * 0.6 + hueDrift) % 360;
-  const headR = 5 + Math.min(speed * 0.08, 10);
+  const hue = cm.hue + Math.sin(hueDrift * 0.01) * 12;
+  const headR = 8 + Math.min(speed * 0.06, 6);
 
-  ctx.lineCap = 'round';
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i], b = pts[i - 1];
-    const t = 1 - i / pts.length;
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.strokeStyle = `hsla(${hue}, 100%, ${55 + t * 30}%, ${t * 0.85})`;
-    ctx.lineWidth = Math.max(headR * t * 1.6, 0.5);
-    ctx.stroke();
+  // Two passes: a wide, faint halo under a narrower, brighter core
+  ctx.lineCap = 'butt';
+  for (const pass of [{ scale: 2.4, alpha: 0.18 }, { scale: 1, alpha: 0.6 }]) {
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i], b = pts[i - 1];
+      const t = 1 - i / pts.length;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.strokeStyle = `hsla(${hue}, 85%, ${55 + t * 20}%, ${Math.pow(t, 1.1) * pass.alpha})`;
+      ctx.lineWidth = Math.max(headR * 1.4 * Math.pow(t, 0.8) * pass.scale, 0.5);
+      ctx.stroke();
+    }
   }
 
-  const r = headR * 2.6;
+  const r = headR * 3;
   const g = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, r);
-  g.addColorStop(0, 'rgba(255, 255, 255, 1)');
-  g.addColorStop(0.25, `hsla(${hue}, 100%, 85%, 0.95)`);
-  g.addColorStop(0.6, `hsla(${hue}, 100%, 60%, 0.35)`);
-  g.addColorStop(1, `hsla(${hue}, 100%, 50%, 0)`);
+  g.addColorStop(0, `hsla(${hue}, 80%, 92%, 0.85)`);
+  g.addColorStop(0.3, `hsla(${hue}, 70%, 75%, 0.3)`);
+  g.addColorStop(1, `hsla(${hue}, 70%, 60%, 0)`);
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.arc(head.x, head.y, r, 0, TAU);
   ctx.fill();
 
-  // A moving head lets go of a few motes, which then drift on their own
-  if (speed > 1 && motes.length < MAX_MOTES) {
+  // Hot white core at the very head
+  ctx.fillStyle = `hsla(${hue}, 90%, 96%, 0.9)`;
+  ctx.beginPath();
+  ctx.arc(head.x, head.y, headR * 0.45, 0, TAU);
+  ctx.fill();
+
+  if (speed > 1.5 && frameCount % 4 === 0 && motes.length < MAX_MOTES && !cm.released) {
     motes.push({
       x: head.x, y: head.y, px: head.x, py: head.y,
-      vx: (pts[0].x - pts[1].x) * 0.2 + rand(-0.6, 0.6),
-      vy: (pts[0].y - pts[1].y) * 0.2 + rand(-0.6, 0.6),
-      life: 1, decay: rand(0.008, 0.02), hue
+      vx: (pts[0].x - pts[1].x) * 0.15 + rand(-0.3, 0.3),
+      vy: (pts[0].y - pts[1].y) * 0.15 + rand(-0.3, 0.3),
+      life: 1, decay: rand(0.006, 0.012), hue
     });
+  }
+}
+
+/* ---------- Finger chords ----------
+   The number of fingers on each phone makes a chord. 1 v 1 is the plain duet.
+   2 v 1 or 1 v 2: the pair spins the single comet's motes around them.
+   2 v 2:           a few soft threads join the two phones.
+   3 v 1 or 1 v 3: the three fingers become a gentle gravity well.
+   Nothing is explained. Each chord has its own buzz, and each new one is logged. */
+let chordKey = '';
+let threads = [];
+let noteUntil = 0;
+let lastTotal = 0;
+let lastCentroid = null;
+
+function headsOf(side) {
+  const out = [];
+  for (const [k, v] of comets) {
+    if (k[0] === side && v.points.length && !v.released) out.push(v.points[0]);
+  }
+  return out;
+}
+
+function centroid(pts) {
+  let x = 0, y = 0;
+  for (const p of pts) { x += p.x; y += p.y; }
+  return { x: x / pts.length, y: y / pts.length };
+}
+
+function loadFound() {
+  try { return JSON.parse(localStorage.getItem('ft-chords') || '[]'); } catch (e) { return []; }
+}
+
+function noteNewChord(key) {
+  const found = loadFound();
+  if (found.includes(key)) return;
+  found.push(key);
+  try { localStorage.setItem('ft-chords', JSON.stringify(found)); } catch (e) {}
+  labelEl.textContent = `New chord found: ${key.replace('v', ' v ')}`;
+  noteUntil = performance.now() + 2500;
+}
+
+function onChord(l, r) {
+  if (l === 0 || r === 0) return;
+  const key = `${l}v${r}`;
+  if (key !== '1v1') {
+    noteNewChord(key);
+    const mid = centroid([...headsOf('L'), ...headsOf('R')]);
+    burst(mid.x, mid.y, 14, 0.5, 2.5);
+  }
+  if (navigator.vibrate) {
+    if (key === '2v1' || key === '1v2') navigator.vibrate([10, 40, 10]);
+    else if (key === '2v2') navigator.vibrate([20]);
+    else if (key === '3v1' || key === '1v3') navigator.vibrate([30, 30, 30]);
+    else if (key === '1v1') navigator.vibrate([12]);
+  }
+}
+
+function updateChords() {
+  const L = headsOf('L'), R = headsOf('R');
+  const key = `${L.length}v${R.length}`;
+  if (key !== chordKey) {
+    onChord(L.length, R.length);
+    chordKey = key;
+  }
+
+  // When the last finger lifts, a soft closing pulse where the touch ended
+  const total = L.length + R.length;
+  if (total === 0 && lastTotal > 0 && lastCentroid) {
+    burst(lastCentroid.x, lastCentroid.y, 40, 0.5, 2);
+    if (navigator.vibrate) navigator.vibrate([8, 30, 8]);
+  }
+  if (total > 0) lastCentroid = centroid([...L, ...R]);
+  lastTotal = total;
+
+  if (performance.now() > noteUntil) {
+    labelEl.textContent = connected ? `You ${L.length} · Them ${R.length}` : linkStatus;
+  }
+
+  activeField = null;
+  threads = [];
+  if (L.length === 0 || R.length === 0) return;
+
+  if (L.length === 2 && R.length === 1) {
+    const m = centroid(L);
+    activeField = { x: m.x, y: m.y, radius: 240, mode: 'orbit' };
+    threads.push([L[0], L[1], 0.3]);
+  } else if (R.length === 2 && L.length === 1) {
+    const m = centroid(R);
+    activeField = { x: m.x, y: m.y, radius: 240, mode: 'orbit' };
+    threads.push([R[0], R[1], 0.3]);
+  }
+
+  if (L.length === 3 && R.length === 1) {
+    const m = centroid(L);
+    activeField = { x: m.x, y: m.y, radius: 360, mode: 'well' };
+  } else if (R.length === 3 && L.length === 1) {
+    const m = centroid(R);
+    activeField = { x: m.x, y: m.y, radius: 360, mode: 'well' };
+  }
+
+  if (L.length >= 2 && R.length >= 2) {
+    for (const a of L) for (const b of R) threads.push([a, b, 0.12]);
+  }
+}
+
+function drawThreads() {
+  if (!threads.length) return;
+  ctx.lineCap = 'round';
+  ctx.lineWidth = 1;
+  for (const [a, b, alpha] of threads) {
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.strokeStyle = `hsla(${sessionHue + 40}, 85%, 85%, ${alpha})`;
+    ctx.stroke();
   }
 }
 
@@ -274,12 +512,10 @@ function drawComet(cm) {
 let lastMeet = 0;
 function checkMeetings(now) {
   if (now - lastMeet < 3000) return;
-  const mine = [...comets].filter(([k]) => k[0] === 'L').map(([, v]) => v.points[0]).filter(Boolean);
-  const theirs = [...comets].filter(([k]) => k[0] === 'R').map(([, v]) => v.points[0]).filter(Boolean);
-  for (const a of mine) {
-    for (const b of theirs) {
+  for (const a of headsOf('L')) {
+    for (const b of headsOf('R')) {
       if (Math.hypot(a.x - b.x, a.y - b.y) < 80) {
-        burst((a.x + b.x) / 2, (a.y + b.y) / 2, 60, 2, 5);
+        burst((a.x + b.x) / 2, (a.y + b.y) / 2, 30, 1, 3);
         lastMeet = now;
         return;
       }
@@ -288,45 +524,74 @@ function checkMeetings(now) {
 }
 
 /* ---------- Rare surprises ----------
-   Every 20 to 70 seconds, one of these happens, chosen at random. */
+   Every 25 to 80 seconds, one of these happens, chosen at random. */
 function surprise() {
   const kind = pick(['bloom', 'flip', 'orbit', 'storm', 'still']);
   if (kind === 'bloom') {
-    burst(rand(0.2, 0.8) * w, rand(0.2, 0.8) * h, 120, 2, 6);
+    burst(rand(0.2, 0.8) * w, rand(0.2, 0.8) * h, 60, 1, 3);
   } else if (kind === 'flip') {
-    T.mul = -1;                              // the wind and gravity reverse
-    setTimeout(() => { T.mul = 1; }, 5000);
+    T.mul = -1;
+    setTimeout(() => { T.mul = 1; }, 6000);
   } else if (kind === 'orbit') {
-    T.ax = rand(0.2, 0.8) * w;               // a hidden point pulls everything into a spiral
+    T.ax = rand(0.2, 0.8) * w;
     T.ay = rand(0.2, 0.8) * h;
-    T.attract = 0.0025;
-    setTimeout(newWeather, 6000);
+    T.attract = 0.0008;
+    setTimeout(newWeather, 8000);
   } else if (kind === 'storm') {
-    hueDrift += rand(60, 200);               // every colour jumps at once
-    burst(rand(0, w), rand(0, h), 40, 1, 4);
+    hueDrift += rand(30, 90);
+    burst(rand(0, w), rand(0, h), 20, 0.5, 2);
   } else if (kind === 'still') {
-    T.drag = 0.9995;                         // everything hangs in the air, then rushes off
+    T.drag = 0.9996;
     T.wx = T.wy = T.gx = T.gy = T.swirl = 0;
-    setTimeout(newWeather, 2500);
+    setTimeout(newWeather, 3000);
   }
-  setTimeout(surprise, rand(20000, 70000));
+  setTimeout(surprise, rand(25000, 80000));
 }
-setTimeout(surprise, rand(20000, 70000));
+setTimeout(surprise, rand(25000, 80000));
+
+/* ---------- Full screen ----------
+   Android browsers allow it on a tap. iPhone doesn't, so use Add to Home Screen there. */
+const fsBtn = document.getElementById('fs');
+if (!document.fullscreenEnabled) {
+  fsBtn.style.display = 'none';
+} else {
+  fsBtn.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() => {});
+  });
+}
 
 /* ---------- Main loop ---------- */
 function frame(now) {
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.006)';
+  stepMist();
+  renderMist();
+
+  // Light afterglow that fades quickly, with a frequent cleanup so faint
+  // residue can't hang around as grey
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.03)';
   ctx.fillRect(0, 0, w, h);
-  if (++frameCount % 90 === 0) clearFaint();
+  ctx.globalCompositeOperation = 'source-over';
+  if (++frameCount % 4 === 0) clearFaint();
 
   easeField();
+  updateChords();
   updateMotes();
   checkMeetings(now);
   drawMotes();
+  drawThreads();
 
+  // Released comets burn away from the tail end
+  for (const [k, cm] of comets) {
+    if (cm.released) {
+      if (frameCount % 3 === 0) cm.points.pop();
+      if (!cm.points.length) comets.delete(k);
+    }
+  }
   for (const cm of comets.values()) drawComet(cm);
 
-  hueDrift += 0.2;
+  hueDrift += 0.05;
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
