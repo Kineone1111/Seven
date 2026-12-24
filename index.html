@@ -1,9 +1,10 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Finger Trails</title>
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Trails">
@@ -12,40 +13,49 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; font-family: system-ui, sans-serif; }
-  canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: block; }
-  #m { z-index: 0; }
-  #c { z-index: 1; }
-  #label {
-    position: fixed; top: 14px; left: 0; right: 0; text-align: center; z-index: 2;
-    color: #666; font-size: 14px; pointer-events: none;
-  }
-  #fs {
-    position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 10px; z-index: 2;
-    background: rgba(255,255,255,0.06); color: #888; border: 1px solid #333;
-    border-radius: 999px; padding: 6px 12px; font-size: 13px;
-  }
-  #gate { position: fixed; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.72); }
-  #gate[hidden], .step[hidden] { display: none; }
-  .step { text-align: center; color: #ccc; font-family: system-ui, sans-serif; max-width: 320px; padding: 24px; }
-  .lead { font-size: 18px; margin: 0 0 18px; }
-  .small { font-size: 13px; color: #777; }
-  .btn { display: block; width: 100%; box-sizing: border-box; margin: 10px 0; padding: 12px; border-radius: 999px; border: 1px solid #333; background: rgba(255,255,255,0.06); color: #ccc; font-size: 16px; }
-  .btn.primary { border-color: #888; color: #fff; }
-  .code { font-size: 28px; letter-spacing: 3px; color: #fff; font-family: ui-monospace, monospace; }
-  #join-input { width: 100%; box-sizing: border-box; padding: 12px; font-size: 18px; text-align: center; background: #111; color: #fff; border: 1px solid #333; border-radius: 12px; text-transform: uppercase; letter-spacing: 2px; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; font-family: system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  [hidden] { display: none !important; }
+  #label { position: fixed; top: calc(60px + env(safe-area-inset-top)); left: 24px; right: 24px; text-align: center; z-index: 2;
+    color: #c9a27c; font-size: 15px; pointer-events: none; opacity: 0; transition: opacity 1s; }
+  #label.on { opacity: 1; }
+  .corner { position: fixed; top: calc(10px + env(safe-area-inset-top)); z-index: 2; background: none; border: 0; color: #a58365;
+    padding: 12px; font: inherit; font-size: 14px; transition: opacity .6s; }
+  #fs { right: 8px; } #leave { left: 8px; }
+  #solo { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 2; text-align: center;
+    color: #a58365; font-size: 14px; transition: opacity .6s; pointer-events: none; }
+  #solo button { pointer-events: auto; width: 48px; height: 48px; margin: 0 4px; border-radius: 50%; border: 0; background: #392c23; color: #e9cfb4; font: inherit; font-size: 17px; }
+  #solo button.on { background: #e47b12; color: #000; }
+  .quiet .corner, .quiet #solo { opacity: 0; pointer-events: none; }
+  .quiet #solo button { pointer-events: none; }
+  #gate { position: fixed; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; }
+  .step { text-align: center; color: #f3dfca; width: min(320px, 86vw); }
+  .lead { font-size: 21px; line-height: 1.35; margin: 0 0 24px; }
+  .small { font-size: 14px; color: #b89474; margin: -12px 0 24px; }
+  .btn { display: block; width: 100%; margin: 12px 0; padding: 15px; border-radius: 999px; border: 0; background: #392c23; color: #f3dfca; font: inherit; font-size: 17px; }
+  .btn.primary { background: #e47b12; color: #000; font-weight: 600; }
+  .btn.text { background: none; color: #b89474; }
+  .code { font-size: 30px; letter-spacing: 3px; font-family: ui-monospace, monospace; margin: 0 0 24px; -webkit-user-select: text; user-select: text; }
+  #join-input { width: 100%; box-sizing: border-box; padding: 14px; font-size: 20px; text-align: center; background: #143a33; color: #fff;
+    border: 0; border-radius: 14px; text-transform: uppercase; letter-spacing: 2px; -webkit-user-select: text; user-select: text; }
+  #join-input::placeholder { color: #8fb0a8; }
 </style>
 </head>
 <body>
-<canvas id="m"></canvas>
 <canvas id="c"></canvas>
-<div id="label">Connecting…</div>
-<button id="fs">Full screen</button>
+<div id="label" role="status"></div>
+<button id="leave" class="corner" hidden>Leave room</button>
+<button id="fs" class="corner" hidden>Full screen</button>
+<div id="solo" hidden>Their fingers
+  <button data-n="1" class="on">1</button><button data-n="2">2</button><button data-n="3">3</button>
+</div>
 <div id="gate" hidden>
   <div id="step-start" class="step">
     <p class="lead">Touch the screen together, from anywhere.</p>
     <button class="btn primary" id="gift-start">Send a gift</button>
     <button class="btn" id="have-code">I have a code</button>
+    <button class="btn text" id="go-solo">Try it on your own</button>
   </div>
   <div id="step-pay" class="step" hidden>
     <p class="lead">A gift for your person: £7</p>
@@ -59,624 +69,523 @@
   </div>
   <div id="step-join" class="step" hidden>
     <p class="lead">Enter the code they sent you</p>
-    <input id="join-input" maxlength="9" autocapitalize="characters" placeholder="ABCD-EFGH">
+    <input id="join-input" maxlength="32" autocapitalize="characters" autocomplete="off" aria-label="Room code" placeholder="ABCD-EFGH">
     <button class="btn primary" id="join-go">Join</button>
   </div>
 </div>
 <script>
+'use strict';
+const $ = id => document.getElementById(id);
 const TAU = Math.PI * 2;
-const TAIL_LENGTH = 60;
-const MAX_MOTES = 200;
-const MAX_SPEED = 6;
-const c = document.getElementById('c');
-const ctx = c.getContext('2d');
-const mc = document.getElementById('m');
-const mctx = mc.getContext('2d');
-const labelEl = document.getElementById('label');
-let w, h, dpr;
-let mw, mh, mist, mistTmp, mistCanvas, mistCtx;
-const CELL = 10;
-
 const rand = (a, b) => a + Math.random() * (b - a);
-const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const buzz = p => { if (navigator.vibrate) navigator.vibrate(p); };
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (e) {} }
+};
 
+/* ---------- Things to tune ---------- */
+const TAIL_SECONDS = 4;      // how long a trail lasts
+const HEAD_SIZE = 15;        // comet thickness at the head
+const SMOKE_SECONDS = 1.5;   // how quickly smoke sinks back into black
+const MAX_EMBERS = 140;
+
+/* Each trail cools as it ages, from cream at the head to nearly black.
+   0 = you (amber), 1 = them (coral), 2 = the rare blush. */
+const RAMPS = [
+  [[255,244,222],[255,196,96],[228,123,18],[150,58,10],[57,30,18]],
+  [[255,238,226],[255,164,120],[226,84,58],[142,36,44],[52,20,26]],
+  [[255,240,240],[255,172,176],[214,84,122],[116,40,88],[40,18,40]]
+];
+const SMOKE = [[228,110,22],[214,62,48]];
+const SHADES = 28;
+
+function rampAt(r, t) {
+  const x = clamp(t, 0, 0.9999) * (r.length - 1), i = Math.floor(x), f = x - i;
+  return r[i].map((v, k) => Math.round(v + (r[i + 1][k] - v) * f));
+}
+function glowSprite(rgb, size) {
+  const s = document.createElement('canvas'); s.width = s.height = size;
+  const g = s.getContext('2d'), h = size / 2, q = g.createRadialGradient(h, h, 0, h, h, h);
+  for (let i = 0; i <= 10; i++) {
+    const d = i / 10;
+    q.addColorStop(d, `rgba(${rgb},${i === 10 ? 0 : Math.exp(-d * d * 5)})`);
+  }
+  g.fillStyle = q; g.fillRect(0, 0, size, size);
+  return s;
+}
+const SPRITES = RAMPS.map(r => Array.from({ length: SHADES }, (_, i) => glowSprite(rampAt(r, i / (SHADES - 1)), 64)));
+const CREAM = glowSprite([255, 236, 208], 128);
+
+/* ---------- Canvas ---------- */
+const c = $('c'), ctx = c.getContext('2d', { alpha: false });
+let w, h, dpr;
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
-  w = window.innerWidth;
-  h = window.innerHeight;
-  for (const cv of [c, mc]) {
-    cv.width = w * dpr;
-    cv.height = h * dpr;
-  }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  initMist();
+  w = window.innerWidth; h = window.innerHeight;
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  initSmoke();
 }
-resize();
-window.addEventListener('resize', resize);
-
-/* ---------- Colour ----------
-   One warm theme: amber, coral and gold in the trails, with cream white at
-   the heart of each comet. Every comet takes one of these hues. */
-const THEME = {
-  name: 'warm',
-  hues: [30, 12, 44],      // amber, coral, gold
-  sat: 62,
-  mistHue: 20              // the mist is a deep ember brown-red
-};
-const paletteHue = () => pick(THEME.hues) + rand(-4, 4);
-
-/* ---------- Invisible weather ---------- */
-const F = {};
-const T = {};
-let weatherTimer = null;
-
-function newWeather() {
-  T.wx = rand(-0.012, 0.012);
-  T.wy = rand(-0.008, 0.016);
-  T.gx = rand(-0.004, 0.004);
-  T.gy = rand(-0.002, 0.008);
-  T.swirl = rand(-0.00012, 0.00012);
-  T.cx = rand(0.2, 0.8) * w;
-  T.cy = rand(0.2, 0.8) * h;
-  T.drag = rand(0.988, 0.997);
-  T.ax = rand(0.1, 0.9) * w;
-  T.ay = rand(0.1, 0.9) * h;
-  T.attract = Math.random() < 0.3 ? rand(0.0004, 0.001) : 0;
-  T.mul = 1;
-  clearTimeout(weatherTimer);
-  weatherTimer = setTimeout(newWeather, rand(15000, 30000));
-}
-newWeather();
-Object.assign(F, T);
-
-function easeField() {
-  for (const k in T) F[k] += (T[k] - F[k]) * 0.005;
+function stamp(img, x, y, r, a) {
+  if (a < 0.004) return;
+  ctx.globalAlpha = a > 1 ? 1 : a;
+  ctx.drawImage(img, x - r, y - r, r * 2, r * 2);
 }
 
-/* ---------- Living mist ----------
-   Mist rises only where fingers and their motes have been, then sinks back to black. */
-function initMist() {
-  mw = Math.ceil(w / CELL);
-  mh = Math.ceil(h / CELL);
-  mist = new Float32Array(mw * mh);
-  mistTmp = new Float32Array(mw * mh);
-  mistCanvas = document.createElement('canvas');
-  mistCanvas.width = mw;
-  mistCanvas.height = mh;
-  mistCtx = mistCanvas.getContext('2d');
+/* ---------- Smoke: a small real fluid ----------
+   Fingers push it, it curls by itself, and it always fades to true black.
+   Each person has their own smoke, so where they meet the colours blend. */
+let gw, gh, cell, U, V, U2, V2, A, B, A2, B2, P, P2, D, curl;
+let sim, simCtx, simImg, mid, midCtx;
+function initSmoke() {
+  cell = Math.max(w, h) / 100;
+  gw = Math.ceil(w / cell) + 2; gh = Math.ceil(h / cell) + 2;
+  [U, V, U2, V2, A, B, A2, B2, P, P2, D, curl] = Array.from({ length: 12 }, () => new Float32Array(gw * gh));
+  sim = document.createElement('canvas'); sim.width = gw; sim.height = gh;
+  simCtx = sim.getContext('2d'); simImg = simCtx.createImageData(gw, gh);
+  mid = document.createElement('canvas'); mid.width = gw * 4; mid.height = gh * 4;
+  midCtx = mid.getContext('2d'); midCtx.imageSmoothingQuality = 'high';
 }
-
-function addMist(x, y, amount, r) {
-  const cx = Math.floor(x / CELL), cy = Math.floor(y / CELL);
-  for (let dy = -r; dy <= r; dy++) {
-    for (let dx = -r; dx <= r; dx++) {
-      const X = cx + dx, Y = cy + dy;
-      if (X < 0 || Y < 0 || X >= mw || Y >= mh) continue;
-      const falloff = 1 - Math.hypot(dx, dy) / (r + 1);
-      if (falloff > 0) {
-        const k = Y * mw + X;
-        mist[k] = Math.min(1, mist[k] + amount * falloff);
-      }
+// Add push (in screen pixels a second) and smoke around a point
+function splat(x, y, vx, vy, a, b, radius) {
+  const cx = x / cell + 0.5, cy = y / cell + 0.5, r = radius / cell, R = Math.ceil(r * 2);
+  for (let j = Math.max(1, Math.floor(cy - R)); j <= Math.min(gh - 2, cy + R); j++)
+    for (let i = Math.max(1, Math.floor(cx - R)); i <= Math.min(gw - 2, cx + R); i++) {
+      const f = Math.exp(-((i - cx) ** 2 + (j - cy) ** 2) / (r * r)), k = j * gw + i;
+      U[k] += vx / cell * f; V[k] += vy / cell * f;
+      A[k] = Math.min(2, A[k] + a * f); B[k] = Math.min(2, B[k] + b * f);
     }
-  }
 }
-
-function stepMist() {
-  for (const cm of comets.values()) {
-    if (cm.points.length) addMist(cm.points[0].x, cm.points[0].y, 0.08, 3);
-  }
-  for (let i = 0; i < motes.length; i += 3) {
-    addMist(motes[i].x, motes[i].y, 0.03, 1);
-  }
-  for (let y = 0; y < mh; y++) {
-    for (let x = 0; x < mw; x++) {
-      const k = y * mw + x;
-      const l = x > 0 ? mist[k - 1] : 0, r = x < mw - 1 ? mist[k + 1] : 0;
-      const u = y > 0 ? mist[k - mw] : 0, d = y < mh - 1 ? mist[k + mw] : 0;
-      mistTmp[k] = (mist[k] * 0.6 + (l + r + u + d) * 0.1) * 0.95;
+function spin(x, y, strength, radius) {
+  const cx = x / cell + 0.5, cy = y / cell + 0.5, r = radius / cell;
+  for (let j = Math.max(1, Math.floor(cy - r)); j <= Math.min(gh - 2, cy + r); j++)
+    for (let i = Math.max(1, Math.floor(cx - r)); i <= Math.min(gw - 2, cx + r); i++) {
+      const dx = i - cx, dy = j - cy, d = Math.hypot(dx, dy) || 1;
+      if (d > r) continue;
+      const f = strength / cell * Math.sin(Math.PI * d / r) / d, k = j * gw + i;
+      U[k] -= dy * f; V[k] += dx * f;
     }
+}
+function advect(out, src, dt, keep, drop) {
+  for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) {
+    const k = j * gw + i;
+    const x = clamp(i - U[k] * dt, 0.5, gw - 1.5), y = clamp(j - V[k] * dt, 0.5, gh - 1.5);
+    const i0 = x | 0, j0 = y | 0, fx = x - i0, fy = y - j0, q = j0 * gw + i0;
+    const v = ((src[q] * (1 - fx) + src[q + 1] * fx) * (1 - fy) + (src[q + gw] * (1 - fx) + src[q + gw + 1] * fx) * fy) * keep;
+    out[k] = drop ? Math.max(0, v - drop) : v;
   }
-  [mist, mistTmp] = [mistTmp, mist];
 }
-
-function hsl2rgb(hd, s, l) {
-  hd = ((hd % 360) + 360) % 360;
-  const a = s * Math.min(l, 1 - l);
-  const f = n => {
-    const k = (n + hd / 30) % 12;
-    return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-  };
-  return [f(0) * 255, f(8) * 255, f(4) * 255];
-}
-
-function renderMist() {
-  const img = mistCtx.createImageData(mw, mh);
-  const [r, g, b] = hsl2rgb(THEME.mistHue + Math.sin(hueDrift * 0.01) * 6, 0.35, 0.22);
-  for (let k = 0; k < mist.length; k++) {
-    img.data[k * 4] = r;
-    img.data[k * 4 + 1] = g;
-    img.data[k * 4 + 2] = b;
-    // Faint residue drops to true black
-    img.data[k * 4 + 3] = Math.pow(Math.max(0, mist[k] - 0.04), 1.3) * 90;
+function stepSmoke(dt) {
+  const calm = still > 0 ? 0.9 : Math.exp(-dt / 1.6);
+  advect(U2, U, dt, calm, 0); advect(V2, V, dt, calm, 0);
+  [U, U2] = [U2, U]; [V, V2] = [V2, V];
+  // Keep small curls alive
+  for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) {
+    const k = j * gw + i; curl[k] = (V[k + 1] - V[k - 1] - U[k + gw] + U[k - gw]) * 0.5;
   }
-  mistCtx.putImageData(img, 0, 0);
-  mctx.fillStyle = '#000';
-  mctx.fillRect(0, 0, w, h);
-  mctx.imageSmoothingEnabled = true;
-  mctx.drawImage(mistCanvas, 0, 0, w, h);
+  for (let j = 2; j < gh - 2; j++) for (let i = 2; i < gw - 2; i++) {
+    const k = j * gw + i;
+    const nx = Math.abs(curl[k + 1]) - Math.abs(curl[k - 1]), ny = Math.abs(curl[k + gw]) - Math.abs(curl[k - gw]);
+    const f = 5 * dt * curl[k] / (Math.hypot(nx, ny) + 0.01);
+    const lift = (A[k] + B[k]) * 5 * dt * wind.dir;
+    U[k] += ny * f + wind.x * dt * wind.dir; V[k] -= nx * f + lift - wind.y * dt * wind.dir;
+  }
+  // Make the flow swirl rather than squash
+  for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) {
+    const k = j * gw + i; D[k] = (U[k + 1] - U[k - 1] + V[k + gw] - V[k - gw]) * 0.5;
+  }
+  P.fill(0); P2.fill(0);
+  for (let n = 0; n < 16; n++) {
+    for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) {
+      const k = j * gw + i; P2[k] = (P[k - 1] + P[k + 1] + P[k - gw] + P[k + gw] - D[k]) * 0.25;
+    }
+    [P, P2] = [P2, P];
+  }
+  for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) {
+    const k = j * gw + i;
+    U[k] = clamp(U[k] - (P[k + 1] - P[k - 1]) * 0.5, -90, 90);
+    V[k] = clamp(V[k] - (P[k + gw] - P[k - gw]) * 0.5, -90, 90);
+  }
+  const keep = Math.exp(-dt / SMOKE_SECONDS);
+  advect(A2, A, dt, keep, 0.03 * dt); advect(B2, B, dt, keep, 0.03 * dt);
+  [A, A2] = [A2, A]; [B, B2] = [B2, B];
+}
+function flowAt(x, y) {
+  const gx = clamp(x / cell + 0.5, 0, gw - 1.001), gy = clamp(y / cell + 0.5, 0, gh - 1.001);
+  const i = gx | 0, j = gy | 0, fx = gx - i, fy = gy - j, k = j * gw + i;
+  const mix = f => ((f[k] * (1 - fx) + f[k + 1] * fx) * (1 - fy) + (f[k + gw] * (1 - fx) + f[k + gw + 1] * fx) * fy) * cell;
+  return [mix(U), mix(V)];
+}
+function drawSmoke() {
+  const d = simImg.data, [sa, sb] = SMOKE;
+  for (let k = 0, o = 0; k < A.length; k++, o += 4) {
+    const a = A[k], b = B[k], both = Math.min(a, b) * 1.3, n = a + b > 0.02 ? Math.random() - 0.5 : -0.5;
+    const e = 0.62 * (1 - Math.exp(-(a + b) * 0.9)) / (a + b + 1e-6) * (a + b) / (a + b + 0.35);   // thin haze sinks to black
+    d[o] = (sa[0] * a + sb[0] * b + 60 * both) * e + n;
+    d[o + 1] = (sa[1] * a + sb[1] * b + 130 * both) * e + n;
+    d[o + 2] = (sa[2] * a + sb[2] * b + 50 * both) * e + n;
+    d[o + 3] = 255;
+  }
+  simCtx.putImageData(simImg, 0, 0);
+  // Two gentle enlargements hide the grid
+  midCtx.drawImage(sim, 0, 0, mid.width, mid.height);
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(mid, -cell, -cell, gw * cell, gh * cell);
 }
 
-/* ---------- Motes ---------- */
-const motes = [];
-
-function burst(x, y, n, minSpeed, maxSpeed, hue) {
+/* ---------- Embers: soft sparks carried by the smoke ---------- */
+const embers = [];
+function ember(x, y, vx, vy, ramp) {
+  if (embers.length >= MAX_EMBERS) embers.shift();
+  embers.push({ x, y, vx, vy, ramp, age: 0, life: rand(1.6, 3.8), size: rand(2, 5), beat: rand(0, TAU) });
+}
+function bloom(x, y, n, speed, ramp) {
   for (let i = 0; i < n; i++) {
-    const a = rand(0, TAU), s = rand(minSpeed, maxSpeed);
-    motes.push({
-      x, y, px: x, py: y,
-      vx: Math.cos(a) * s, vy: Math.sin(a) * s,
-      life: 1, decay: rand(0.006, 0.014),
-      hue: hue === undefined ? paletteHue() : hue + rand(-8, 8)
-    });
+    const a = rand(0, TAU), s = speed * Math.sqrt(Math.random());
+    ember(x, y, Math.cos(a) * s, Math.sin(a) * s, ramp === undefined ? i % 2 : ramp);
   }
-  if (motes.length > MAX_MOTES) motes.splice(0, motes.length - MAX_MOTES);
 }
-
-let activeField = null;
-
-function updateMotes() {
-  for (let i = motes.length - 1; i >= 0; i--) {
-    const m = motes[i];
-    const dx = m.x - F.cx, dy = m.y - F.cy;
-    let ax = (F.wx + F.gx) * F.mul - dy * F.swirl;
-    let ay = (F.wy + F.gy) * F.mul + dx * F.swirl;
-    if (F.attract) {
-      ax += (F.ax - m.x) * F.attract;
-      ay += (F.ay - m.y) * F.attract;
+function updateEmbers(dt) {
+  for (let i = embers.length - 1; i >= 0; i--) {
+    const e = embers[i]; e.age += dt;
+    if (e.age > e.life) { embers.splice(i, 1); continue; }
+    const [fx, fy] = flowAt(e.x, e.y), k = 1 - Math.exp(-dt * 2.2);
+    e.vx += (fx - e.vx) * k; e.vy += (fy - 6 - e.vy) * k;
+    if (well) {
+      const dx = well.x - e.x, dy = well.y - e.y, d = Math.hypot(dx, dy) + 30;
+      e.vx += (dx - dy * 0.7) / d * 420 * dt; e.vy += (dy + dx * 0.7) / d * 420 * dt;
     }
-    if (activeField) {
-      const fx = m.x - activeField.x, fy = m.y - activeField.y;
-      const d = Math.hypot(fx, fy) || 1;
-      if (d < activeField.radius) {
-        if (activeField.mode === 'orbit') {
-          ax += (-fy / d) * 0.03 - (fx / d) * 0.01;
-          ay += (fx / d) * 0.03 - (fy / d) * 0.01;
-        } else {
-          ax -= fx * 0.002;
-          ay -= fy * 0.002;
-        }
-      }
-    }
-    m.vx = (m.vx + ax) * F.drag;
-    m.vy = (m.vy + ay) * F.drag;
-    const sp = Math.hypot(m.vx, m.vy);
-    if (sp > MAX_SPEED) { m.vx *= MAX_SPEED / sp; m.vy *= MAX_SPEED / sp; }
-    m.px = m.x; m.py = m.y;
-    m.x += m.vx; m.y += m.vy;
-    m.life -= m.decay;
-    if (m.life <= 0 || m.x < -50 || m.x > w + 50 || m.y < -50 || m.y > h + 50) {
-      motes.splice(i, 1);
-    }
+    e.x += e.vx * dt; e.y += e.vy * dt;
+  }
+}
+function drawEmbers(t) {
+  for (const e of embers) {
+    const q = e.age / e.life, a = Math.min(1, e.age * 6) * (1 - q) ** 1.4 * (0.75 + 0.25 * Math.sin(t * 5 + e.beat));
+    stamp(SPRITES[e.ramp][Math.floor((0.1 + q * 0.6) * (SHADES - 1))], e.x, e.y, e.size * 2.2, a * 0.9);
   }
 }
 
-function drawMotes() {
-  ctx.globalCompositeOperation = 'lighter';
-  for (const m of motes) {
-    ctx.strokeStyle = `hsla(${m.hue}, ${THEME.sat}%, 66%, ${m.life * 0.4})`;
-    ctx.lineWidth = 0.8 + m.life * 1.2;
-    ctx.beginPath();
-    ctx.moveTo(m.px, m.py);
-    ctx.lineTo(m.x, m.y);
-    ctx.stroke();
-  }
-  ctx.globalCompositeOperation = 'source-over';
-}
-
-/* ---------- Connection ----------
-   'L<id>' = your fingers. 'R<id>' = the other person's fingers, sent over the server. */
+/* ---------- Comets ----------
+   'L<id>' = your fingers, 'R<id>' = theirs. */
 const comets = new Map();
-let hueDrift = 0;
-let frameCount = 0;
-let ws = null;
-let connected = false;
-let linkStatus = 'Connecting…';
-
-/* ---------- Gift and join (simulated) ----------
-   A gift creates a code. The code is the room name, so the person who receives
-   it types it in and lands in the same room. No payment is taken yet. */
-const room = new URLSearchParams(location.search).get('room');
-const gate = document.getElementById('gate');
-if (!room) {
-  gate.hidden = false;
-  linkStatus = '';
-} else {
-  connect();
+function touch(key, x, y) {
+  const side = key[0] === 'L' ? 0 : 1;
+  comets.delete(key);
+  comets.set(key, { side, x, y, tx: x, ty: y, speed: 0, born: T, up: 0, pts: [] });
+  splat(x, y, 0, 0, side ? 0 : 0.6, side ? 0.6 : 0, 26);
+  bloom(x, y, 5, 70, side);
+  lastTouch = T;
 }
-
-const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no 0, O, 1, I or L
-let giftCode = '';
-
-function newCode() {
-  let s = '';
-  for (let i = 0; i < 8; i++) s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
-  return s.slice(0, 4) + '-' + s.slice(4);
+// A lifted comet moves to its own key, so a new touch never cuts its tail short
+let ghostId = 0;
+function release(key) {
+  const m = comets.get(key);
+  if (!m) return;
+  comets.delete(key);
+  m.up = T; comets.set('x' + ghostId++, m);
 }
-
-function showStep(id) {
-  for (const s of document.querySelectorAll('.step')) s.hidden = s.id !== id;
+function heads(side) {
+  const out = [];
+  for (const m of comets.values()) if (!m.up && m.side === side) out.push(m);
+  return out;
 }
-
-function openRoom(code) {
-  location.href = location.pathname + '?room=' + encodeURIComponent(code);
-}
-
-document.getElementById('gift-start').addEventListener('click', () => showStep('step-pay'));
-document.getElementById('have-code').addEventListener('click', () => showStep('step-join'));
-document.getElementById('gift-pay').addEventListener('click', () => {
-  giftCode = newCode();
-  document.getElementById('gift-code').textContent = giftCode;
-  showStep('step-code');
-});
-document.getElementById('gift-enter').addEventListener('click', () => openRoom(giftCode));
-document.getElementById('join-go').addEventListener('click', () => {
-  const v = document.getElementById('join-input').value.trim().toUpperCase();
-  if (v) openRoom(v);
-});
-
-function connect() {
-  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${proto}://${location.host}/?room=${encodeURIComponent(room)}`);
-  ws.onclose = () => {
-    connected = false;
-    clearRemote();
-    linkStatus = 'Disconnected. Refresh to try again.';
-  };
-  ws.onmessage = e => {
-    const m = JSON.parse(e.data);
-    if (m.type === 'joined') {
-      connected = m.others > 0;
-      linkStatus = connected ? '' : 'Waiting for your person…';
-    } else if (m.type === 'full') {
-      linkStatus = 'This room already has two people.';
-    } else if (m.type === 'left') {
-      connected = false;
-      clearRemote();
-      linkStatus = 'Waiting for your person…';
-    } else if (m.type === 'down') {
-      onRemoteDown(m);
-    } else if (m.type === 'move') {
-      onRemoteMove(m);
-    } else if (m.type === 'up') {
-      const cm = comets.get('R' + m.id);
-      if (cm) markReleased(cm);
+function updateComets(dt) {
+  for (const [key, m] of comets) {
+    if (!m.up) {
+      const k = 1 - Math.exp(-dt * (m.side ? 20 : 45));
+      const ox = m.x, oy = m.y;
+      m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k;
+      const vx = (m.x - ox) / dt, vy = (m.y - oy) / dt;
+      m.speed += (Math.hypot(vx, vy) - m.speed) * (1 - Math.exp(-dt * 8));
+      const last = m.pts[m.pts.length - 1];
+      if (!last || Math.hypot(last.x - m.x, last.y - m.y) > 3) m.pts.push({ x: m.x, y: m.y, t: T, ramp: blush > 0 ? 2 : m.side });
+      // Lay smoke along the whole path since the last frame, so fast strokes stay unbroken
+      const g = (1.8 + Math.min(m.speed / 80, 10)) * dt / Math.sqrt(Math.max(1, heads(m.side).length)), n = Math.min(6, 1 + Math.floor(Math.hypot(m.x - ox, m.y - oy) / 14));
+      for (let i = 1; i <= n; i++) {
+        const f = i / n;
+        splat(ox + (m.x - ox) * f, oy + (m.y - oy) * f, vx * dt * 7 / n, vy * dt * 7 / n, m.side ? 0 : g, m.side ? g : 0, 24);
+      }
+      if (Math.random() < Math.min(m.speed / 400, 1) * dt * 14) ember(m.x + rand(-6, 6), m.y + rand(-6, 6), vx * 0.25 + rand(-25, 25), vy * 0.25 + rand(-25, 25), m.side);
     }
-  };
-}
-
-// A released comet's tail lasts a fixed six seconds, whatever the phone's frame rate
-const TAIL_BURN_MS = 4000;
-function markReleased(cm) {
-  cm.released = true;
-  cm.releasedAt = performance.now();
-  cm.startLen = cm.points.length;
-}
-
-function clearRemote() {
-  for (const key of [...comets.keys()]) {
-    if (key[0] === 'R') comets.delete(key);
-  }
-}
-
-function onRemoteDown(m) {
-  const x = m.x * w, y = m.y * h;
-  comets.set('R' + m.id, { hue: paletteHue(), points: [{ x, y }] });
-  burst(x, y, 6, 0.5, 2);
-  if (navigator.vibrate) navigator.vibrate(15);
-}
-
-function onRemoteMove(m) {
-  const cm = comets.get('R' + m.id);
-  if (!cm || cm.released) return;
-  cm.points.unshift({ x: m.x * w, y: m.y * h });
-  if (cm.points.length > TAIL_LENGTH) cm.points.length = TAIL_LENGTH;
-}
-
-// Send our finger position as a fraction of the screen, so different phone sizes line up
-function send(type, e) {
-  if (ws && ws.readyState === 1) {
-    ws.send(JSON.stringify({ type, id: e.pointerId, x: e.clientX / w, y: e.clientY / h }));
-  }
-}
-
-c.addEventListener('pointerdown', e => {
-  comets.set('L' + e.pointerId, { hue: paletteHue(), points: [{ x: e.clientX, y: e.clientY }] });
-  burst(e.clientX, e.clientY, 4, 0.5, 2);
-  send('down', e);
-});
-
-c.addEventListener('pointermove', e => {
-  const cm = comets.get('L' + e.pointerId);
-  if (cm && !cm.released) {
-    cm.points.unshift({ x: e.clientX, y: e.clientY });
-    if (cm.points.length > TAIL_LENGTH) cm.points.length = TAIL_LENGTH;
-  }
-  send('move', e);
-});
-
-// A lifted finger's comet keeps its tail and burns away over a few seconds
-function lift(e) {
-  const cm = comets.get('L' + e.pointerId);
-  if (cm) markReleased(cm);
-  send('up', e);
-}
-c.addEventListener('pointerup', lift);
-c.addEventListener('pointercancel', lift);
-c.addEventListener('pointerleave', lift);
-
-function clearFaint() {
-  const img = ctx.getImageData(0, 0, c.width, c.height);
-  const d = img.data;
-  for (let i = 0; i < d.length; i += 4) {
-    if (d[i + 3] < 12) { d[i] = 0; d[i + 1] = 0; d[i + 2] = 0; d[i + 3] = 0; }
-  }
-  ctx.putImageData(img, 0, 0);
-}
-
-function drawComet(cm) {
-  const pts = cm.points;
-  if (pts.length === 0) return;
-  const head = pts[0];
-  const speed = pts.length > 1 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0;
-  const hue = cm.hue + Math.sin(hueDrift * 0.01) * 12;
-  const headR = 8 + Math.min(speed * 0.06, 6);
-
-  // Two passes: a wide, faint halo under a narrower, brighter core
-  ctx.lineCap = 'butt';
-  for (const pass of [{ scale: 2.4, alpha: 0.18 }, { scale: 1, alpha: 0.6 }]) {
-    for (let i = 1; i < pts.length; i++) {
-      const a = pts[i], b = pts[i - 1];
-      const t = 1 - i / pts.length;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.strokeStyle = `hsla(${hue}, ${THEME.sat}%, ${42 + t * 22}%, ${Math.pow(t, 1.1) * pass.alpha})`;
-      ctx.lineWidth = Math.max(headR * 1.4 * Math.pow(t, 0.8) * pass.scale, 0.5);
-      ctx.stroke();
+    // The tail drifts with the smoke as it cools
+    for (const p of m.pts) {
+      const [fx, fy] = flowAt(p.x, p.y), k = Math.min(1, (T - p.t) * 0.5) * 0.45 * dt;
+      p.x += fx * k; p.y += fy * k;
     }
+    // Ease out kinks, so tails stay as flowing curves
+    const ease = Math.min(0.4, dt * 7);
+    for (let i = 1; i < m.pts.length - 1; i++) {
+      const p = m.pts[i], a = m.pts[i - 1], b = m.pts[i + 1];
+      p.x += ((a.x + b.x) / 2 - p.x) * ease; p.y += ((a.y + b.y) / 2 - p.y) * ease;
+    }
+    while (m.pts.length && T - m.pts[0].t > TAIL_SECONDS) m.pts.shift();
+    if (m.up && !m.pts.length && T - m.up > 1) comets.delete(key);
   }
-
-  const r = headR * 3;
-  const g = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, r);
-  g.addColorStop(0, `hsla(${hue}, ${THEME.sat}%, 85%, 0.8)`);
-  g.addColorStop(0.3, `hsla(${hue}, ${THEME.sat}%, 68%, 0.28)`);
-  g.addColorStop(1, `hsla(${hue}, ${THEME.sat}%, 55%, 0)`);
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(head.x, head.y, r, 0, TAU);
-  ctx.fill();
-
-  // Hot white core at the very head
-  ctx.fillStyle = `hsla(${hue}, ${THEME.sat}%, 92%, 0.85)`;
-  ctx.beginPath();
-  ctx.arc(head.x, head.y, headR * 0.45, 0, TAU);
-  ctx.fill();
-
-  if (speed > 1.5 && frameCount % 4 === 0 && motes.length < MAX_MOTES && !cm.released) {
-    motes.push({
-      x: head.x, y: head.y, px: head.x, py: head.y,
-      vx: (pts[0].x - pts[1].x) * 0.15 + rand(-0.3, 0.3),
-      vy: (pts[0].y - pts[1].y) * 0.15 + rand(-0.3, 0.3),
-      life: 1, decay: rand(0.006, 0.012), hue
-    });
+}
+const spline = (a, b, c2, d, t) => 0.5 * (2 * b + (c2 - a) * t + (2 * a - 5 * b + 4 * c2 - d) * t * t + (3 * b - a - 3 * c2 + d) * t * t * t);
+function drawComet(m, budget) {
+  const p = m.up ? m.pts : m.pts.concat({ x: m.x, y: m.y, t: T, ramp: blush > 0 ? 2 : m.side });
+  let len = 0;
+  for (let i = 1; i < p.length; i++) len += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
+  const floor = len / budget;
+  let carry = 0;
+  for (let i = p.length - 1; i > 0; i--) {
+    const b = p[i], a = p[i - 1], n = p[i + 1] || b, z = p[i - 2] || a;
+    const seg = Math.hypot(a.x - b.x, a.y - b.y);
+    if (seg < 0.01) continue;
+    let d = carry;
+    while (d < seg) {
+      const f = d / seg, age = clamp((T - (b.t + (a.t - b.t) * f)) / TAIL_SECONDS, 0, 1), left = 1 - age;
+      const r = HEAD_SIZE * (0.12 + 0.88 * left ** 1.7), step = Math.max(1.5, r * 0.28, floor);
+      const shade = Math.floor(Math.min(1, 0.06 + age * 1.05) * (SHADES - 1));
+      stamp(SPRITES[b.ramp][shade], spline(n.x, b.x, a.x, z.x, f), spline(n.y, b.y, a.y, z.y, f), r * 1.7, left ** 1.25 * Math.min(1, 0.8 * step / r));
+      d += step;
+    }
+    carry = d - seg;
+  }
+  const fade = m.up ? Math.max(0, 1 - (T - m.up) / 0.7) : Math.min(1, (T - m.born) * 8);
+  if (fade > 0) {
+    const breathe = 1 + 0.07 * Math.sin((T - m.born) * 2.4), s = HEAD_SIZE * breathe * (0.5 + 0.5 * fade);
+    stamp(SPRITES[m.side][10], m.x, m.y, s * 5.2, 0.36 * fade);
+    stamp(SPRITES[m.side][4], m.x, m.y, s * 2.4, 0.7 * fade);
+    stamp(CREAM, m.x, m.y, s * 1.15, fade);
   }
 }
 
 /* ---------- Finger chords ----------
-   The number of fingers on each phone makes a chord. 1 v 1 is the plain duet.
-   2 v 1 or 1 v 2: the pair spins the single comet's motes around them.
-   2 v 2:           a few soft threads join the two phones.
-   3 v 1 or 1 v 3: the three fingers become a gentle gravity well.
-   Nothing is explained. Each chord has its own buzz, and each new one is logged. */
-let chordKey = '';
-let threads = [];
-let noteUntil = 0;
-let lastTotal = 0;
-let lastCentroid = null;
-
-function headsOf(side) {
-  const out = [];
-  for (const [k, v] of comets) {
-    if (k[0] === side && v.points.length && !v.released) out.push(v.points[0]);
+   Two against one: the pair makes a whirlpool. Two against two: light runs
+   between the phones. Three against one: everything is drawn in. */
+let chord = '', lastCount = 0, lastMid = null, threads = [], well = null, met = false, lastPulse = 0;
+const middle = ps => ({ x: ps.reduce((s, p) => s + p.x, 0) / ps.length, y: ps.reduce((s, p) => s + p.y, 0) / ps.length });
+function updateChords(dt) {
+  const L = heads(0), R = heads(1), key = L.length + 'v' + R.length, both = L.length && R.length;
+  if (key !== chord) {
+    chord = key;
+    if (both) {
+      const size = [L.length, R.length].sort().join('');
+      if (size !== '11') { const m = middle([...L, ...R]); bloom(m.x, m.y, 14, 130); noteChord(size); }
+      buzz({ 11: 12, 12: [10, 40, 10], 22: [20, 30, 20], 13: [30, 30, 30] }[size] || 15);
+    }
   }
-  return out;
+  threads = []; well = null;
+  if (both) {
+    const [many, few] = L.length >= R.length ? [L, R] : [R, L];
+    if (many.length === 2 && few.length === 1) {
+      const m = middle(many); spin(m.x, m.y, 900 * dt, 190); threads.push([many[0], many[1], 0.5]);
+    } else if (many.length >= 3 && few.length === 1) {
+      well = middle(many); spin(well.x, well.y, 700 * dt, 240);
+    } else if (few.length >= 2) for (const a of L) for (const b of R) threads.push([a, b, 0.32]);
+  }
+  // Close fingers warm each other, and bloom when they meet
+  let near = null, dist = 170;
+  for (const a of L) for (const b of R) { const d = Math.hypot(a.x - b.x, a.y - b.y); if (d < dist) { dist = d; near = middle([a, b]); } }
+  if (near) {
+    const q = 1 - dist / 170;
+    stamp(CREAM, near.x, near.y, 60 + 120 * q, 0.4 * q * q);
+    if (dist < 60 && !met) { met = true; bloom(near.x, near.y, 26, 190); splat(near.x, near.y, 0, 0, 0.8, 0.8, 55); rings.push({ ...near, t: T }); }
+    if (dist < 60 && T - lastPulse > 0.8) { lastPulse = T; buzz(10); }
+  }
+  if (dist > 120) met = false;
+  // One last soft bloom when everyone lets go
+  const all = [...L, ...R];
+  if (!all.length && lastCount && lastMid) { bloom(lastMid.x, lastMid.y, 16, 80); splat(lastMid.x, lastMid.y, 0, 0, 0.4, 0.4, 45); buzz([8, 30, 8]); }
+  if (all.length) { lastMid = middle(all); lastTouch = T; }
+  lastCount = all.length;
 }
-
-function centroid(pts) {
-  let x = 0, y = 0;
-  for (const p of pts) { x += p.x; y += p.y; }
-  return { x: x / pts.length, y: y / pts.length };
-}
-
-function loadFound() {
-  try { return JSON.parse(localStorage.getItem('ft-chords') || '[]'); } catch (e) { return []; }
-}
-
-function noteNewChord(key) {
-  const found = loadFound();
-  if (found.includes(key)) return;
-  found.push(key);
-  try { localStorage.setItem('ft-chords', JSON.stringify(found)); } catch (e) {}
-  labelEl.textContent = `New chord found: ${key.replace('v', ' v ')}`;
-  noteUntil = performance.now() + 2500;
-}
-
-function onChord(l, r) {
-  if (l === 0 || r === 0) return;
-  const key = `${l}v${r}`;
-  if (key !== '1v1') {
-    noteNewChord(key);
-    const mid = centroid([...headsOf('L'), ...headsOf('R')]);
-    burst(mid.x, mid.y, 14, 0.5, 2.5);
-  }
-  if (navigator.vibrate) {
-    if (key === '2v1' || key === '1v2') navigator.vibrate([10, 40, 10]);
-    else if (key === '2v2') navigator.vibrate([20]);
-    else if (key === '3v1' || key === '1v3') navigator.vibrate([30, 30, 30]);
-    else if (key === '1v1') navigator.vibrate([12]);
-  }
-}
-
-function updateChords() {
-  const L = headsOf('L'), R = headsOf('R');
-  const key = `${L.length}v${R.length}`;
-  if (key !== chordKey) {
-    onChord(L.length, R.length);
-    chordKey = key;
-  }
-
-  // When the last finger lifts, a soft closing pulse where the touch ended
-  const total = L.length + R.length;
-  if (total === 0 && lastTotal > 0 && lastCentroid) {
-    burst(lastCentroid.x, lastCentroid.y, 40, 0.5, 2);
-    if (navigator.vibrate) navigator.vibrate([8, 30, 8]);
-  }
-  if (total > 0) lastCentroid = centroid([...L, ...R]);
-  lastTotal = total;
-
-  if (performance.now() > noteUntil) {
-    labelEl.textContent = connected ? `You ${L.length} · Them ${R.length}` : linkStatus;
-  }
-
-  activeField = null;
-  threads = [];
-  if (L.length === 0 || R.length === 0) return;
-
-  if (L.length === 2 && R.length === 1) {
-    const m = centroid(L);
-    activeField = { x: m.x, y: m.y, radius: 240, mode: 'orbit' };
-    threads.push([L[0], L[1], 0.3]);
-  } else if (R.length === 2 && L.length === 1) {
-    const m = centroid(R);
-    activeField = { x: m.x, y: m.y, radius: 240, mode: 'orbit' };
-    threads.push([R[0], R[1], 0.3]);
-  }
-
-  if (L.length === 3 && R.length === 1) {
-    const m = centroid(L);
-    activeField = { x: m.x, y: m.y, radius: 360, mode: 'well' };
-  } else if (R.length === 3 && L.length === 1) {
-    const m = centroid(R);
-    activeField = { x: m.x, y: m.y, radius: 360, mode: 'well' };
-  }
-
-  if (L.length >= 2 && R.length >= 2) {
-    for (const a of L) for (const b of R) threads.push([a, b, 0.12]);
-  }
-}
-
 function drawThreads() {
-  if (!threads.length) return;
-  ctx.lineCap = 'round';
-  ctx.lineWidth = 1;
   for (const [a, b, alpha] of threads) {
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.strokeStyle = `hsla(${THEME.mistHue}, 35%, 78%, ${alpha})`;
-    ctx.stroke();
-  }
-}
-
-/* ---------- Two fingers meeting ---------- */
-let lastMeet = 0;
-function checkMeetings(now) {
-  if (now - lastMeet < 3000) return;
-  for (const a of headsOf('L')) {
-    for (const b of headsOf('R')) {
-      if (Math.hypot(a.x - b.x, a.y - b.y) < 80) {
-        burst((a.x + b.x) / 2, (a.y + b.y) / 2, 30, 1, 3);
-        lastMeet = now;
-        return;
-      }
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, n = Math.min(220, Math.ceil(len / 1.8));
+    for (let i = 1; i < n; i++) {
+      const f = i / n, env = Math.sin(Math.PI * f), wave = env * (Math.sin(f * 7 - T * 2.2) * 9 + Math.sin(f * 3 + T * 1.3) * 12);
+      const run = 0.45 + 0.55 * Math.max(0, Math.sin(f * 9 - T * 4)) ** 3;
+      stamp(SPRITES[f < 0.5 ? a.side : b.side][5], a.x + dx * f - dy / len * wave, a.y + dy * f + dx / len * wave, 5, alpha * run * 0.6);
     }
   }
 }
-
-/* ---------- Rare surprises ----------
-   Every 25 to 80 seconds, one of these happens, chosen at random. */
-function surprise() {
-  const kind = pick(['bloom', 'flip', 'orbit', 'storm', 'still']);
-  if (kind === 'bloom') {
-    burst(rand(0.2, 0.8) * w, rand(0.2, 0.8) * h, 60, 1, 3);
-  } else if (kind === 'flip') {
-    T.mul = -1;
-    setTimeout(() => { T.mul = 1; }, 6000);
-  } else if (kind === 'orbit') {
-    T.ax = rand(0.2, 0.8) * w;
-    T.ay = rand(0.2, 0.8) * h;
-    T.attract = 0.0008;
-    setTimeout(newWeather, 8000);
-  } else if (kind === 'storm') {
-    hueDrift += rand(30, 90);
-    burst(rand(0, w), rand(0, h), 20, 0.5, 2);
-  } else if (kind === 'still') {
-    T.drag = 0.9996;
-    T.wx = T.wy = T.gx = T.gy = T.swirl = 0;
-    setTimeout(newWeather, 3000);
+const rings = [];
+function drawRings() {
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const q = (T - rings[i].t) / 1.6;
+    if (q >= 1) { rings.splice(i, 1); continue; }
+    const r = 20 + 190 * (1 - (1 - q) ** 3);
+    for (const [lw, al] of [[16, 0.05], [7, 0.09], [2, 0.2]]) {
+      ctx.globalAlpha = al * (1 - q) ** 2; ctx.strokeStyle = '#ffdcae'; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.arc(rings[i].x, rings[i].y, r, 0, TAU); ctx.stroke();
+    }
   }
-  setTimeout(surprise, rand(25000, 80000));
 }
-setTimeout(surprise, rand(25000, 80000));
+function noteChord(size) {
+  let found = []; try { found = JSON.parse(store.get('ft-found') || '[]'); } catch (e) {}
+  if (found.includes(size)) return;
+  store.set('ft-found', JSON.stringify([...found, size]));
+  say('You found something new', 3);
+}
 
-/* ---------- Full screen ----------
-   Android browsers allow it on a tap. iPhone doesn't, so use Add to Home Screen there. */
-const fsBtn = document.getElementById('fs');
-if (!document.fullscreenEnabled) {
-  fsBtn.style.display = 'none';
-} else {
-  fsBtn.addEventListener('pointerdown', e => {
-    e.stopPropagation();
-    if (document.fullscreenElement) document.exitFullscreen();
-    else document.documentElement.requestFullscreen().catch(() => {});
-  });
+/* ---------- Weather and surprises ----------
+   Both phones work these out from the room name and the clock, so you both
+   see the same surprise at the same moment. */
+const wind = { x: 0, y: 0, dir: 1 };
+let still = 0, blush = 0, reverse = 0, whirl = null, lastSlot = -1;
+function chance(seed) {
+  let n = 2166136261; for (const ch of seed) n = Math.imul(n ^ ch.charCodeAt(0), 16777619);
+  return () => { n = n + 0x6D2B79F5 | 0; let t = Math.imul(n ^ n >>> 15, 1 | n); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
+function weather(dt) {
+  const clock = Date.now() / 1000;
+  wind.x = 1.6 * Math.sin(clock * 0.11) + 1.1 * Math.sin(clock * 0.047 + 2); wind.y = 0.9 * Math.sin(clock * 0.08 + 1);
+  still -= dt; blush -= dt; reverse -= dt;
+  wind.dir += ((reverse > 0 ? -3 : 1) - wind.dir) * dt * 1.5;
+  if (whirl) { spin(whirl.x * w, whirl.y * h, 1100 * dt, Math.min(w, h) * 0.6); if ((whirl.left -= dt) < 0) whirl = null; }
+  const slot = Math.floor(clock / 45);
+  if (slot === lastSlot) return;
+  const r = chance(roomKey + slot), at = 5 + r() * 35, kind = Math.floor(r() * 5), x = 0.2 + r() * 0.6, y = 0.2 + r() * 0.6;
+  if (clock - slot * 45 < at) return;
+  lastSlot = slot;
+  if (T - lastTouch < 6 && clock - slot * 45 - at < 2) surprise(kind, x, y);
+}
+function surprise(kind, x, y) {
+  if (kind === 0) { bloom(x * w, y * h, 50, 170); splat(x * w, y * h, 0, 0, 0.9, 0.9, 80); rings.push({ x: x * w, y: y * h, t: T }); }
+  if (kind === 1) reverse = 6;
+  if (kind === 2) whirl = { x, y, left: 5 };
+  if (kind === 3) blush = 9;
+  if (kind === 4) { still = 2.5; setTimeout(() => splat(x * w, y * h, 0, -700, 0.5, 0.5, 120), 2500); }
+}
+
+/* ---------- Words on screen ---------- */
+let sayTimer = 0;
+function say(text, seconds) {
+  clearTimeout(sayTimer);
+  if (text) $('label').textContent = text;
+  $('label').classList.toggle('on', !!text);
+  if (seconds) sayTimer = setTimeout(() => $('label').classList.remove('on'), seconds * 1000);
+}
+
+/* ---------- Rooms ---------- */
+const params = new URLSearchParams(location.search);
+const solo = params.has('solo');
+const room = solo ? '' : params.get('room') || store.get('ft-room') || '';
+// tomlibby, TomLibby and TOML-IBBY all mean the same room
+const roomKey = solo ? 'solo' : room.toUpperCase().replace(/[^A-Z0-9]/g, '') || room;
+let ws = null, retry = 1000;
+
+function connect() {
+  const s = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/?room=${encodeURIComponent(roomKey)}`);
+  let full = false;
+  s.onmessage = e => {
+    const m = JSON.parse(e.data), key = 'R' + m.id;
+    if (m.type === 'joined') { retry = 1000; if (m.others) say('You’re together', 3); else say('Waiting for your person. You can play while you wait.', 6); }
+    else if (m.type === 'full') { full = true; say('This room already has two people.'); }
+    else if (m.type === 'left') { dropRemote(); say('Your person has gone', 4); }
+    else if (m.type === 'down') { touch(key, m.x * w, m.y * h); }
+    else if (m.type === 'move') { const k = comets.get(key); if (k) { k.tx = m.x * w; k.ty = m.y * h; } }
+    else if (m.type === 'up') release(key);
+  };
+  s.onclose = () => {
+    dropRemote();
+    if (!full) say('Reconnecting…');
+    setTimeout(connect, full ? 5000 : retry);
+    retry = Math.min(retry * 1.6, 8000);
+  };
+}
+function dropRemote() { for (const k of [...comets.keys()]) if (k[0] === 'R') release(k); }
+function send(type, id, x, y) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type, id, x: x / w, y: y / h }));
+}
+
+/* ---------- Touch ---------- */
+const moved = new Set();
+c.addEventListener('pointerdown', e => {
+  try { c.setPointerCapture(e.pointerId); } catch (err) {}
+  touch('L' + e.pointerId, e.clientX, e.clientY);
+  send('down', e.pointerId, e.clientX, e.clientY);
+});
+c.addEventListener('pointermove', e => {
+  const m = comets.get('L' + e.pointerId);
+  if (m) { m.tx = e.clientX; m.ty = e.clientY; moved.add(e.pointerId); }
+});
+function lift(e) {
+  if (!comets.has('L' + e.pointerId)) return;
+  release('L' + e.pointerId); moved.delete(e.pointerId);
+  send('up', e.pointerId, e.clientX, e.clientY);
+}
+c.addEventListener('pointerup', lift);
+c.addEventListener('pointercancel', lift);
+addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- Playing alone: a stand-in for the other person ---------- */
+let theirs = 1;
+function soloFingers() {
+  for (let i = 0; i < 3; i++) {
+    const key = 'R' + i;
+    if (i >= theirs) { release(key); continue; }
+    const s = T * (0.55 + i * 0.09) + i * 2.1;
+    const x = w * (0.5 + 0.34 * Math.sin(s) + 0.07 * Math.sin(s * 2.7)), y = h * (0.47 + 0.27 * Math.sin(s * 0.73 + 1) + 0.06 * Math.cos(s * 2.1));
+    const m = comets.get(key);
+    if (m) { m.tx = x; m.ty = y; } else touch(key, x, y);
+  }
+}
+for (const b of document.querySelectorAll('#solo button')) b.onclick = () => {
+  theirs = +b.dataset.n;
+  for (const o of document.querySelectorAll('#solo button')) o.classList.toggle('on', o === b);
+};
 
 /* ---------- Main loop ---------- */
+let T = 0, lastTouch = 0, before = 0, owed = 0, quietUntil = 0;
 function frame(now) {
-  stepMist();
-  renderMist();
-
-  // Light afterglow that fades quickly, with a frequent cleanup so faint
-  // residue can't hang around as grey
-  ctx.globalCompositeOperation = 'destination-out';
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.03)';
-  ctx.fillRect(0, 0, w, h);
-  ctx.globalCompositeOperation = 'source-over';
-  if (++frameCount % 4 === 0) clearFaint();
-
-  easeField();
-  updateChords();
-  updateMotes();
-  checkMeetings(now);
-  drawMotes();
-  drawThreads();
-
-  // Released comets burn away from the tail end
-  for (const [k, cm] of comets) {
-    if (cm.released) {
-      const elapsed = now - cm.releasedAt;
-      const keep = Math.floor(cm.startLen * (1 - elapsed / TAIL_BURN_MS));
-      while (cm.points.length > Math.max(keep, 0)) cm.points.pop();
-      if (!cm.points.length) comets.delete(k);
-    }
-  }
-  for (const cm of comets.values()) drawComet(cm);
-
-  hueDrift += 0.05;
   requestAnimationFrame(frame);
+  const dt = clamp((now - before) / 1000, 0.001, 0.05); before = now; T += dt;
+  for (const id of moved) { const m = comets.get('L' + id); if (m) send('move', id, m.tx, m.ty); }
+  moved.clear();
+  if (solo) soloFingers();
+  weather(dt);
+  updateComets(dt);
+  for (owed = Math.min(owed + dt, 0.034); owed >= 0.0155; owed -= 1 / 60) stepSmoke(1 / 60);
+  updateEmbers(dt);
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawSmoke();
+  ctx.globalCompositeOperation = 'lighter';
+  updateChords(dt);
+  drawThreads(); drawEmbers(T);
+  const budget = Math.max(200, 1600 / Math.max(1, comets.size));
+  for (const m of comets.values()) drawComet(m, budget);
+  drawRings();
+
+  // Buttons get out of the way while you're touching
+  if (heads(0).length) quietUntil = T + 1.5;
+  document.body.classList.toggle('quiet', T < quietUntil);
 }
+
+/* ---------- Start screen (gift is simulated) ---------- */
+const showStep = id => { for (const s of document.querySelectorAll('.step')) s.hidden = s.id !== id; };
+const openRoom = code => { location.href = location.pathname + '?room=' + encodeURIComponent(code); };
+let giftCode = '';
+$('gift-start').onclick = () => showStep('step-pay');
+$('have-code').onclick = () => { showStep('step-join'); $('join-input').focus(); };
+$('go-solo').onclick = () => { location.href = location.pathname + '?solo'; };
+$('gift-pay').onclick = () => {
+  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no 0, O, 1, I or L
+  const s = Array.from(crypto.getRandomValues(new Uint32Array(8)), n => chars[n % chars.length]).join('');
+  $('gift-code').textContent = giftCode = s.slice(0, 4) + '-' + s.slice(4);
+  showStep('step-code');
+};
+$('gift-enter').onclick = () => openRoom(giftCode);
+$('join-go').onclick = () => { const v = $('join-input').value.trim(); if (v) openRoom(v); };
+$('join-input').onkeydown = e => { if (e.key === 'Enter') $('join-go').click(); };
+$('leave').onclick = () => { if (!solo) store.del('ft-room'); location.href = location.pathname; };
+if (document.fullscreenEnabled && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) {
+  $('fs').hidden = false;
+  $('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+}
+
+resize();
+addEventListener('resize', resize);
+if (solo) { $('solo').hidden = $('leave').hidden = false; $('leave').textContent = 'Back'; }
+else if (room) { store.set('ft-room', room); $('leave').hidden = false; connect(); }
+else $('gate').hidden = false;
 requestAnimationFrame(frame);
 </script>
 </body>
