@@ -64,9 +64,16 @@ resize();
 window.addEventListener('resize', resize);
 
 /* ---------- Colour ----------
-   Every session gets its own random colour scheme, and every comet its own colour. */
-const sessionHue = rand(0, 360);
-const paletteHue = () => rand(0, 360);
+   Each session gets one calm theme, hand-picked to sit well together.
+   Every comet takes one of that theme's hues, so the screen stays in one family. */
+const THEMES = [
+  { name: 'dusk',  hues: [262, 292, 330], sat: 45, mistHue: 285 },
+  { name: 'sea',   hues: [172, 192, 212], sat: 40, mistHue: 195 },
+  { name: 'ember', hues: [16, 30, 42],    sat: 55, mistHue: 25 },
+  { name: 'moss',  hues: [88, 110, 42],   sat: 35, mistHue: 100 }
+];
+const THEME = pick(THEMES);
+const paletteHue = () => pick(THEME.hues) + rand(-5, 5);
 
 /* ---------- Invisible weather ---------- */
 const F = {};
@@ -154,7 +161,7 @@ function hsl2rgb(hd, s, l) {
 
 function renderMist() {
   const img = mistCtx.createImageData(mw, mh);
-  const [r, g, b] = hsl2rgb(sessionHue + Math.sin(hueDrift * 0.01) * 15, 0.7, 0.4);
+  const [r, g, b] = hsl2rgb(THEME.mistHue + Math.sin(hueDrift * 0.01) * 6, 0.35, 0.22);
   for (let k = 0; k < mist.length; k++) {
     img.data[k * 4] = r;
     img.data[k * 4 + 1] = g;
@@ -226,7 +233,7 @@ function updateMotes() {
 function drawMotes() {
   ctx.globalCompositeOperation = 'lighter';
   for (const m of motes) {
-    ctx.strokeStyle = `hsla(${m.hue}, 85%, 70%, ${m.life * 0.45})`;
+    ctx.strokeStyle = `hsla(${m.hue}, ${THEME.sat}%, 66%, ${m.life * 0.4})`;
     ctx.lineWidth = 0.8 + m.life * 1.2;
     ctx.beginPath();
     ctx.moveTo(m.px, m.py);
@@ -368,7 +375,7 @@ function drawComet(cm) {
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
       ctx.lineTo(b.x, b.y);
-      ctx.strokeStyle = `hsla(${hue}, 85%, ${55 + t * 20}%, ${Math.pow(t, 1.1) * pass.alpha})`;
+      ctx.strokeStyle = `hsla(${hue}, ${THEME.sat}%, ${42 + t * 22}%, ${Math.pow(t, 1.1) * pass.alpha})`;
       ctx.lineWidth = Math.max(headR * 1.4 * Math.pow(t, 0.8) * pass.scale, 0.5);
       ctx.stroke();
     }
@@ -376,16 +383,16 @@ function drawComet(cm) {
 
   const r = headR * 3;
   const g = ctx.createRadialGradient(head.x, head.y, 0, head.x, head.y, r);
-  g.addColorStop(0, `hsla(${hue}, 80%, 92%, 0.85)`);
-  g.addColorStop(0.3, `hsla(${hue}, 70%, 75%, 0.3)`);
-  g.addColorStop(1, `hsla(${hue}, 70%, 60%, 0)`);
+  g.addColorStop(0, `hsla(${hue}, ${THEME.sat}%, 85%, 0.8)`);
+  g.addColorStop(0.3, `hsla(${hue}, ${THEME.sat}%, 68%, 0.28)`);
+  g.addColorStop(1, `hsla(${hue}, ${THEME.sat}%, 55%, 0)`);
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.arc(head.x, head.y, r, 0, TAU);
   ctx.fill();
 
   // Hot white core at the very head
-  ctx.fillStyle = `hsla(${hue}, 90%, 96%, 0.9)`;
+  ctx.fillStyle = `hsla(${hue}, ${THEME.sat}%, 92%, 0.85)`;
   ctx.beginPath();
   ctx.arc(head.x, head.y, headR * 0.45, 0, TAU);
   ctx.fill();
@@ -511,7 +518,7 @@ function drawThreads() {
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);
-    ctx.strokeStyle = `hsla(${sessionHue + 40}, 85%, 85%, ${alpha})`;
+    ctx.strokeStyle = `hsla(${THEME.mistHue}, 35%, 78%, ${alpha})`;
     ctx.stroke();
   }
 }
