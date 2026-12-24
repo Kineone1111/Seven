@@ -283,7 +283,7 @@ function connect() {
 }
 
 // A released comet's tail lasts a fixed six seconds, whatever the phone's frame rate
-const TAIL_BURN_MS = 6000;
+const TAIL_BURN_MS = 4000;
 function markReleased(cm) {
   cm.released = true;
   cm.releasedAt = performance.now();
