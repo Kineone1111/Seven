@@ -10,7 +10,6 @@ const PORT = process.env.PORT || 3000;
 // Only these files are public. Anything else gets the game page.
 const FILES = {
   '/manifest.json': 'application/manifest+json',
-  '/icon.svg': 'image/svg+xml',
   '/icon-192.png': 'image/png',
   '/icon-512.png': 'image/png',
   '/apple-touch-icon.png': 'image/png',
