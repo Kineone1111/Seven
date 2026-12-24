@@ -1,95 +1,142 @@
-// Finger Trails server: serves the page and passes finger positions
-// between the two phones in the same room.
+// Finger Trails server. Serves the app, passes finger positions between the
+// two phones in a room, and forwards "I'm here" notifications.
+// Nothing is stored: each phone keeps its own keys and its person's details.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
+const webpush = require('web-push');
 
 const PORT = process.env.PORT || 3000;
+const SITE = process.env.RENDER_EXTERNAL_URL || 'https://seven-ophx.onrender.com';
 
 // Only these files are public. Anything else gets the game page.
 const FILES = {
-  '/manifest.json': 'application/manifest+json',
+  '/sw.js': 'text/javascript; charset=utf-8',
   '/icon-192.png': 'image/png',
   '/icon-512.png': 'image/png',
   '/apple-touch-icon.png': 'image/png',
   '/solo-chords.html': 'text/html; charset=utf-8'
 };
+const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'));
 
 const server = http.createServer((req, res) => {
-  const pathname = req.url.split('?')[0];
-  const known = Object.hasOwn(FILES, pathname);
-  const file = known ? pathname.slice(1) : 'index.html';
-  const type = known ? FILES[pathname] : 'text/html; charset=utf-8';
-  fs.readFile(path.join(__dirname, file), (err, data) => {
+  const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/reach' && req.method === 'POST') return reach(req, res);
+  if (url.pathname === '/manifest.json') {
+    // The home-screen icon opens straight into the room it was added from
+    const room = (url.searchParams.get('room') || '').slice(0, 32);
+    res.writeHead(200, { 'Content-Type': 'application/manifest+json' });
+    return res.end(JSON.stringify({ ...manifest, start_url: room ? './?home=' + encodeURIComponent(room) : './' }));
+  }
+  const known = Object.hasOwn(FILES, url.pathname);
+  fs.readFile(path.join(__dirname, known ? url.pathname.slice(1) : 'index.html'), (err, data) => {
     if (err) {
       res.writeHead(500);
       return res.end('Could not load the page.');
     }
-    res.writeHead(200, { 'Content-Type': type });
+    res.writeHead(200, { 'Content-Type': known ? FILES[url.pathname] : 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
     res.end(data);
   });
 });
 
-const wss = new WebSocketServer({ server });
+/* ---------- Reaching someone ----------
+   The sender's phone supplies the address and key its person gave it.
+   Only the real notification services can be contacted. */
+const PUSH_HOSTS = /^(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)*notify\.windows\.com)$/;
+const recent = new Map(); // address -> time of last reach
+
+function reach(req, res) {
+  let body = '';
+  const done = (code, state) => {
+    if (res.writableEnded) return;
+    res.writeHead(code, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ state }));
+  };
+  req.on('data', d => {
+    body += d;
+    if (body.length > 6000) { done(413, 'bad'); req.destroy(); }
+  });
+  req.on('end', async () => {
+    try {
+      const { card, name, room } = JSON.parse(body);
+      const to = new URL(card.sub.endpoint);
+      if (to.protocol !== 'https:' || to.port || !PUSH_HOSTS.test(to.hostname)) return done(400, 'bad');
+      const now = Date.now();
+      for (const [k, t] of recent) if (now - t > 15000) recent.delete(k);
+      if (recent.has(to.href)) return done(429, 'wait');
+      recent.set(to.href, now);
+      await webpush.sendNotification(
+        { endpoint: to.href, keys: { p256dh: String(card.sub.p256dh), auth: String(card.sub.auth) } },
+        JSON.stringify({ name: String(name || '').slice(0, 24), room: String(room || '').slice(0, 32) }),
+        { vapidDetails: { subject: SITE, publicKey: String(card.pub), privateKey: String(card.key) }, TTL: 120, urgency: 'high', topic: 'reach', timeout: 8000 }
+      );
+      done(200, 'sent');
+    } catch (e) {
+      if (e.statusCode === 404 || e.statusCode === 410) return done(200, 'off');
+      console.log('Reach failed:', e.statusCode || e.message);
+      done(502, 'failed');
+    }
+  });
+}
+
+/* ---------- Rooms ---------- */
+const wss = new WebSocketServer({ server, maxPayload: 4096 });
 const rooms = new Map(); // room code -> Set of connected phones
 
 wss.on('connection', (ws, req) => {
   const url = new URL(req.url, 'http://localhost');
   const code = (url.searchParams.get('room') || '').slice(0, 32);
-  if (!code) {
-    ws.close();
-    return;
-  }
+  ws.device = (url.searchParams.get('device') || '').slice(0, 40);
+  ws.on('error', () => {});
+  if (!code) return ws.close();
 
-  let room = rooms.get(code);
-  if (!room) {
-    room = new Set();
-    rooms.set(code, room);
-  }
+  if (!rooms.has(code)) rooms.set(code, new Set());
+  const room = rooms.get(code);
+
+  // The same phone coming back replaces its old connection
+  if (ws.device) for (const s of room) if (s.device === ws.device) { room.delete(s); s.terminate(); }
 
   // Only two people per room
   if (room.size >= 2) {
     ws.send(JSON.stringify({ type: 'full' }));
-    ws.close();
-    return;
+    return ws.close();
   }
 
   room.add(ws);
-  for (const s of room) {
-    s.send(JSON.stringify({ type: 'joined', others: room.size - 1 }));
-  }
+  ws.alive = true;
+  ws.on('pong', () => { ws.alive = true; });
+  for (const s of room) s.send(JSON.stringify({ type: 'joined', others: room.size - 1 }));
 
+  const pass = out => { for (const s of room) if (s !== ws && s.readyState === 1) s.send(JSON.stringify(out)); };
   ws.on('message', msg => {
-    let data;
-    try {
-      data = JSON.parse(msg);
-    } catch {
-      return;
-    }
-    if (!['down', 'move', 'up'].includes(data.type)) return;
-
-    // Pass the finger position to the other phone only
-    const out = JSON.stringify({
-      type: data.type,
-      id: Number(data.id) || 0,
-      x: Number(data.x) || 0,
-      y: Number(data.y) || 0
-    });
-    for (const s of room) {
-      if (s !== ws && s.readyState === 1) s.send(out);
+    let d;
+    try { d = JSON.parse(msg); } catch { return; }
+    if (!d || typeof d !== 'object') return;
+    if (d.type === 'down' || d.type === 'move' || d.type === 'up') {
+      pass({ type: d.type, id: Number(d.id) || 0, x: Number(d.x) || 0, y: Number(d.y) || 0 });
+    } else if (d.type === 'hello') {
+      pass({ type: 'hello', who: String(d.who || '').slice(0, 64) });
+    } else if (d.type === 'card') {
+      pass({ type: 'card', card: d.card });
     }
   });
 
   ws.on('close', () => {
-    room.delete(ws);
-    if (room.size === 0) {
-      rooms.delete(code);
-    } else {
-      for (const s of room) s.send(JSON.stringify({ type: 'left' }));
-    }
+    if (!room.delete(ws)) return;
+    if (!room.size) { if (rooms.get(code) === room) rooms.delete(code); }
+    else for (const s of room) s.send(JSON.stringify({ type: 'left' }));
   });
 });
+
+// Drop phones that vanished without saying goodbye
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (ws.alive === false) { ws.terminate(); continue; }
+    ws.alive = false;
+    ws.ping();
+  }
+}, 15000);
 
 server.listen(PORT, () => {
   console.log(`Finger Trails is running on port ${PORT}`);
