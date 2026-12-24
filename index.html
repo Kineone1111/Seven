@@ -277,9 +277,17 @@ function connect() {
       onRemoteMove(m);
     } else if (m.type === 'up') {
       const cm = comets.get('R' + m.id);
-      if (cm) cm.released = true;
+      if (cm) markReleased(cm);
     }
   };
+}
+
+// A released comet's tail lasts a fixed six seconds, whatever the phone's frame rate
+const TAIL_BURN_MS = 6000;
+function markReleased(cm) {
+  cm.released = true;
+  cm.releasedAt = performance.now();
+  cm.startLen = cm.points.length;
 }
 
 function clearRemote() {
@@ -327,7 +335,7 @@ c.addEventListener('pointermove', e => {
 // A lifted finger's comet keeps its tail and burns away over a few seconds
 function lift(e) {
   const cm = comets.get('L' + e.pointerId);
-  if (cm) cm.released = true;
+  if (cm) markReleased(cm);
   send('up', e);
 }
 c.addEventListener('pointerup', lift);
@@ -585,7 +593,9 @@ function frame(now) {
   // Released comets burn away from the tail end
   for (const [k, cm] of comets) {
     if (cm.released) {
-      if (frameCount % 3 === 0) cm.points.pop();
+      const elapsed = now - cm.releasedAt;
+      const keep = Math.floor(cm.startLen * (1 - elapsed / TAIL_BURN_MS));
+      while (cm.points.length > Math.max(keep, 0)) cm.points.pop();
       if (!cm.points.length) comets.delete(k);
     }
   }
