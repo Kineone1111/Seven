@@ -99,54 +99,133 @@ const RAMPS = [
   [[255,238,226],[255,164,120],[226,84,58],[142,36,44],[52,20,26]],
   [[255,240,240],[255,172,176],[214,84,122],[116,40,88],[40,18,40]]
 ];
-const SMOKE = [[228,110,22],[214,62,48]];
-const SHADES = 28;
-
+const CREAM = [255, 236, 208];
 function rampAt(r, t) {
   const x = clamp(t, 0, 0.9999) * (r.length - 1), i = Math.floor(x), f = x - i;
-  return r[i].map((v, k) => Math.round(v + (r[i + 1][k] - v) * f));
+  return r[i].map((v, k) => v + (r[i + 1][k] - v) * f);
 }
-function glowSprite(rgb, size) {
-  const s = document.createElement('canvas'); s.width = s.height = size;
-  const g = s.getContext('2d'), h = size / 2, q = g.createRadialGradient(h, h, 0, h, h, h);
-  for (let i = 0; i <= 10; i++) {
-    const d = i / 10;
-    q.addColorStop(d, `rgba(${rgb},${i === 10 ? 0 : Math.exp(-d * d * 5)})`);
-  }
-  g.fillStyle = q; g.fillRect(0, 0, size, size);
-  return s;
-}
-const SPRITES = RAMPS.map(r => Array.from({ length: SHADES }, (_, i) => glowSprite(rampAt(r, i / (SHADES - 1)), 64)));
-const CREAM = glowSprite([255, 236, 208], 128);
 
-/* ---------- Canvas ---------- */
-const c = $('c'), ctx = c.getContext('2d', { alpha: false });
-let w, h, dpr;
-function resize() {
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
-  w = window.innerWidth; h = window.innerHeight;
+/* ---------- Drawing, on the phone's graphics chip ----------
+   Everything bright goes into one list of triangles and is drawn in one go. */
+const c = $('c'), gl = c.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
+let w, h, dpr, sharpness = 3;
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const o = gl.createShader(t); gl.shaderSource(o, '#version 300 es\nprecision highp float;' + src); gl.compileShader(o);
+    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(o));
+    gl.attachShader(p, o);
+  }
+  gl.linkProgram(p); return p;
+}
+let lightProg, smokeProg, trailProg, lightVao, trailVao, emptyVao, lightBuf, trailBuf, smokeTex, uSize, uSmoke, uTrail;
+function initGL() {
+  lightProg = program(`layout(location=0) in vec2 p; layout(location=1) in vec3 q; layout(location=2) in vec3 col;
+    uniform vec2 size; out vec3 v; out vec3 k;
+    void main() { v = q; k = col; gl_Position = vec4(p / size * 2. - 1., 0, 1) * vec4(1, -1, 1, 1); }`,
+  `in vec3 v; in vec3 k; out vec4 o;
+    void main() {
+      float d = length(v.xy), aa = fwidth(d) * .9;
+      float glow = max(0., exp(-d * d * 5.) - .0067);
+      float core = 1. - smoothstep(.36 - aa, .40 + aa, d);
+      o = vec4(k * mix(glow, glow * .55 + core * .6, v.z), 1);
+    }`);
+  smokeProg = program(`out vec2 uv; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; uv = vec2(p.x, 1. - p.y); gl_Position = vec4(p * 2. - 1., 0, 1); }`,
+  `in vec2 uv; out vec4 o; uniform sampler2D tex; uniform vec4 g;   // g = cells across, cells down, grid size
+    vec2 smoothTex(vec2 x) {   // cubic smoothing hides the grid completely
+      x -= .5; vec2 f = fract(x); x -= f;
+      vec2 n = 1. - f, a = n * n * n / 6., b = (4. - 6. * f * f + 3. * f * f * f) / 6., c = (4. - 6. * n * n + 3. * n * n * n) / 6., d = f * f * f / 6.;
+      vec2 s0 = a + b, s1 = c + d, t0 = (x - .5 + b / s0) / g.zw, t1 = (x + 1.5 + d / s1) / g.zw;
+      return (texture(tex, t0).rg * s0.x + texture(tex, vec2(t1.x, t0.y)).rg * s1.x) * s0.y
+           + (texture(tex, vec2(t0.x, t1.y)).rg * s0.x + texture(tex, t1).rg * s1.x) * s1.y;
+    }
+    void main() {
+      vec2 m = smoothTex(uv * g.xy + 1.); float t = m.x + m.y;
+      vec3 k = (vec3(228, 110, 22) * m.x + vec3(214, 62, 48) * m.y + vec3(60, 130, 50) * min(m.x, m.y) * 1.3) / 255.;
+      k *= .62 * (1. - exp(-t * .9)) / (t + .35);           // thin haze sinks to black
+      float n = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))) - .5;
+      o = vec4(t > .02 ? k + n / 255. : vec3(0), 1);
+    }`);
+  // Each piece of trail is a rounded shape measured per pixel, so joins and ends are always smooth
+  trailProg = program(`layout(location=0) in vec3 a; layout(location=1) in vec3 b; layout(location=2) in vec3 ca; layout(location=3) in vec3 cb;
+    uniform vec3 size; out vec2 p; flat out vec3 A; flat out vec3 B; flat out vec3 CA; flat out vec3 CB;
+    void main() {
+      A = a; B = b; CA = ca; CB = cb;
+      float r = max(a.z, b.z) + 1.; vec2 d = b.xy - a.xy; float l = length(d); d = l > .001 ? d / l : vec2(1, 0);
+      vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+      p = mix(a.xy - d * r, b.xy + d * r, q.x) + vec2(-d.y, d.x) * r * (q.y * 2. - 1.);
+      gl_Position = vec4((p / size.xy * 2. - 1.) * vec2(1, -1), 0, 1);
+    }`,
+  `in vec2 p; flat in vec3 A; flat in vec3 B; flat in vec3 CA; flat in vec3 CB; uniform vec3 size; out vec4 o;
+    void main() {
+      vec2 d = B.xy - A.xy; float t = clamp(dot(p - A.xy, d) / max(dot(d, d), .001), 0., 1.);
+      float r = max(mix(A.z, B.z, t), .01), px = length(p - A.xy - d * t), q = px / r, aa = .7 / size.z;
+      vec3 k = mix(CA, CB, t);
+      float body = max(0., exp(-q * q * 4.4) - .0123) * .8;
+      float edge = max(.45, r * r * .0022), thread = 1. - smoothstep(edge - aa, edge + aa + r * .06, px);
+      o = vec4(k * body + (k * .5 + dot(k, vec3(.35)) * vec3(1., .86, .68) * .5) * thread * .6, 1);
+    }`);
+  uTrail = gl.getUniformLocation(trailProg, 'size'); trailVao = gl.createVertexArray(); trailBuf = gl.createBuffer();
+  gl.bindVertexArray(trailVao); gl.bindBuffer(gl.ARRAY_BUFFER, trailBuf); gl.bufferData(gl.ARRAY_BUFFER, trail.byteLength, gl.DYNAMIC_DRAW);
+  for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 48, i * 12); gl.vertexAttribDivisor(i, 1); }
+  uSize = gl.getUniformLocation(lightProg, 'size'); uSmoke = gl.getUniformLocation(smokeProg, 'g');
+  emptyVao = gl.createVertexArray(); lightVao = gl.createVertexArray(); lightBuf = gl.createBuffer();
+  gl.bindVertexArray(lightVao); gl.bindBuffer(gl.ARRAY_BUFFER, lightBuf); gl.bufferData(gl.ARRAY_BUFFER, verts.byteLength, gl.DYNAMIC_DRAW);
+  [2, 3, 3].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 32, [0, 8, 20][i]); });
+  smokeTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, smokeTex);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+}
+const MAX_TRAIL = 6000, trail = new Float32Array(MAX_TRAIL * 12);
+const MAX_VERTS = 12000, verts = new Float32Array(MAX_VERTS * 8);
+let vn = 0, tn = 0;
+function vert(x, y, u, v, crisp, col, a) {
+  const o = vn++ * 8;
+  verts[o] = x; verts[o + 1] = y; verts[o + 2] = u; verts[o + 3] = v; verts[o + 4] = crisp;
+  verts[o + 5] = col[0] / 255 * a; verts[o + 6] = col[1] / 255 * a; verts[o + 7] = col[2] / 255 * a;
+}
+// A round light. crisp 0 = pure glow, 1 = a clean bright disc with a halo
+function stamp(col, x, y, r, a, crisp = 0) {
+  if (a < 0.004 || vn + 6 > MAX_VERTS) return;
+  for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]]) vert(x + u * r, y + v * r, u, v, crisp, col, a);
+}
+// A ribbon of light through points {x, y, r, col, a}
+function ribbon(q) {
+  for (let i = 1; i < q.length && tn < MAX_TRAIL; i++) {
+    const a = q[i - 1], b = q[i], o = tn++ * 12;
+    trail[o] = a.x; trail[o + 1] = a.y; trail[o + 2] = a.r; trail[o + 3] = b.x; trail[o + 4] = b.y; trail[o + 5] = b.r;
+    for (let k = 0; k < 3; k++) { trail[o + 6 + k] = a.col[k] / 255 * a.a; trail[o + 9 + k] = b.col[k] / 255 * b.a; }
+  }
+}
+function drawTrails() {
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.blendEquation(gl.MAX);   // overlaps keep the brightest value
+  gl.useProgram(trailProg); gl.uniform3f(uTrail, w, h, dpr);
+  gl.bindVertexArray(trailVao); gl.bindBuffer(gl.ARRAY_BUFFER, trailBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, trail, 0, tn * 12);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, tn);
+  gl.blendEquation(gl.FUNC_ADD);
+}
+function drawLights() {
+  gl.useProgram(lightProg); gl.uniform2f(uSize, w, h);
+  gl.bindVertexArray(lightVao); gl.bindBuffer(gl.ARRAY_BUFFER, lightBuf);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, verts, 0, vn * 8);
+  gl.drawArrays(gl.TRIANGLES, 0, vn);
+}
+function setSize() {
+  dpr = Math.min(window.devicePixelRatio || 1, sharpness);
   c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
-  initSmoke();
+  gl.viewport(0, 0, c.width, c.height);
 }
-function stamp(img, x, y, r, a) {
-  if (a < 0.004) return;
-  ctx.globalAlpha = a > 1 ? 1 : a;
-  ctx.drawImage(img, x - r, y - r, r * 2, r * 2);
-}
+function resize() { w = window.innerWidth; h = window.innerHeight; setSize(); initSmoke(); }
 
 /* ---------- Smoke: a small real fluid ----------
    Fingers push it, it curls by itself, and it always fades to true black.
    Each person has their own smoke, so where they meet the colours blend. */
 let gw, gh, cell, U, V, U2, V2, A, B, A2, B2, P, P2, D, curl;
-let sim, simCtx, simImg, mid, midCtx;
+let packed;
 function initSmoke() {
   cell = Math.max(w, h) / 100;
   gw = Math.ceil(w / cell) + 2; gh = Math.ceil(h / cell) + 2;
   [U, V, U2, V2, A, B, A2, B2, P, P2, D, curl] = Array.from({ length: 12 }, () => new Float32Array(gw * gh));
-  sim = document.createElement('canvas'); sim.width = gw; sim.height = gh;
-  simCtx = sim.getContext('2d'); simImg = simCtx.createImageData(gw, gh);
-  mid = document.createElement('canvas'); mid.width = gw * 4; mid.height = gh * 4;
-  midCtx = mid.getContext('2d'); midCtx.imageSmoothingQuality = 'high';
+  packed = new Float32Array(gw * gh * 2);
 }
 // Add push (in screen pixels a second) and smoke around a point
 function splat(x, y, vx, vy, a, b, radius) {
@@ -212,28 +291,21 @@ function stepSmoke(dt) {
   advect(A2, A, dt, keep, 0.03 * dt); advect(B2, B, dt, keep, 0.03 * dt);
   [A, A2] = [A2, A]; [B, B2] = [B2, B];
 }
+let flowX = 0, flowY = 0;
 function flowAt(x, y) {
   const gx = clamp(x / cell + 0.5, 0, gw - 1.001), gy = clamp(y / cell + 0.5, 0, gh - 1.001);
   const i = gx | 0, j = gy | 0, fx = gx - i, fy = gy - j, k = j * gw + i;
-  const mix = f => ((f[k] * (1 - fx) + f[k + 1] * fx) * (1 - fy) + (f[k + gw] * (1 - fx) + f[k + gw + 1] * fx) * fy) * cell;
-  return [mix(U), mix(V)];
+  const q = (1 - fx) * (1 - fy) * cell, s = fx * (1 - fy) * cell, t = (1 - fx) * fy * cell, z = fx * fy * cell;
+  flowX = U[k] * q + U[k + 1] * s + U[k + gw] * t + U[k + gw + 1] * z;
+  flowY = V[k] * q + V[k + 1] * s + V[k + gw] * t + V[k + gw + 1] * z;
 }
 function drawSmoke() {
-  const d = simImg.data, [sa, sb] = SMOKE;
-  for (let k = 0, o = 0; k < A.length; k++, o += 4) {
-    const a = A[k], b = B[k], both = Math.min(a, b) * 1.3, n = a + b > 0.02 ? Math.random() - 0.5 : -0.5;
-    const e = 0.62 * (1 - Math.exp(-(a + b) * 0.9)) / (a + b + 1e-6) * (a + b) / (a + b + 0.35);   // thin haze sinks to black
-    d[o] = (sa[0] * a + sb[0] * b + 60 * both) * e + n;
-    d[o + 1] = (sa[1] * a + sb[1] * b + 130 * both) * e + n;
-    d[o + 2] = (sa[2] * a + sb[2] * b + 50 * both) * e + n;
-    d[o + 3] = 255;
-  }
-  simCtx.putImageData(simImg, 0, 0);
-  // Two gentle enlargements hide the grid
-  midCtx.drawImage(sim, 0, 0, mid.width, mid.height);
-  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(mid, -cell, -cell, gw * cell, gh * cell);
+  for (let k = 0; k < A.length; k++) { packed[k * 2] = A[k]; packed[k * 2 + 1] = B[k]; }
+  gl.bindTexture(gl.TEXTURE_2D, smokeTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, gw, gh, 0, gl.RG, gl.FLOAT, packed);
+  gl.useProgram(smokeProg); gl.bindVertexArray(emptyVao);
+  gl.uniform4f(uSmoke, w / cell, h / cell, gw, gh);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 
 /* ---------- Embers: soft sparks carried by the smoke ---------- */
@@ -252,7 +324,7 @@ function updateEmbers(dt) {
   for (let i = embers.length - 1; i >= 0; i--) {
     const e = embers[i]; e.age += dt;
     if (e.age > e.life) { embers.splice(i, 1); continue; }
-    const [fx, fy] = flowAt(e.x, e.y), k = 1 - Math.exp(-dt * 2.2);
+    flowAt(e.x, e.y); const fx = flowX, fy = flowY, k = 1 - Math.exp(-dt * 2.2);
     e.vx += (fx - e.vx) * k; e.vy += (fy - 6 - e.vy) * k;
     if (well) {
       const dx = well.x - e.x, dy = well.y - e.y, d = Math.hypot(dx, dy) + 30;
@@ -264,7 +336,7 @@ function updateEmbers(dt) {
 function drawEmbers(t) {
   for (const e of embers) {
     const q = e.age / e.life, a = Math.min(1, e.age * 6) * (1 - q) ** 1.4 * (0.75 + 0.25 * Math.sin(t * 5 + e.beat));
-    stamp(SPRITES[e.ramp][Math.floor((0.1 + q * 0.6) * (SHADES - 1))], e.x, e.y, e.size * 2.2, a * 0.9);
+    stamp(rampAt(RAMPS[e.ramp], 0.1 + q * 0.6), e.x, e.y, e.size * 1.7, a, 0.8);
   }
 }
 
@@ -274,7 +346,7 @@ const comets = new Map();
 function touch(key, x, y) {
   const side = key[0] === 'L' ? 0 : 1;
   comets.delete(key);
-  comets.set(key, { side, x, y, tx: x, ty: y, speed: 0, born: T, up: 0, pts: [] });
+  comets.set(key, { side, x, y, tx: x, ty: y, speed: 0, born: T, up: 0, pts: [], path: [] });
   splat(x, y, 0, 0, side ? 0 : 0.6, side ? 0.6 : 0, 26);
   bloom(x, y, 5, 70, side);
   lastTouch = T;
@@ -295,13 +367,18 @@ function heads(side) {
 function updateComets(dt) {
   for (const [key, m] of comets) {
     if (!m.up) {
-      const k = 1 - Math.exp(-dt * (m.side ? 20 : 45));
+      // Your own comet sits exactly under your finger. Theirs is eased, to hide network jitter
+      const k = m.side ? 1 - Math.exp(-dt * 30) : 1;
       const ox = m.x, oy = m.y;
       m.x += (m.tx - m.x) * k; m.y += (m.ty - m.y) * k;
       const vx = (m.x - ox) / dt, vy = (m.y - oy) / dt;
       m.speed += (Math.hypot(vx, vy) - m.speed) * (1 - Math.exp(-dt * 8));
-      const last = m.pts[m.pts.length - 1];
-      if (!last || Math.hypot(last.x - m.x, last.y - m.y) > 3) m.pts.push({ x: m.x, y: m.y, t: T, ramp: blush > 0 ? 2 : m.side });
+      m.path.push({ x: m.x, y: m.y });
+      m.path.forEach((q, i) => {
+        const last = m.pts[m.pts.length - 1];
+        if (!last || Math.hypot(last.x - q.x, last.y - q.y) > 4) m.pts.push({ x: q.x, y: q.y, t: T - dt * (1 - (i + 1) / m.path.length), ramp: blush > 0 ? 2 : m.side });
+      });
+      m.path.length = 0;
       // Lay smoke along the whole path since the last frame, so fast strokes stay unbroken
       const g = (1.8 + Math.min(m.speed / 80, 10)) * dt / Math.sqrt(Math.max(1, heads(m.side).length)), n = Math.min(6, 1 + Math.floor(Math.hypot(m.x - ox, m.y - oy) / 14));
       for (let i = 1; i <= n; i++) {
@@ -312,7 +389,7 @@ function updateComets(dt) {
     }
     // The tail drifts with the smoke as it cools
     for (const p of m.pts) {
-      const [fx, fy] = flowAt(p.x, p.y), k = Math.min(1, (T - p.t) * 0.5) * 0.45 * dt;
+      flowAt(p.x, p.y); const fx = flowX, fy = flowY, k = Math.min(1, (T - p.t) * 0.5) * 0.45 * dt;
       p.x += fx * k; p.y += fy * k;
     }
     // Ease out kinks, so tails stay as flowing curves
@@ -326,32 +403,39 @@ function updateComets(dt) {
   }
 }
 const spline = (a, b, c2, d, t) => 0.5 * (2 * b + (c2 - a) * t + (2 * a - 5 * b + 4 * c2 - d) * t * t + (3 * b - a - 3 * c2 + d) * t * t * t);
-function drawComet(m, budget) {
-  const p = m.up ? m.pts : m.pts.concat({ x: m.x, y: m.y, t: T, ramp: blush > 0 ? 2 : m.side });
-  let len = 0;
-  for (let i = 1; i < p.length; i++) len += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y);
-  const floor = len / budget;
-  let carry = 0;
+function drawComet(m) {
+  const p = m.up ? m.pts : m.pts.concat({ x: m.x, y: m.y, t: T, ramp: blush > 0 ? 2 : m.side }), q = [];
   for (let i = p.length - 1; i > 0; i--) {
     const b = p[i], a = p[i - 1], n = p[i + 1] || b, z = p[i - 2] || a;
-    const seg = Math.hypot(a.x - b.x, a.y - b.y);
-    if (seg < 0.01) continue;
-    let d = carry;
-    while (d < seg) {
-      const f = d / seg, age = clamp((T - (b.t + (a.t - b.t) * f)) / TAIL_SECONDS, 0, 1), left = 1 - age;
-      const r = HEAD_SIZE * (0.12 + 0.88 * left ** 1.7), step = Math.max(1.5, r * 0.28, floor);
-      const shade = Math.floor(Math.min(1, 0.06 + age * 1.05) * (SHADES - 1));
-      stamp(SPRITES[b.ramp][shade], spline(n.x, b.x, a.x, z.x, f), spline(n.y, b.y, a.y, z.y, f), r * 1.7, left ** 1.25 * Math.min(1, 0.8 * step / r));
-      d += step;
+    const seg = Math.hypot(a.x - b.x, a.y - b.y), cuts = clamp(Math.ceil(seg / 5), 1, 8);
+    if (seg < 0.5 && i > 1) continue;
+    for (let j = 0; j < cuts; j++) {
+      const f = j / cuts, age = clamp((T - (b.t + (a.t - b.t) * f)) / TAIL_SECONDS, 0, 1), left = 1 - age;
+      q.push({ x: spline(n.x, b.x, a.x, z.x, f), y: spline(n.y, b.y, a.y, z.y, f), a: left ** 1.25,
+        r: HEAD_SIZE * (0.12 + 0.88 * left ** 2.1) * 2, col: rampAt(RAMPS[b.ramp], 0.06 + age * 1.05) });
     }
-    carry = d - seg;
   }
+  // Skip points that sit on top of each other, then taper the ends to soft points
+  const line = [];
+  let total = 0;
+  for (const o of q) {
+    const l = line[line.length - 1], d = l ? Math.hypot(o.x - l.x, o.y - l.y) : 0;
+    if (l && d < Math.max(2.5, o.r * 0.16)) continue;
+    o.at = total += d; line.push(o);
+  }
+  for (const o of line) {
+    o.r *= Math.min(1, ((total - o.at) / 70) ** 0.7);
+    if (m.up) o.r *= Math.sqrt(Math.min(1, o.at / 22));
+  }
+  ribbon(line);
+}
+function drawHead(m) {
   const fade = m.up ? Math.max(0, 1 - (T - m.up) / 0.7) : Math.min(1, (T - m.born) * 8);
   if (fade > 0) {
     const breathe = 1 + 0.07 * Math.sin((T - m.born) * 2.4), s = HEAD_SIZE * breathe * (0.5 + 0.5 * fade);
-    stamp(SPRITES[m.side][10], m.x, m.y, s * 5.2, 0.36 * fade);
-    stamp(SPRITES[m.side][4], m.x, m.y, s * 2.4, 0.7 * fade);
-    stamp(CREAM, m.x, m.y, s * 1.15, fade);
+    stamp(rampAt(RAMPS[m.side], 0.4), m.x, m.y, s * 5.2, 0.36 * fade);
+    stamp(rampAt(RAMPS[m.side], 0.18), m.x, m.y, s * 2.4, 0.5 * fade);
+    stamp(CREAM, m.x, m.y, s * 2, fade, 1);
   }
 }
 
@@ -397,12 +481,13 @@ function updateChords(dt) {
 }
 function drawThreads() {
   for (const [a, b, alpha] of threads) {
-    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, n = Math.min(220, Math.ceil(len / 1.8));
-    for (let i = 1; i < n; i++) {
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, n = Math.min(90, Math.ceil(len / 6)), q = [];
+    for (let i = 0; i <= n; i++) {
       const f = i / n, env = Math.sin(Math.PI * f), wave = env * (Math.sin(f * 7 - T * 2.2) * 9 + Math.sin(f * 3 + T * 1.3) * 12);
       const run = 0.45 + 0.55 * Math.max(0, Math.sin(f * 9 - T * 4)) ** 3;
-      stamp(SPRITES[f < 0.5 ? a.side : b.side][5], a.x + dx * f - dy / len * wave, a.y + dy * f + dx / len * wave, 5, alpha * run * 0.6);
+      q.push({ x: a.x + dx * f - dy / len * wave, y: a.y + dy * f + dx / len * wave, r: 7, col: rampAt(RAMPS[f < 0.5 ? a.side : b.side], 0.2), a: alpha * run * 1.5 });
     }
+    ribbon(q);
   }
 }
 const rings = [];
@@ -411,10 +496,9 @@ function drawRings() {
     const q = (T - rings[i].t) / 1.6;
     if (q >= 1) { rings.splice(i, 1); continue; }
     const r = 20 + 190 * (1 - (1 - q) ** 3);
-    for (const [lw, al] of [[16, 0.05], [7, 0.09], [2, 0.2]]) {
-      ctx.globalAlpha = al * (1 - q) ** 2; ctx.strokeStyle = '#ffdcae'; ctx.lineWidth = lw;
-      ctx.beginPath(); ctx.arc(rings[i].x, rings[i].y, r, 0, TAU); ctx.stroke();
-    }
+    const q2 = [];
+    for (let j = 0; j <= 72; j++) q2.push({ x: rings[i].x + r * Math.cos(j / 72 * TAU), y: rings[i].y + r * Math.sin(j / 72 * TAU), r: 14, col: CREAM, a: 0.16 * (1 - q) ** 2 });
+    ribbon(q2);
   }
 }
 function noteChord(size) {
@@ -504,7 +588,9 @@ c.addEventListener('pointerdown', e => {
 });
 c.addEventListener('pointermove', e => {
   const m = comets.get('L' + e.pointerId);
-  if (m) { m.tx = e.clientX; m.ty = e.clientY; moved.add(e.pointerId); }
+  if (!m) return;
+  for (const q of e.getCoalescedEvents ? e.getCoalescedEvents() : []) m.path.push({ x: q.clientX, y: q.clientY });
+  m.tx = e.clientX; m.ty = e.clientY; moved.add(e.pointerId);
 });
 function lift(e) {
   if (!comets.has('L' + e.pointerId)) return;
@@ -533,10 +619,13 @@ for (const b of document.querySelectorAll('#solo button')) b.onclick = () => {
 };
 
 /* ---------- Main loop ---------- */
-let T = 0, lastTouch = 0, before = 0, owed = 0, quietUntil = 0;
+let T = 0, lastTouch = 0, before = 0, owed = 0, quietUntil = 0, slow = 16, checked = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = clamp((now - before) / 1000, 0.001, 0.05); before = now; T += dt;
+  const dt = clamp((now - before) / 1000, 0.001, 0.05); T += dt;
+  // If this phone can't keep up, trade a little sharpness for smoothness
+  slow += (now - before - slow) * 0.03; before = now;
+  if (T - checked > 3) { checked = T; if (slow > 23 && slow < 200 && dpr > 1.75) { sharpness = Math.max(1.75, dpr - 0.5); setSize(); } }
   for (const id of moved) { const m = comets.get('L' + id); if (m) send('move', id, m.tx, m.ty); }
   moved.clear();
   if (solo) soloFingers();
@@ -545,14 +634,14 @@ function frame(now) {
   for (owed = Math.min(owed + dt, 0.034); owed >= 0.0155; owed -= 1 / 60) stepSmoke(1 / 60);
   updateEmbers(dt);
 
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  drawSmoke();
-  ctx.globalCompositeOperation = 'lighter';
+  vn = tn = 0;
+  for (const m of comets.values()) drawComet(m);
   updateChords(dt);
   drawThreads(); drawEmbers(T);
-  const budget = Math.max(200, 1600 / Math.max(1, comets.size));
-  for (const m of comets.values()) drawComet(m, budget);
+  for (const m of comets.values()) drawHead(m);
   drawRings();
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  drawTrails(); drawSmoke(); drawLights();
 
   // Buttons get out of the way while you're touching
   if (heads(0).length) quietUntil = T + 1.5;
@@ -581,12 +670,17 @@ if (document.fullscreenEnabled && !matchMedia('(display-mode: fullscreen), (disp
   $('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
 }
 
-resize();
-addEventListener('resize', resize);
+if (gl) {
+  initGL(); resize();
+  addEventListener('resize', resize);
+  // Phones can drop the graphics when an app is in the background
+  c.addEventListener('webglcontextlost', e => e.preventDefault());
+  c.addEventListener('webglcontextrestored', () => { initGL(); setSize(); });
+} else say('This phone’s browser is too old to show the trails. Try updating it.');
 if (solo) { $('solo').hidden = $('leave').hidden = false; $('leave').textContent = 'Back'; }
 else if (room) { store.set('ft-room', room); $('leave').hidden = false; connect(); }
 else $('gate').hidden = false;
-requestAnimationFrame(frame);
+if (gl) requestAnimationFrame(frame);
 </script>
 </body>
 </html>
