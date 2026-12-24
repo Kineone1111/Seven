@@ -25,6 +25,15 @@
     background: rgba(255,255,255,0.06); color: #888; border: 1px solid #333;
     border-radius: 999px; padding: 6px 12px; font-size: 13px;
   }
+  #gate { position: fixed; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.72); }
+  #gate[hidden], .step[hidden] { display: none; }
+  .step { text-align: center; color: #ccc; font-family: system-ui, sans-serif; max-width: 320px; padding: 24px; }
+  .lead { font-size: 18px; margin: 0 0 18px; }
+  .small { font-size: 13px; color: #777; }
+  .btn { display: block; width: 100%; box-sizing: border-box; margin: 10px 0; padding: 12px; border-radius: 999px; border: 1px solid #333; background: rgba(255,255,255,0.06); color: #ccc; font-size: 16px; }
+  .btn.primary { border-color: #888; color: #fff; }
+  .code { font-size: 28px; letter-spacing: 3px; color: #fff; font-family: ui-monospace, monospace; }
+  #join-input { width: 100%; box-sizing: border-box; padding: 12px; font-size: 18px; text-align: center; background: #111; color: #fff; border: 1px solid #333; border-radius: 12px; text-transform: uppercase; letter-spacing: 2px; }
 </style>
 </head>
 <body>
@@ -32,6 +41,28 @@
 <canvas id="c"></canvas>
 <div id="label">Connecting…</div>
 <button id="fs">Full screen</button>
+<div id="gate" hidden>
+  <div id="step-start" class="step">
+    <p class="lead">Touch the screen together, from anywhere.</p>
+    <button class="btn primary" id="gift-start">Send a gift</button>
+    <button class="btn" id="have-code">I have a code</button>
+  </div>
+  <div id="step-pay" class="step" hidden>
+    <p class="lead">A gift for your person: £7</p>
+    <p class="small">Simulation only. Nothing is charged.</p>
+    <button class="btn primary" id="gift-pay">Simulate payment</button>
+  </div>
+  <div id="step-code" class="step" hidden>
+    <p class="lead">Send this code to your person</p>
+    <p class="code" id="gift-code"></p>
+    <button class="btn primary" id="gift-enter">Open the room</button>
+  </div>
+  <div id="step-join" class="step" hidden>
+    <p class="lead">Enter the code they sent you</p>
+    <input id="join-input" maxlength="9" autocapitalize="characters" placeholder="ABCD-EFGH">
+    <button class="btn primary" id="join-go">Join</button>
+  </div>
+</div>
 <script>
 const TAU = Math.PI * 2;
 const TAIL_LENGTH = 60;
@@ -252,12 +283,47 @@ let ws = null;
 let connected = false;
 let linkStatus = 'Connecting…';
 
+/* ---------- Gift and join (simulated) ----------
+   A gift creates a code. The code is the room name, so the person who receives
+   it types it in and lands in the same room. No payment is taken yet. */
 const room = new URLSearchParams(location.search).get('room');
+const gate = document.getElementById('gate');
 if (!room) {
-  linkStatus = 'Add ?room=anything to the web address, and use the same word on both phones.';
+  gate.hidden = false;
+  linkStatus = '';
 } else {
   connect();
 }
+
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no 0, O, 1, I or L
+let giftCode = '';
+
+function newCode() {
+  let s = '';
+  for (let i = 0; i < 8; i++) s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+  return s.slice(0, 4) + '-' + s.slice(4);
+}
+
+function showStep(id) {
+  for (const s of document.querySelectorAll('.step')) s.hidden = s.id !== id;
+}
+
+function openRoom(code) {
+  location.href = location.pathname + '?room=' + encodeURIComponent(code);
+}
+
+document.getElementById('gift-start').addEventListener('click', () => showStep('step-pay'));
+document.getElementById('have-code').addEventListener('click', () => showStep('step-join'));
+document.getElementById('gift-pay').addEventListener('click', () => {
+  giftCode = newCode();
+  document.getElementById('gift-code').textContent = giftCode;
+  showStep('step-code');
+});
+document.getElementById('gift-enter').addEventListener('click', () => openRoom(giftCode));
+document.getElementById('join-go').addEventListener('click', () => {
+  const v = document.getElementById('join-input').value.trim().toUpperCase();
+  if (v) openRoom(v);
+});
 
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
