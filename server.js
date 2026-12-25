@@ -41,6 +41,8 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/invite' && req.method === 'POST') return newInvite(req, res);
   if (url.pathname === '/box' && req.method === 'POST') return boxes(req, res);
+  if (url.pathname === '/gift' && req.method === 'POST') return newGift(req, res);
+  if (url.pathname === '/gift/use' && req.method === 'POST') return useGift(req, res);
   if (url.pathname === '/invite/done' && req.method === 'POST') return endInvite(req, res);
   if (url.pathname.startsWith('/i/')) return openInvite(req, res, url.pathname.slice(3));
   if (url.pathname === '/health') {
@@ -80,7 +82,7 @@ if (process.env.DATABASE_URL) {
   pool.on('error', e => console.log('Database connection dropped:', e.message));
 }
 async function query(sql, values) {
-  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL)').catch(e => { ready = null; throw e; });
+  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS gifts (id text PRIMARY KEY, made_at timestamptz NOT NULL DEFAULT now(), used_by text, used_at timestamptz)').catch(e => { ready = null; throw e; });
   await ready;
   return pool.query(sql, values);
 }
@@ -130,6 +132,32 @@ function endInvite(req, res) {
     const code = cleanCode(d.code);
     if (pool && code && !tooMany(req, 'end', 60)) await query('DELETE FROM invites WHERE id = $1', [idOf(code)]);
     answer(200, {});
+  });
+}
+/* ---------- Gifts ----------
+   Seven bought for someone else. Each code opens one phone, once. Only a fingerprint of the code
+   is stored. Payment is pretend for now: when it's real, a code must only be made after it clears. */
+function newGift(req, res) {
+  readJson(req, res, async (d, answer) => {
+    if (!pool) return answer(501, {});
+    if (tooMany(req, 'gift', 10)) return answer(429, {});
+    const code = Array.from({ length: 10 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
+    await query('INSERT INTO gifts (id) VALUES ($1)', [idOf(code)]);
+    answer(200, { code });
+  });
+}
+function useGift(req, res) {
+  readJson(req, res, async (d, answer) => {
+    if (!pool) return answer(501, {});
+    if (tooMany(req, 'open gift', 20)) return answer(429, {});
+    const code = cleanCode(d.code);
+    if (!code) return answer(200, { state: 'unknown' });
+    if (typeof d.device !== 'string' || d.device.length < 16 || d.device.length > 64) return answer(400, {});
+    // The same phone may ask twice, in case the first answer got lost on the way
+    const q = await query('UPDATE gifts SET used_by = $2, used_at = coalesce(used_at, now()) WHERE id = $1 AND (used_by IS NULL OR used_by = $2)', [idOf(code), idOf(d.device)]);
+    if (q.rowCount) return answer(200, { state: 'yours' });
+    const { rows } = await query('SELECT 1 FROM gifts WHERE id = $1', [idOf(code)]);
+    answer(200, { state: rows.length ? 'used' : 'unknown' });
   });
 }
 /* ---------- The box ----------
