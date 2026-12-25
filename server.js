@@ -35,7 +35,7 @@ const server = http.createServer((req, res) => {
     const room = (url.searchParams.get('room') || '').slice(0, 32), invite = url.searchParams.get('i') || '';
     const start = /^[A-Za-z0-9_-]{1,1500}$/.test(invite) ? './?i=' + invite : room ? './?home=' + encodeURIComponent(room) : './';
     res.writeHead(200, { 'Content-Type': 'application/manifest+json' });
-    return res.end(JSON.stringify({ ...manifest, start_url: start }));
+    return res.end(JSON.stringify({ ...manifest, start_url: start, related_applications: [{ platform: 'webapp', url: SITE + '/manifest.json' }] }));
   }
   if (url.pathname === '/invite' && req.method === 'POST') return newInvite(req, res);
   if (url.pathname === '/invite/done' && req.method === 'POST') return endInvite(req, res);

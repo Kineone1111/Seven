@@ -70,13 +70,15 @@
   .orb.here i { background: radial-gradient(circle, rgba(226,84,58,.3), rgba(57,30,18,0) 68%); animation: none; }
   .orb.here small { color: #ffb08c; }
   #edit { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 8px; background: none; border: 0; color: var(--soft); font: inherit; font-size: 15px; padding: 12px; pointer-events: auto; }
-  #install { position: absolute; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 6px 10px 14px; box-sizing: border-box; border-radius: 22px; background: rgba(var(--umber),.5); color: var(--cream); font-size: 16px; line-height: 1.3; pointer-events: auto; }
+  body.nudge #gate { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .quiet #install { opacity: 0; pointer-events: none; }
+  #install { position: fixed; z-index: 4; transition: opacity .6s; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 6px 10px 14px; box-sizing: border-box; border-radius: 22px; background: #1f1813; color: var(--cream); font-size: 16px; line-height: 1.3; pointer-events: auto; }
   #install img { width: 38px; height: 38px; border-radius: 9px; } #install span { flex: 1; }
   #install button { border: 0; font: inherit; border-radius: 999px; }
   #install #install-yes { padding: 11px 18px; background: #5a4637; } #install-no { background: none; color: #c9a27c; font-size: 22px; padding: 8px 12px; }
   .note { display: flex; align-items: center; gap: 12px; text-align: left; background: rgba(var(--umber),.6); border-radius: 22px; padding: 12px 14px; margin: 0 0 20px; }
   .note img { width: 38px; height: 38px; border-radius: 9px; } .note b { display: block; font-size: 16px; } .note span { font-size: 14px; color: #d8b797; }
-  #me { position: fixed; inset: 0; z-index: 4; animation: arrive .45s ease-out; background: #000; overflow-y: auto; display: flex; }
+  #me { position: fixed; inset: 0; z-index: 5; animation: arrive .45s ease-out; background: #000; overflow-y: auto; display: flex; }
   #me .step { margin: auto; padding: 28px 0 calc(24px + env(safe-area-inset-bottom)); }
   #me-light { display: block; width: 128px; height: 128px; margin: 0 auto 4px; border-radius: 50%; animation: breathe 5s ease-in-out infinite; }
   #me .head { margin: 24px 0 8px; font-size: 15px; color: var(--soft); }
@@ -89,7 +91,7 @@
   .row[aria-checked=true] em { background: rgb(var(--g3)); } .row[aria-checked=true] em::after { left: 23px; background: #fff4de; }
   #me-version { margin: 10px 0 0; font-size: 13px; color: #8f745e; }
   #ask.soft { background: linear-gradient(rgba(0,0,0,0) 48%, rgba(0,0,0,.85) 58%); align-items: flex-end; padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
-  #ask { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: #000; animation: arrive .45s ease-out; }
+  #ask { position: fixed; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; background: #000; animation: arrive .45s ease-out; }
   @keyframes arrive { from { opacity: 0; } }
   #ask .small { margin: 0 0 22px; line-height: 1.45; } #ask .lead { margin-bottom: 12px; }
   #gate { position: fixed; inset: 0; z-index: 4; display: flex; align-items: flex-end; justify-content: center; padding-bottom: calc(7vh + env(safe-area-inset-bottom)); box-sizing: border-box; pointer-events: none; }
@@ -121,8 +123,8 @@
 <div id="home" hidden>
   <button id="edit">Edit</button>
   <div id="orbs"></div>
-  <div id="install" hidden><img src="icon-192.png?v=3" alt=""><span>Keep Seven on your home screen</span><button id="install-yes">Add</button><button id="install-no" aria-label="Not now">×</button></div>
 </div>
+<div id="install" hidden><img src="icon-192.png?v=3" alt=""><span id="install-text"></span><button id="install-yes"></button><button id="install-no" aria-label="Not now">×</button></div>
 <div id="me" hidden role="dialog" aria-label="Your profile"><div class="step">
   <i id="me-light"></i>
   <input id="me-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
@@ -130,6 +132,7 @@
   <div id="me-colours"></div>
   <button class="row" id="me-lamp" role="switch"><span><b>Your lamp</b><small></small></span><em></em></button>
   <div class="row" id="me-plan"><span><b></b><small></small></span></div>
+  <button class="row" id="me-install" hidden><span><b>Add to your home screen</b><small>Opens like an app, and makes it easier to be reached.</small></span></button>
   <button class="btn primary" id="me-pay"></button>
   <button class="btn" id="me-done">Done</button>
   <p id="me-version"></p>
@@ -805,6 +808,7 @@ function askLamp(title, text, yes, then, who, skip) {
 function whyNotify(who) {
   if (!store.get('ft-name')) return askLamp('What should they call you?', 'This is the name your people will see.', 'Next', afterLamp, who, skipLamp);
   if (Notification.permission === 'granted') return lightLamp();
+  if (Notification.permission === 'denied' && !skipLamp) return ask('Notifications are blocked', apple ? 'Open your phone’s Settings, then Notifications, find Seven and allow them. Then come back and try again.' : 'Press and hold the Seven icon, tap App info, then Notifications, and allow them. In the browser, tap the icon beside the web address, then Permissions. Then come back and try again.', 'OK', false, null);
   ask(who ? `How will you know when ${who} reaches for you?` : 'How will you know when someone reaches for you?',
     'With a soft notification, like this one. Only the people in your seven can send it. There are no adverts and no reminders, and you can turn it off whenever you like.', 'Allow notifications', false, lightLamp);
   $('note-who').textContent = `${who || 'Your person'} is here`; $('ask-note').hidden = false;
@@ -843,7 +847,7 @@ const lampTap = () => !lamp ? askLamp('', '', '', () => say('Your lamp is on', 3
   : ask('Turn your lamp off?', 'Nobody will be able to reach you, or see when you’re here. You can still reach them. When you turn it back on, each person gets it back the next time you’re together.', 'Turn it off', false, async () => {
   $('ask').hidden = true;
   try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) {}
-  lamp = null; store.del('ft-lamp'); lookOut(); showHome(); say('Your lamp is off', 3);
+  lamp = null; store.del('ft-lamp'); store.set('ft-lamp-no', String(Date.now())); lookOut(); showHome(); say('Your lamp is off', 3);
 });
 
 /* ---------- Invites ----------
@@ -957,6 +961,7 @@ function glow(n, state) {
 }
 function showHome() {
   $('home').hidden = !atHome || !taken(); $('gate').hidden = !atHome || !!taken();
+  showInstall();
   if (!atHome) return;
   $('fs').style.display = taken() ? 'none' : '';
   $('edit').textContent = editing ? 'Done' : 'Edit';
@@ -1066,8 +1071,8 @@ let intro = false;
 function playIntro() {
   if (!atHome || !taken() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   try { if (sessionStorage.getItem('ft-intro')) return; sessionStorage.setItem('ft-intro', '1'); } catch (e) { return; }
-  intro = true; $('home').classList.add('intro');
-  const end = () => { if (!intro) return; intro = false; $('home').classList.remove('intro'); removeEventListener('pointerdown', end); };
+  intro = true; showInstall(); $('home').classList.add('intro');
+  const end = () => { if (!intro) return; intro = false; showInstall(); $('home').classList.remove('intro'); removeEventListener('pointerdown', end); };
   addEventListener('pointerdown', end);
   const wait = () => { if (!intro) return; if (logoStart && T - logoStart > 2.6) end(); else setTimeout(wait, 60); };
   wait();
@@ -1148,21 +1153,44 @@ document.addEventListener('visibilitychange', freshen);
 setInterval(freshen, 60000);
 if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(g => g && g.update && g.update()).catch(() => {});
 
-/* ---------- Adding it to the home screen ---------- */
-let installer = null;
+/* ---------- Gentle nudges ----------
+   One small bar at a time: turn notifications on, so your people can reach you, or keep Seven
+   on the home screen. Closing it is respected for a few days. Your profile always has both. */
+let installer = null, already = false, waited = false, nudge = '';
 const installed = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
-const phoneApple = /iPhone|iPad/.test(navigator.userAgent);
+const phoneApple = /iPhone|iPad/.test(navigator.userAgent), android = /Android/.test(navigator.userAgent);
+const recently = (key, days) => Date.now() - (Number(store.get(key)) || 0) < days * 864e5;
+const canInstall = () => !installed() && !already && !!(installer || phoneApple || (android && waited));
+if (installed()) store.set('ft-was-installed', '1');
+// Has this person been here before, in another sitting?
+const returning = (() => { try { const n = Number(store.get('ft-visits')) || 0; if (!sessionStorage.getItem('ft-visit')) { sessionStorage.setItem('ft-visit', '1'); store.set('ft-visits', String(n + 1)); return n > 0; } return n > 1; } catch (e) { return false; } })();
+// Android can say whether it's already installed. Give the browser a moment to offer its own prompt first
+if (navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then(l => { already = l.length > 0; showInstall(); }).catch(() => {});
+setTimeout(() => { waited = true; showInstall(); }, 3500);
 function showInstall() {
-  const later = Date.now() - (Number(store.get('ft-install-no')) || 0) < WEEK;
-  $('install').hidden = !atHome || !taken() || editing || installed() || later || !(installer || phoneApple);
+  const lampFirst = people.length > 0 && !lamp && canNotify() && !recently('ft-lamp-no', 7);
+  const install = canInstall() && !recently('ft-install-no', 3) && (taken() > 0 || returning);
+  nudge = !atHome || editing || intro ? '' : lampFirst ? 'lamp' : install ? 'install' : '';
+  $('install').hidden = !nudge; document.body.classList.toggle('nudge', !!nudge);
+  if (nudge === 'lamp') { $('install-text').textContent = people.length === 1 && people[0].name ? `${people[0].name} can’t reach you yet` : 'Your people can’t reach you yet'; $('install-yes').textContent = 'Let them'; }
+  if (nudge === 'install') { $('install-text').textContent = 'Keep Seven on your home screen'; $('install-yes').textContent = 'Add'; }
+  $('me-install').hidden = !canInstall();
 }
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; showInstall(); });
-addEventListener('appinstalled', () => { installer = null; showInstall(); });
-$('install-no').onclick = () => { store.set('ft-install-no', String(Date.now())); showInstall(); };
-$('install-yes').onclick = async () => {
-  if (!installer) return ask('Add Seven to your Home Screen', 'In Safari, tap Share, then Add to Home Screen. Then open it from the new icon.', 'OK', false, null);
+addEventListener('beforeinstallprompt', e => {
+  e.preventDefault(); installer = e; already = false;
+  // It was installed before and now it isn't, so an old "no thanks" no longer counts
+  if (store.get('ft-was-installed')) { store.del('ft-was-installed'); store.del('ft-install-no'); }
+  showInstall();
+});
+addEventListener('appinstalled', () => { installer = null; already = true; store.set('ft-was-installed', '1'); store.del('ft-install-no'); showInstall(); });
+$('install-no').onclick = () => { store.set(nudge === 'lamp' ? 'ft-lamp-no' : 'ft-install-no', String(Date.now())); showInstall(); };
+async function addToHome() {
+  if (!installer) return phoneApple ? ask('Add Seven to your Home Screen', 'In Safari, tap Share, then Add to Home Screen. Then open it from the new icon.', 'OK', false, null)
+    : ask('Add Seven to your home screen', 'Open this page in Chrome, tap the three dots at the top, then Add to Home screen. Then open it from the new icon.', 'OK', false, null);
   const e = installer; installer = null; e.prompt(); await e.userChoice.catch(() => {}); showInstall();
-};
+}
+$('me-install').onclick = addToHome;
+$('install-yes').onclick = () => nudge === 'lamp' ? lampTap() : addToHome();
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.go) location.href = e.data.go; if (e.data && e.data.joined) collect(); });
 
 function connect() {
@@ -1309,7 +1337,7 @@ ready = true; tint(); if (gl) playIntro();
 if (gl) { collect(); lookOut(); addEventListener('resize', showHome); }
 // Phones sometimes drop notifications by themselves. Show the lamp as off rather than pretend
 if (lamp && canNotify()) navigator.serviceWorker.getRegistration().then(reg => reg && reg.pushManager.getSubscription()).then(sub => {
-  if (sub && sub.endpoint === lamp.sub.endpoint) return;
+  if (sub && sub.endpoint === lamp.sub.endpoint && Notification.permission === 'granted') return;
   lamp = null; store.del('ft-lamp'); showReach(); showHome();
 }).catch(() => {});
 if (params.has('go') || params.has('new') || params.has('from')) history.replaceState(null, '', location.pathname + '?room=' + encodeURIComponent(room));
