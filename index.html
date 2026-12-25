@@ -9,9 +9,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Seven">
 <meta name="theme-color" content="#000000">
-<meta name="description" content="Seven people. One screen. Touch it together, from anywhere.">
-<meta property="og:title" content="Touch the screen together">
-<meta property="og:description" content="Open this to see what happens when we both touch it.">
+<meta name="description" content="Close enough to touch.">
+<meta property="og:title" content="Close enough to touch">
+<meta property="og:description" content="Someone is reaching for you.">
 <meta property="og:image" content="https://seven-ophx.onrender.com/icon-512.png?v=3">
 <link rel="manifest" id="manifest" href="manifest.json">
 <script>
@@ -94,7 +94,7 @@
   #ask .small { margin: 0 0 22px; line-height: 1.45; } #ask .lead { margin-bottom: 12px; }
   #gate { position: fixed; inset: 0; z-index: 4; display: flex; align-items: flex-end; justify-content: center; padding-bottom: calc(7vh + env(safe-area-inset-bottom)); box-sizing: border-box; pointer-events: none; }
   #gate button, #gate input { pointer-events: auto; }
-  #gate h1 { font-weight: 300; font-size: 54px; line-height: 1; margin: 0 0 12px; letter-spacing: .02em; } #gate h1 + .lead { font-size: 19px; color: var(--soft); margin-bottom: 30px; }
+  #gate h1 { font-weight: 300; font-size: 54px; line-height: 1; margin: 0 0 12px; letter-spacing: .02em; } #gate h1 + .lead { transition: opacity .7s; font-size: 20px; color: var(--soft); margin-bottom: 30px; }
   .step { text-align: center; color: var(--cream); width: min(320px, 84vw); }
   .lead { font-size: 27px; font-weight: 300; line-height: 1.25; margin: 0 0 26px; text-wrap: balance; }
   .small { font-size: 16px; color: var(--soft); margin: -12px 0 24px; text-wrap: pretty; }
@@ -136,7 +136,7 @@
 </div></div>
 <div id="ask" hidden><div class="step">
   <p class="lead" id="ask-title"></p>
-  <div class="note" id="ask-note" hidden><img src="icon-192.png?v=3" alt=""><div><b id="note-who"></b><span>Touch the screen together</span></div></div>
+  <div class="note" id="ask-note" hidden><img src="icon-192.png?v=3" alt=""><div><b id="note-who"></b><span>Reach back</span></div></div>
   <p class="small" id="ask-text"></p>
   <input id="ask-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
   <button class="btn primary" id="ask-yes"></button>
@@ -146,9 +146,9 @@
 <div id="gate" hidden>
   <div id="step-start" class="step">
     <h1>Seven</h1>
-    <p class="lead">Touch the screen together, from anywhere.</p>
-    <button class="btn primary" id="invite-first">Invite someone</button>
-    <button class="btn text" id="go-solo">Try it on your own</button>
+    <p class="lead" id="lead">Close enough to touch.</p>
+    <button class="btn primary" id="invite-first">Reach for someone</button>
+    <button class="btn text" id="go-solo">Feel it on your own</button>
   </div>
 </div>
 <script>
@@ -470,7 +470,7 @@ function updateComets(dt) {
       });
       m.path.length = 0;
       // Lay smoke along the whole path since the last frame, so fast strokes stay unbroken
-      const g = atHome && m.side && taken() && !intro ? 0 : (1.8 + Math.min(m.speed / 80, 10)) * m.size ** 2 * dt / Math.sqrt(Math.max(1, heads(m.side).length)), n = Math.min(6, 1 + Math.floor(Math.hypot(m.x - ox, m.y - oy) / 14));
+      const g = (atHome && m.side && taken() && !intro) || m.dim < 0.5 ? 0 : (1.8 + Math.min(m.speed / 80, 10)) * m.size ** 2 * dt / Math.sqrt(Math.max(1, heads(m.side).length)), n = Math.min(6, 1 + Math.floor(Math.hypot(m.x - ox, m.y - oy) / 14));
       for (let i = 1; i <= n; i++) {
         const f = i / n;
         splat(ox + (m.x - ox) * f, oy + (m.y - oy) * f, vx * dt * 7 / n, vy * dt * 7 / n, m.side ? 0 : g, m.side ? g : 0, 24);
@@ -501,7 +501,7 @@ function drawComet(m) {
     if (seg < 0.5 && i > 1) continue;
     for (let j = 0; j < cuts; j++) {
       const f = j / cuts, age = clamp((T - (b.t + (a.t - b.t) * f)) / TAIL_SECONDS, 0, 1), left = 1 - age;
-      q.push({ x: spline(n.x, b.x, a.x, z.x, f), y: spline(n.y, b.y, a.y, z.y, f), a: left ** 1.25,
+      q.push({ x: spline(n.x, b.x, a.x, z.x, f), y: spline(n.y, b.y, a.y, z.y, f), a: left ** 1.25 * (m.dim ?? 1),
         r: HEAD_SIZE * m.size * (0.12 + 0.88 * left ** 2.1) * 2, col: rampAt(RAMPS[b.ramp], 0.06 + age * 1.05) });
     }
   }
@@ -520,7 +520,7 @@ function drawComet(m) {
   ribbon(line);
 }
 function drawHead(m) {
-  const fade = m.up ? Math.max(0, 1 - (T - m.up) / 0.7) : Math.min(1, (T - m.born) * 8);
+  const fade = (m.up ? Math.max(0, 1 - (T - m.up) / 0.7) : Math.min(1, (T - m.born) * 8)) * (m.dim ?? 1);
   if (fade > 0) {
     const breathe = 1 + 0.07 * Math.sin((T - m.born) * 2.4), s = HEAD_SIZE * m.size * breathe * (0.5 + 0.5 * fade);
     stamp(rampAt(RAMPS[m.hue], 0.4), m.x, m.y, s * 5.2, 0.36 * fade);
@@ -560,7 +560,8 @@ function updateChords(dt) {
     const q = 1 - dist / 170;
     stamp(CREAM, near.x, near.y, 60 + 120 * q, 0.4 * q * q);
     if (dist < 60 && !met) { met = true; bloom(near.x, near.y, 26, 190); splat(near.x, near.y, 0, 0, 0.8, 0.8, 55); rings.push({ ...near, t: T }); }
-    if (dist < 60 && T - lastPulse > 0.8) { lastPulse = T; buzz(10); }
+    if (dist < 60 && T - lastPulse > 1.05) { lastPulse = T; buzz([16, 210, 10]); }
+    if (dist < 80) { const b = heartbeat(T - lastPulse); stamp(CREAM, near.x, near.y, 95 + 45 * b, 0.3 * b); }
   }
   if (dist > 120) met = false;
   // One last soft bloom when everyone lets go
@@ -854,7 +855,7 @@ const freshCode = () => Array.from(crypto.getRandomValues(new Uint8Array(13)), b
 function addSomeone() {
   if (taken() >= PLACES) return say('Your seven is full', 4);
   if (!lamp) return askLamp('What should they call you?', 'This is the name your people will see.', 'Next', addSomeone);
-  ask('Who would you like to add?', 'Only you see this. It’s so you know whose invite is whose.', 'Make the invite', true, () => {
+  ask('Who would you like to reach?', 'Only you see this. It’s so you know whose invite is whose.', 'Make the invite', true, () => {
     const name = $('ask-name').value.trim();
     if (name) makeInvite(name); else $('ask-name').focus();
   });
@@ -869,7 +870,7 @@ function makeInvite(name) {
 function offer(inv) {
   ask(inv.name ? `${inv.name}’s invite is ready` : 'Your invite is ready', 'It’s for one person, and it works for seven days. You’ll get a notification when they say yes.', navigator.share ? 'Send it' : 'Copy the link', false, async () => {
     try {
-      if (navigator.share) await navigator.share({ text: 'Touch the screen with me', url: inv.link });
+      if (navigator.share) await navigator.share({ text: 'I’m reaching for you.', url: inv.link });
       else { await navigator.clipboard.writeText(inv.link); say('Link copied', 3); }
       $('ask').hidden = true;
     } catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(inv.link); $('ask').hidden = true; say('Link copied', 3); } catch (e2) { say('Couldn’t copy the link', 3); } } }
@@ -886,7 +887,7 @@ function openInvite() {
   if (people.some(p => p.who === who)) return away(`You and ${name} are already connected`, 'Find them on your first screen.');
   if (taken() >= PLACES) return away('Your seven is full', `Remove someone first, then open ${name}’s invite again.`);
   if (!canNotify()) {
-    ask(`${name} wants to touch the screen with you`, apple ? 'To stay connected, tap Share in Safari, then Add to Home Screen, and open it from the new icon.' : 'To stay connected, open this link in Chrome.', 'Play for now', false, null);
+    ask(`${name} is reaching for you`, apple ? 'To stay connected, tap Share in Safari, then Add to Home Screen, and open it from the new icon.' : 'To stay connected, open this link in Chrome.', 'Play for now', false, null);
   } else {
     const accept = async () => {
       const at = freshCode();
@@ -899,8 +900,8 @@ function openInvite() {
       store.set('ft-used', JSON.stringify([...(load('ft-used') || []), code])); save();
       location.href = location.pathname + '?new&room=' + at;
     };
-    if (lamp) ask(`${name} wants to touch the screen with you`, 'Say yes and you’re in each other’s seven.', 'Stay connected', false, accept);
-    else askLamp(`${name} wants to touch the screen with you`, `Say yes and you’re in each other’s seven.`, 'Stay connected', accept, name, accept);
+    if (lamp) ask(`${name} is reaching for you`, 'Say yes and you’re in each other’s seven.', 'Stay connected', false, accept);
+    else askLamp(`${name} is reaching for you`, `Say yes and you’re in each other’s seven.`, 'Stay connected', accept, name, accept);
   }
   $('ask').classList.add('soft');
 }
@@ -1048,7 +1049,7 @@ function lookOut() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { const s = eye; eye = null; if (s) s.close(); online.clear(); showHome(); } else lookOut(); });
 /* The opening: two trails set off from each side and meet. It plays once, then the 7 stays, softly glowing */
-let logoStart = 0;
+let logoStart = 0, lastDt = 0;
 // Each time the app is started, the 7 comes first, then gives way to your people. A tap skips it
 let intro = false;
 function playIntro() {
@@ -1074,10 +1075,37 @@ function logoFingers() {
     let m = comets.get(k);
     if (!m) { touch(k, a[0], a[1], hue); m = comets.get(k); m.size = 0.8; m.fixed = true; }
     [m.tx, m.ty] = curve(a, b, c, C, e); m.x = m.tx; m.y = m.ty; m.path.length = 0;
+    m.dim = (m.dim ?? 1) + ((kin ? 0.1 : 1) - (m.dim ?? 1)) * (1 - Math.exp(-lastDt * 2.2));   // the 7 steps back while you're touching
     // The trail always follows the drawn shape, so it holds still and fits any screen
     m.pts = Array.from({ length: 41 }, (_, i) => { const [x, y] = curve(a, b, c, C, e * i / 40); return { x, y, t: T - (1 - i / 40) * 1.9 * e, ramp: hue }; });
   }
+  if (!intro) kinFinger(C);
+  if (!intro && t > 5 && !hinted && $('ask').hidden) { hinted = true; lead('Touch the light.'); }
   if (u === 1 && !met) { met = true; bloom(C[0], C[1], 14, 90); }
+}
+/* Put a finger down on the first screen and another light comes to meet it, and stays with you */
+let kin = null, kinSince = 0, kinBeat = 0, hinted = false;
+const heartbeat = t => t < 0 || t > 1.05 ? 0 : Math.exp(-(((t - 0.07) / 0.06) ** 2)) + 0.6 * Math.exp(-(((t - 0.3) / 0.08) ** 2));
+function lead(text) { const e = $('lead'); if (e.dataset.t === text) return; e.dataset.t = text; e.style.opacity = 0; setTimeout(() => { e.textContent = text; e.style.opacity = 1; }, 700); }
+function kinFinger(C) {
+  const mine = [...comets].find(([k, m]) => /^L\d/.test(k) && !m.up);
+  if (!mine || !$('ask').hidden) { if (kin) { release('Rkin'); kin = null; if (hinted) lead('Close enough to touch.'); } return; }
+  const f = mine[1];
+  if (!kin) { kin = { x: C[0], y: C[1], close: false }; touch('Rkin', C[0], C[1], 1); comets.get('Rkin').size = 0.9; kinSince = T; hinted = true; }
+  // It drifts over, then keeps close, circling slowly
+  const a = (T - kinSince) * 0.9 + 2.4, k = 1 - Math.exp(-lastDt * Math.min(2.6, 0.35 + (T - kinSince) * 0.9));
+  kin.x += (f.x + Math.cos(a) * 30 - kin.x) * k; kin.y += (f.y + Math.sin(a) * 30 - kin.y) * k;
+  const m = comets.get('Rkin'); if (m) { m.tx = kin.x; m.ty = kin.y; }
+  kin.d = Math.hypot(kin.x - f.x, kin.y - f.y); kin.mx = (kin.x + f.x) / 2; kin.my = (kin.y + f.y) / 2;
+  if (kin.d < 70) {
+    if (!kin.close) { kin.close = true; lead('Close enough to touch.'); bloom(kin.mx, kin.my, 18, 110); }
+    if (T - kinBeat > 1.05) { kinBeat = T; buzz([16, 210, 10]); }
+  }
+}
+function drawKin() {
+  if (!kin || !kin.close) return;
+  const b = heartbeat(T - kinBeat);
+  stamp(CREAM, kin.mx, kin.my, 95 + 45 * b, 0.13 + 0.3 * b);
 }
 function homeFingers() {
   if (comets.has('Llogo')) { release('Llogo'); logoStart = 0; met = false; }
@@ -1213,7 +1241,7 @@ for (const b of document.querySelectorAll('#solo button')) b.onclick = () => {
 let T = 0, lastTouch = 0, before = 0, owed = 0, quietUntil = 0, slow = 16, checked = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = clamp((now - before) / 1000, 0.001, 0.05); T += dt;
+  const dt = clamp((now - before) / 1000, 0.001, 0.05); T += dt; lastDt = dt;
   // If this phone can't keep up, trade a little sharpness for smoothness
   slow += (now - before - slow) * 0.03; before = now;
   if (T - checked > 3) { checked = T; if (slow > 23 && slow < 200 && dpr > 1.75) { sharpness = Math.max(1.75, dpr - 0.5); setSize(); } }
@@ -1229,7 +1257,7 @@ function frame(now) {
 
   vn = tn = 0;
   for (const m of comets.values()) drawComet(m);
-  if (!atHome) updateChords(dt);
+  if (!atHome) updateChords(dt); else drawKin();
   drawThreads(); drawEmbers(T);
   for (const m of comets.values()) drawHead(m);
   drawRings();
