@@ -22,6 +22,11 @@ const FILES = {
 };
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'));
 
+// Lets an app that's been left open notice there's a newer version
+const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+const VERSION = crypto.createHash('sha256').update(page).digest('hex').slice(0, 12);
+const pageOut = page.replace('__VERSION__', VERSION);
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/reach' && req.method === 'POST') return reach(req, res);
@@ -32,13 +37,21 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/manifest+json' });
     return res.end(JSON.stringify({ ...manifest, start_url: start }));
   }
+  if (url.pathname === '/version') {
+    res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
+    return res.end(VERSION);
+  }
   const known = Object.hasOwn(FILES, url.pathname);
-  fs.readFile(path.join(__dirname, known ? url.pathname.slice(1) : 'index.html'), (err, data) => {
+  if (!known) {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(pageOut);
+  }
+  fs.readFile(path.join(__dirname, url.pathname.slice(1)), (err, data) => {
     if (err) {
       res.writeHead(500);
       return res.end('Could not load the page.');
     }
-    res.writeHead(200, { 'Content-Type': known ? FILES[url.pathname] : 'text/html; charset=utf-8', 'Cache-Control': url.pathname === '/jost.woff2' ? 'public, max-age=31536000' : 'no-cache' });
+    res.writeHead(200, { 'Content-Type': FILES[url.pathname], 'Cache-Control': url.pathname === '/jost.woff2' ? 'public, max-age=31536000' : 'no-cache' });
     res.end(data);
   });
 });

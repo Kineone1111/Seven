@@ -86,6 +86,7 @@
   .row span { flex: 1; } .row b { display: block; font-size: 17px; font-weight: 500; } .row small { display: block; font-size: 14px; color: var(--soft); margin-top: 2px; line-height: 1.35; }
   .row em { width: 50px; height: 30px; border-radius: 15px; background: rgba(var(--umber),1); position: relative; flex: none; margin-left: 12px; transition: background .25s; } .row em::after { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--soft); transition: .25s; }
   .row[aria-checked=true] em { background: rgb(var(--g3)); } .row[aria-checked=true] em::after { left: 23px; background: #fff4de; }
+  #me-version { margin: 10px 0 0; font-size: 13px; color: #8f745e; }
   #ask.soft { background: linear-gradient(rgba(0,0,0,0) 48%, rgba(0,0,0,.85) 58%); align-items: flex-end; padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
   #ask { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: #000; animation: arrive .45s ease-out; }
   @keyframes arrive { from { opacity: 0; } }
@@ -130,6 +131,7 @@
   <div class="row" id="me-plan"><span><b></b><small></small></span></div>
   <button class="btn primary" id="me-pay"></button>
   <button class="btn" id="me-done">Done</button>
+  <p id="me-version"></p>
 </div></div>
 <div id="ask" hidden><div class="step">
   <p class="lead" id="ask-title"></p>
@@ -998,6 +1000,7 @@ $('me-name').onchange = () => { const v = $('me-name').value.trim(); if (!v) { $
 $('me-name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
 $('me-lamp').onclick = () => lampTap();
 $('me-pay').onclick = () => buySeven('Reach for your seven, always', 'Being reached is always free. This lets you reach out first, whenever you like.', 'Not now', drawMe);
+$('me-version').textContent = `Version ${VERSION.slice(0, 4)}`;
 $('me-done').onclick = () => { $('me-name').blur(); $('me').hidden = true; };
 
 /* ---------- Who's here ----------
@@ -1061,6 +1064,23 @@ function homeFingers() {
     m.tx = x; m.ty = y;
   }
 }
+
+/* ---------- Staying up to date ----------
+   Phones often wake the page they already had. When that happens, check for a newer one
+   and load it, but never while you're with someone or in the middle of something. */
+const VERSION = '__VERSION__';
+let checkedAt = Date.now();
+async function freshen() {
+  if (document.hidden || together || heads(0).length || !$('ask').hidden || !$('me').hidden || Date.now() - checkedAt < 5000) return;
+  checkedAt = Date.now();
+  try {
+    const v = (await (await fetch('version', { cache: 'no-store' })).text()).trim();
+    if (/^[0-9a-f]{12}$/.test(v) && v !== VERSION && !together && $('ask').hidden && $('me').hidden && store.get('ft-tried') !== v) { store.set('ft-tried', v); location.reload(); }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', freshen);
+setInterval(freshen, 60000);
+if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(g => g && g.update && g.update()).catch(() => {});
 
 /* ---------- Adding it to the home screen ---------- */
 let installer = null;
