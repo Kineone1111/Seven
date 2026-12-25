@@ -9,10 +9,17 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Trails">
 <meta name="theme-color" content="#000000">
+<meta name="description" content="Seven people. One screen. Touch it together, from anywhere.">
+<meta property="og:title" content="Touch the screen together">
+<meta property="og:description" content="Open this to see what happens when we both touch it.">
+<meta property="og:image" content="https://seven-ophx.onrender.com/icon-512.png?v=2">
 <link rel="manifest" id="manifest" href="manifest.json">
 <script>
   // The home-screen icon should open straight into this room
-  (() => { const r = new URLSearchParams(location.search).get('room'); if (r) document.getElementById('manifest').href = 'manifest.json?room=' + encodeURIComponent(r); })();
+  (() => {
+    const q = new URLSearchParams(location.search), i = new URLSearchParams(location.hash.slice(1)).get('i') || q.get('i'), r = q.get('room');
+    if (i || r) document.getElementById('manifest').href = 'manifest.json?' + (i ? 'i=' + i : 'room=' + encodeURIComponent(r));
+  })();
 </script>
 <link rel="icon" href="icon-192.png?v=2" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
@@ -40,7 +47,23 @@
   #light { background: #392c23; color: #f3dfca; font-size: 16px; padding: 13px 24px; }
   #lamp { display: block; margin: 8px auto 0; background: none; color: #a58365; font-size: 14px; padding: 10px 16px; }
   .quiet #reachbar { opacity: 0; } .quiet #reachbar button { pointer-events: none; }
-  #ask { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.86); }
+  #home { position: fixed; inset: 0; z-index: 3; pointer-events: none; transition: opacity .6s; }
+  .quiet #home { opacity: 0; } .quiet #home button { pointer-events: none; }
+  .orb { position: absolute; width: 112px; margin: -56px 0 0 -56px; padding: 0; border: 0; background: none; color: #f3dfca; font: inherit; font-size: 17px; pointer-events: auto; }
+  .orb i { display: block; width: 84px; height: 84px; margin: 0 auto 6px; border-radius: 50%; background: radial-gradient(circle, #fff4de 0 9%, #ffc460 17%, rgba(228,123,18,.6) 34%, rgba(150,58,10,.26) 54%, rgba(57,44,35,0) 71%); animation: breathe 5s ease-in-out infinite; }
+  .orb b { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .orb small { display: block; font-size: 13px; color: #b89474; }
+  .orb.dim i { background: radial-gradient(circle, #a56a35 0 7%, rgba(120,66,26,.5) 22%, rgba(57,44,35,.5) 45%, rgba(57,44,35,0) 70%); animation: none; }
+  .orb.add i { width: 60px; height: 60px; margin: 12px auto; line-height: 58px; font-style: normal; font-size: 30px; font-weight: 300; background: #392c23; animation: none; }
+  .orb.edit small { color: #ff9a76; }
+  @keyframes breathe { 50% { transform: scale(1.09); } }
+  @media (prefers-reduced-motion: reduce) { .orb i { animation: none; } }
+  #homelamp, #edit { position: absolute; top: calc(10px + env(safe-area-inset-top)); background: none; border: 0; color: #b89474; font: inherit; font-size: 15px; padding: 12px; pointer-events: auto; }
+  #homelamp { left: 8px; } #edit { right: 8px; }
+  #homelamp i { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 9px; vertical-align: -2px; background: #392c23; box-shadow: inset 0 0 0 1.5px #7d6047; }
+  #homelamp.on { color: #f3dfca; } #homelamp.on i { background: #ffd48a; box-shadow: 0 0 16px 5px rgba(228,123,18,.75); }
+  #ask.soft { background: linear-gradient(rgba(0,0,0,.25), rgba(0,0,0,.8) 38%); align-items: flex-end; padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
+  #ask { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.95); }
   #ask input { width: 100%; box-sizing: border-box; padding: 14px; font: inherit; font-size: 20px; text-align: center; background: #143a33; color: #fff; border: 0; border-radius: 14px; -webkit-user-select: text; user-select: text; }
   #ask input::placeholder { color: #8fb0a8; }
   #ask .small { margin: 0 0 22px; line-height: 1.45; } #ask .lead { margin-bottom: 12px; }
@@ -60,7 +83,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="label" role="status"></div>
-<button id="leave" class="corner" hidden>Leave room</button>
+<button id="leave" class="corner" hidden>Back</button>
 <button id="fs" class="corner" hidden>Full screen</button>
 <div id="solo" hidden>Their fingers
   <button data-n="1" class="on">1</button><button data-n="2">2</button><button data-n="3">3</button>
@@ -68,7 +91,11 @@
 <div id="reachbar" hidden>
   <button id="reach" hidden></button>
   <button id="light" hidden>Let them reach you</button>
-  <button id="lamp" hidden></button>
+</div>
+<div id="home" hidden>
+  <button id="homelamp"><i></i><span></span></button>
+  <button id="edit">Edit</button>
+  <div id="orbs"></div>
 </div>
 <div id="ask" hidden><div class="step">
   <p class="lead" id="ask-title"></p>
@@ -80,19 +107,9 @@
 <div id="gate" hidden>
   <div id="step-start" class="step">
     <p class="lead">Touch the screen together, from anywhere.</p>
-    <button class="btn primary" id="gift-start">Send a gift</button>
+    <button class="btn primary" id="invite-first">Invite someone</button>
     <button class="btn" id="have-code">I have a code</button>
     <button class="btn text" id="go-solo">Try it on your own</button>
-  </div>
-  <div id="step-pay" class="step" hidden>
-    <p class="lead">A gift for your person: £7</p>
-    <p class="small">Simulation only. Nothing is charged.</p>
-    <button class="btn primary" id="gift-pay">Simulate payment</button>
-  </div>
-  <div id="step-code" class="step" hidden>
-    <p class="lead">Send this code to your person</p>
-    <p class="code" id="gift-code"></p>
-    <button class="btn primary" id="gift-enter">Open the room</button>
   </div>
   <div id="step-join" class="step" hidden>
     <p class="lead">Enter the code they sent you</p>
@@ -577,7 +594,15 @@ function say(text, seconds) {
 /* ---------- Rooms ---------- */
 const params = new URLSearchParams(location.search);
 const solo = params.has('solo');
-const room = solo ? '' : params.get('room') || store.get('ft-room') || (store.get('ft-left') ? '' : params.get('home')) || '';
+const unpack = t => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0))));
+// An invite that hasn't been used yet comes first, then a room, then your people
+const invite = (() => {
+  const t = new URLSearchParams(location.hash.slice(1)).get('i') || params.get('i');
+  try { const d = unpack(t); return d[0] === 1 && !JSON.parse(store.get('ft-used') || '[]').includes(d[3]) ? d : null; } catch (e) { return null; }
+})();
+const known = (() => { try { return JSON.parse(store.get('ft-people') || '[]').length > 0; } catch (e) { return false; } })()
+  || (() => { try { return Object.keys(localStorage).some(k => k.startsWith('ft-person:')); } catch (e) { return false; } })();
+const room = solo || invite ? '' : params.get('room') || (known ? '' : store.get('ft-room') || (store.get('ft-left') ? '' : params.get('home'))) || '';
 // tomlibby, TomLibby and TOML-IBBY all mean the same room
 const roomKey = solo ? 'solo' : room.toUpperCase().replace(/[^A-Z0-9]/g, '') || room;
 let ws = null, retry = 1000, together = false, again = 0;
@@ -588,73 +613,104 @@ let ws = null, retry = 1000, together = false, again = 0;
 const secret = k => { let v = store.get(k); if (!v) { v = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); store.set(k, v); } return v; };
 const device = secret('ft-device'), me = secret('ft-me');
 const load = k => { try { return JSON.parse(store.get(k)); } catch (e) { return null; } };
-let person = load('ft-person:' + roomKey);   // the lamp they gave you: { who, name, sub, pub, key }
-let lamp = load('ft-lamp');                  // yours: { name, sub, pub, key, given: { room: who } }
-let here = '', reaching = 0;                 // here = who is in the room right now
+// Your seven, kept on this phone: { name, room, who, sub, key }. sub is missing while their lamp is off
+const PLACES = 7, WEEK = 7 * 864e5;
+let people = load('ft-people') || [];
+let invites = (load('ft-invites') || []).filter(i => Date.now() - i.at < WEEK);   // sent, not answered: { code, at, link }
+const given = load('ft-given') || {};         // who holds your lamp, by room
+let lamp = load('ft-lamp');                   // yours: { name, sub, key }
+const save = () => { store.set('ft-people', JSON.stringify(people)); store.set('ft-invites', JSON.stringify(invites)); store.set('ft-given', JSON.stringify(given)); };
+// Bring across anyone connected in the earlier version
+try {
+  if (lamp && lamp.given) { Object.assign(given, lamp.given); delete lamp.given; store.set('ft-lamp', JSON.stringify(lamp)); }
+  for (const k of Object.keys(localStorage)) if (k.startsWith('ft-person:')) {
+    const p = load(k), at = k.slice(10);
+    if (p && !people.some(x => x.room === at)) people.push({ name: p.name, room: at, who: p.who, sub: p.sub, key: p.key });
+    store.del(k);
+  }
+  save();
+} catch (e) {}
+let person = people.find(p => p.room === roomKey) || null;
+let went = false, here = '', reaching = 0;                 // here = who is in the room right now
 const shownName = () => (person && person.name) || 'them';
 
 function giveLamp() {
   if (!lamp || !here) return;
-  lamp.given[roomKey] = here; store.set('ft-lamp', JSON.stringify(lamp));
-  ws.send(JSON.stringify({ type: 'card', card: { who: me, name: lamp.name, sub: lamp.sub, pub: lamp.pub, key: lamp.key } }));
+  given[roomKey] = here; save();
+  ws.send(JSON.stringify({ type: 'card', card: { who: me, name: lamp.name, sub: lamp.sub, key: lamp.key } }));
 }
 function onHello(who) {
   here = who;
   // Refresh it for the same person only. A stranger who guesses the room gets nothing
-  if (lamp && lamp.given[roomKey] === who) giveLamp();
+  if (lamp && given[roomKey] === who) giveLamp();
   showReach();
 }
 function onCard(c) {
   if (!c || c.who !== here || !c.sub || typeof c.sub.endpoint !== 'string') return;
-  const first = !person || person.who !== c.who;
-  person = { who: c.who, name: String(c.name || '').slice(0, 24), sub: c.sub, pub: c.pub, key: c.key };
-  store.set('ft-person:' + roomKey, JSON.stringify(person));
-  if (first) say(`You can reach for ${shownName()} now`, 4);
-  showReach();
+  const fresh = { name: String(c.name || '').slice(0, 24), room: roomKey, who: c.who, sub: c.sub, key: c.key };
+  const keep = () => {
+    const i = people.findIndex(p => p.room === roomKey);
+    if (i >= 0) people[i] = fresh; else people.push(fresh);
+    person = fresh; save(); showReach();
+  };
+  if (person && person.who !== c.who) {
+    return ask(`Is this ${shownName()} on a new phone?`, `Someone called ${fresh.name || 'no name'} is here. Only say yes if you know it’s them.`, 'Yes, it’s them', false, () => { $('ask').hidden = true; keep(); });
+  }
+  if (!person && taken() >= PLACES) return say('Your seven is full', 4);
+  const first = !person;
+  keep();
+  if (first) say(`${shownName()} is one of your seven`, 4);
 }
+const taken = () => people.length + invites.length;
 function showReach() {
   $('reachbar').hidden = solo || !room;
   const alone = !together, busy = T < reaching;
-  $('reach').hidden = !(alone && person); $('reach').disabled = busy;
+  $('reach').hidden = !(alone && person && person.sub); $('reach').disabled = busy;
   $('reach').textContent = busy ? `Reaching for ${shownName()}…` : `Reach for ${shownName()}`;
-  $('light').hidden = !(together && here && !(lamp && lamp.given[roomKey] === here));
+  $('light').hidden = !(together && here && !(lamp && given[roomKey] === here));
   $('light').textContent = person && person.who === here ? `Let ${shownName()} reach you` : 'Let them reach you';
-  $('lamp').hidden = !lamp || together;
-  $('lamp').textContent = 'Your lamp is on';
 }
-$('reach').onclick = async () => {
+$('reach').onclick = reachOut;
+async function reachOut() {
+  if (!person || !person.sub || together || T < reaching) return;
   reaching = T + 20; showReach(); buzz(12);
   setTimeout(showReach, 20500);
-  let state = 'failed';
-  try {
-    const a = await fetch('reach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ card: person, name: lamp ? lamp.name : '', room }) });
-    state = (await a.json()).state;
-  } catch (e) {}
+  const state = await post({ card: person, name: lamp ? lamp.name : store.get('ft-name') || '', room: roomKey });
   if (state === 'sent' || state === 'wait' || together) return;
   reaching = 0;
-  if (state === 'off') { say(`${shownName()} has turned their lamp off`, 5); person = null; store.del('ft-person:' + roomKey); }
+  if (state === 'off') { say(`${shownName()}’s lamp is off`, 5); delete person.sub; save(); }
   else say('That didn’t go through. Try again in a moment.', 5);
   showReach();
-};
+}
+async function post(data) {
+  try {
+    const a = await fetch('reach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    return (await a.json()).state;
+  } catch (e) { return 'failed'; }
+}
 
 let onYes = null;
 function ask(title, text, yes, withName, action) {
   $('ask-title').textContent = title; $('ask-text').textContent = text; $('ask-yes').textContent = yes;
-  $('ask-name').hidden = !withName; $('ask-no').hidden = !action; $('ask-yes').disabled = false;
-  onYes = action; $('ask').hidden = false;
+  $('ask-name').hidden = !withName; $('ask-no').hidden = !action; $('ask-no').textContent = 'Not now'; $('ask-yes').disabled = false;
+  onYes = action; $('ask').hidden = false; $('ask').classList.remove('soft');
 }
 $('ask-no').onclick = () => { $('ask').hidden = true; };
 $('ask-yes').onclick = () => { if (onYes) onYes(); else $('ask').hidden = true; };
 $('light').onclick = () => {
   if (lamp) { giveLamp(); showReach(); say('Your lamp is on', 3); return; }
-  if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
-    const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
-    return ask('First, add this to your Home Screen', apple ? 'In Safari, tap Share, then Add to Home Screen. Open it from the new icon and try again. This needs iOS 16.4 or later.'
-      : 'This browser can’t show notifications. Open the link in Chrome and try again.', 'OK', false, null);
-  }
-  $('ask-name').value = store.get('ft-name') || '';
-  ask('Turn your lamp on?', 'When it’s on, the person here with you now can send you a soft notification to say they’re here. Nobody else can.', 'Turn it on', true, lightLamp);
+  askLamp('Turn your lamp on?', 'When it’s on, the person here with you now can send you a soft notification to say they’re here.', 'Turn it on', () => { giveLamp(); showReach(); say('Your lamp is on', 4); });
 };
+const canNotify = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
+let afterLamp = null;
+function askLamp(title, text, yes, then) {
+  afterLamp = then;
+  if (!canNotify()) return ask('First, add this to your Home Screen', apple ? 'In Safari, tap Share, then Add to Home Screen. Open it from the new icon and try again. This needs iOS 16.4 or later.'
+    : 'This browser can’t show notifications. Open the link in Chrome and try again.', 'OK', false, null);
+  $('ask-name').value = store.get('ft-name') || '';
+  ask(title, text, yes, true, lightLamp);
+}
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function lightLamp() {
   const name = $('ask-name').value.trim();
@@ -664,28 +720,145 @@ async function lightLamp() {
     if (await Notification.requestPermission() !== 'granted') {
       return ask('Notifications are off', 'Your phone is blocking them for this app. Turn them on in your phone’s settings, then try again.', 'OK', false, null);
     }
-    await navigator.serviceWorker.register('sw.js');
-    const reg = await navigator.serviceWorker.ready, old = await reg.pushManager.getSubscription();
-    if (old) await old.unsubscribe();
-    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-    const pub = await crypto.subtle.exportKey('raw', pair.publicKey), key = (await crypto.subtle.exportKey('jwk', pair.privateKey)).d;
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: new Uint8Array(pub) });
-    lamp = { name, sub: { endpoint: sub.endpoint, p256dh: b64(sub.getKey('p256dh')), auth: b64(sub.getKey('auth')) }, pub: b64(pub), key, given: {} };
-    store.set('ft-lamp', JSON.stringify(lamp));
+    await newLamp(name);
     $('ask').hidden = true;
-    if (together) { giveLamp(); say('Your lamp is on', 4); } else say('Your lamp is on. Share it next time you’re together.', 5);
+    const then = afterLamp; afterLamp = null;
+    if (then) await then();
+    showHome();
     showReach();
   } catch (e) {
     console.warn(e);
     ask('That didn’t work', 'Your phone wouldn’t set up notifications just now. Check you’re online and try again.', 'OK', false, null);
   }
 }
-$('lamp').onclick = () => ask('Turn your lamp off?', 'Nobody will be able to reach you. To turn it back on, be in the room together and tap “Let them reach you”.', 'Turn it off', false, async () => {
+async function newLamp(name) {
+  await navigator.serviceWorker.register('sw.js');
+  const reg = await navigator.serviceWorker.ready, old = await reg.pushManager.getSubscription();
+  if (old) await old.unsubscribe();
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const pub = await crypto.subtle.exportKey('raw', pair.publicKey), key = (await crypto.subtle.exportKey('jwk', pair.privateKey)).d;
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: new Uint8Array(pub) });
+  lamp = { name, sub: { endpoint: sub.endpoint, p256dh: b64(sub.getKey('p256dh')), auth: b64(sub.getKey('auth')) }, key };
+  store.set('ft-lamp', JSON.stringify(lamp));
+}
+$('homelamp').onclick = () => !lamp ? askLamp('Turn your lamp on?', 'Your people can send you a soft notification to say they’re here. Anyone who had your lamp before gets it back the next time you’re together.', 'Turn it on', () => say('Your lamp is on', 3))
+  : ask('Turn your lamp off?', 'Nobody will be able to reach you. You can still reach them. When you turn it back on, each person gets it back the next time you’re together.', 'Turn it off', false, async () => {
   $('ask').hidden = true;
   try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) {}
-  lamp = null; store.del('ft-lamp'); showReach(); say('Your lamp is off', 3);
+  lamp = null; store.del('ft-lamp'); showHome(); say('Your lamp is off', 3);
 });
-if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.go) location.href = e.data.go; });
+
+/* ---------- Invites ----------
+   The link carries your name and lamp, after the # so it never reaches the server.
+   When someone says yes, their phone sends its own details to yours inside a notification. */
+const pack = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const freshCode = () => Array.from(crypto.getRandomValues(new Uint8Array(13)), b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+
+function addSomeone() {
+  if (taken() >= PLACES) return say('Your seven is full', 4);
+  if (!lamp) return askLamp('What should they call you?', 'Your phone will ask to send notifications. That’s how you’ll know when they say yes.', 'Make the invite', addSomeone);
+  const at = Date.now(), code = freshCode();
+  const link = location.origin + location.pathname + '#i=' + pack([1, lamp.name, me, code, at, lamp.sub.endpoint, lamp.sub.p256dh, lamp.sub.auth, lamp.key]);
+  invites.push({ code, at, link }); save(); showHome();
+  offer(invites[invites.length - 1]);
+}
+function offer(inv) {
+  ask('Your invite is ready', 'It’s for one person, and it works for seven days. You’ll get a notification when they say yes.', navigator.share ? 'Send it' : 'Copy the link', false, async () => {
+    try {
+      if (navigator.share) await navigator.share({ text: 'Touch the screen with me', url: inv.link });
+      else { await navigator.clipboard.writeText(inv.link); say('Link copied', 3); }
+      $('ask').hidden = true;
+    } catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(inv.link); $('ask').hidden = true; say('Link copied', 3); } catch (e2) { say('Couldn’t copy the link', 3); } } }
+  });
+  $('ask-no').textContent = 'Later';
+}
+
+function openInvite() {
+  const [, name, who, code, at, endpoint, p256dh, auth, key] = invite;
+  const away = (title, text) => ask(title, text, 'OK', false, () => { location.href = location.pathname; });
+  if (who === me) return away('This is your own invite', 'Send it to the person you want in your seven.');
+  if (Date.now() - at > WEEK) return away('This invite has run out', `Ask ${name} to send you a new one.`);
+  if (people.some(p => p.who === who)) return away(`You and ${name} are already connected`, 'Find them on your first screen.');
+  if (taken() >= PLACES) return away('Your seven is full', `Remove someone first, then open ${name}’s invite again.`);
+  if (!canNotify()) {
+    ask(`${name} wants to touch the screen with you`, apple ? 'To stay connected, tap Share in Safari, then Add to Home Screen, and open it from the new icon.' : 'To stay connected, open this link in Chrome.', 'Play for now', false, null);
+  } else {
+    askLamp(`${name} wants to touch the screen with you`, `Say yes and you’re in each other’s seven. ${name} can then send you a soft notification to say they’re here.`, 'Stay connected', async () => {
+      const at = freshCode();
+      const state = await post({ card: { sub: { endpoint, p256dh, auth }, key }, name: lamp.name, room: at, join: { code, who: me, sub: lamp.sub, key: lamp.key } });
+      if (state !== 'sent') {
+        return state === 'off' ? away(`${name}’s invite no longer works`, `Ask ${name} to send you a new one.`)
+          : ask('That didn’t go through', 'Check you’re online, then try again.', 'Try again', false, () => location.reload());
+      }
+      people.push({ name, room: at, who, sub: { endpoint, p256dh, auth }, key }); given[at] = who;
+      store.set('ft-used', JSON.stringify([...(load('ft-used') || []), code])); save();
+      location.href = location.pathname + '?new&room=' + at;
+    });
+  }
+  $('ask').classList.add('soft');
+}
+
+// Collect anyone who said yes while the app was closed
+const box = (name, mode, fn) => new Promise((ok, no) => {
+  const o = indexedDB.open('ft', 1);
+  o.onupgradeneeded = () => { o.result.createObjectStore('joins'); o.result.createObjectStore('blocked'); };
+  o.onerror = () => no(o.error);
+  o.onsuccess = () => { const t = o.result.transaction(name, mode), q = fn(t.objectStore(name)); t.oncomplete = () => { o.result.close(); ok(q.result); }; t.onerror = () => no(t.error); };
+});
+async function collect() {
+  try {
+    for (const j of await box('joins', 'readonly', s => s.getAll())) {
+      if (!invites.some(i => i.code === j.code)) continue;
+      invites = invites.filter(i => i.code !== j.code);
+      const p = { name: String(j.name || 'Someone').slice(0, 24), room: j.room, who: j.who, sub: j.sub, key: j.key };
+      people = people.filter(x => x.who !== p.who); people.push(p); given[p.room] = p.who; save();
+      if (p.room === roomKey) person = p;
+      say(`${p.name} is one of your seven`, 4);
+    }
+  } catch (e) {}
+  showReach(); showHome();
+}
+
+/* ---------- First screen: your people as lights ---------- */
+let atHome = false, editing = false;
+function showHome() {
+  $('home').hidden = !atHome || !taken(); $('gate').hidden = !atHome || !!taken();
+  if (!atHome) return;
+  $('fs').style.display = taken() ? 'none' : '';
+  $('homelamp').classList.toggle('on', !!lamp); $('homelamp').lastElementChild.textContent = lamp ? 'Your lamp is on' : 'Your lamp is off';
+  $('edit').textContent = editing ? 'Done' : 'Edit';
+  const list = [...people.map(p => ({ p, text: p.name || 'Someone', small: editing ? 'Remove' : p.sub ? '' : 'Lamp off', cls: p.sub ? '' : 'dim' })),
+    ...invites.map(i => ({ i, text: 'Invited', small: editing ? 'Cancel' : 'Waiting', cls: 'dim' }))];
+  if (list.length < PLACES && !editing) list.push({ text: 'Add someone', small: '', cls: 'add' });
+  const n = list.length, rx = n < 3 ? 0 : Math.min(w * 0.33, 170), ry = n < 3 ? 85 : Math.min(h * 0.27, 230);
+  $('orbs').replaceChildren(...list.map((o, k) => {
+    const b = document.createElement('button'), a = -Math.PI / 2 + k / n * TAU;
+    b.className = `orb ${o.cls} ${editing ? 'edit' : ''}`;
+    b.style.left = w / 2 + Math.cos(a) * rx + 'px'; b.style.top = h / 2 + 10 + (n > 1 ? Math.sin(a) * ry : 0) + 'px';
+    const light = document.createElement('i'), name = document.createElement('b'), small = document.createElement('small');
+    if (o.cls === 'add') light.textContent = '+';
+    light.style.animationDelay = -k * 0.8 + 's'; name.textContent = o.text; small.textContent = o.small;
+    b.append(light, name, small);
+    b.onclick = () => {
+      if (o.cls === 'add') return addSomeone();
+      if (editing) return remove(o);
+      if (o.i) return offer(o.i);
+      location.href = location.pathname + '?go&room=' + encodeURIComponent(o.p.room);
+    };
+    return b;
+  }));
+}
+function remove(o) {
+  const gone = async () => {
+    if (o.p) { people = people.filter(p => p !== o.p); delete given[o.p.room]; if (store.get('ft-room') === o.p.room) store.del('ft-room'); try { await box('blocked', 'readwrite', s => s.put(1, o.p.room)); } catch (e) {} }
+    else { invites = invites.filter(i => i !== o.i); try { await box('joins', 'readwrite', s => s.put({ code: o.i.code }, o.i.code)); } catch (e) {} }
+    save(); $('ask').hidden = true; if (!taken()) editing = false; showHome();
+  };
+  if (o.p) ask(`Remove ${o.text}?`, 'You won’t be able to reach each other, and their place opens up. They won’t be told.', 'Remove', false, gone);
+  else ask('Cancel this invite?', 'The link will stop adding people, and the place opens up.', 'Cancel the invite', false, gone);
+}
+$('edit').onclick = () => { editing = !editing; showHome(); };
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.go) location.href = e.data.go; if (e.data && e.data.joined) collect(); });
 
 function connect() {
   const s = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/?room=${encodeURIComponent(roomKey)}&device=${device}`);
@@ -694,7 +867,12 @@ function connect() {
     const m = JSON.parse(e.data), key = 'R' + m.id;
     if (m.type === 'joined') { retry = 1000; together = m.others > 0; reaching = 0;
       if (together) { say('You’re together', 3); s.send(JSON.stringify({ type: 'hello', who: me })); }
-      else say(person ? `${shownName()} isn’t here yet` : 'Waiting for your person. You can play while you wait.', 5);
+      else {
+        const fresh = params.has('new');
+        say(fresh ? `You’re in each other’s seven. ${shownName()} will get a message.` : person ? `${shownName()} isn’t here yet` : 'Waiting for your person. You can play while you wait.', 5);
+        // Tapping someone's light reaches for them, unless they're already here
+        if (params.has('go') && !went) { went = true; setTimeout(reachOut, 900); }
+      }
       showReach(); }
     else if (m.type === 'hello') onHello(m.who);
     else if (m.type === 'card') onCard(m.card);
@@ -715,10 +893,11 @@ function connect() {
 }
 // Leaving the app leaves the room, so the other phone never thinks you're there when you aren't
 document.addEventListener('visibilitychange', () => {
-  if (!room || !gl) return;
+  if (!gl) return;
+  if (!room) { if (!document.hidden) collect(); return; }
   clearTimeout(again);
   if (document.hidden) { const s = ws; ws = null; if (s) s.close(); dropRemote(); together = false; here = ''; showReach(); }
-  else if (!ws) { retry = 1000; connect(); }
+  else { collect(); if (!ws) { retry = 1000; connect(); } }
 });
 function dropRemote() { for (const k of [...comets.keys()]) if (k[0] === 'R') release(k); }
 function send(type, id, x, y) {
@@ -754,7 +933,7 @@ function soloFingers() {
     const key = 'R' + i;
     if (i >= theirs) { release(key); continue; }
     const s = T * (0.55 + i * 0.09) + i * 2.1;
-    const x = w * (0.5 + 0.34 * Math.sin(s) + 0.07 * Math.sin(s * 2.7)), y = h * (0.47 + 0.27 * Math.sin(s * 0.73 + 1) + 0.06 * Math.cos(s * 2.1));
+    const x = w * (0.5 + 0.34 * Math.sin(s) + 0.07 * Math.sin(s * 2.7)), y = h * (0.47 + 0.27 * Math.sin(s * 0.73 + 1) + 0.06 * Math.cos(s * 2.1)) * (invite ? 0.56 : 1);
     const m = comets.get(key);
     if (m) { m.tx = x; m.ty = y; } else touch(key, x, y);
   }
@@ -774,7 +953,7 @@ function frame(now) {
   if (T - checked > 3) { checked = T; if (slow > 23 && slow < 200 && dpr > 1.75) { sharpness = Math.max(1.75, dpr - 0.5); setSize(); } }
   for (const id of moved) { const m = comets.get('L' + id); if (m) send('move', id, m.tx, m.ty); }
   moved.clear();
-  if (solo) soloFingers();
+  if (solo || invite) soloFingers();
   weather(dt);
   updateComets(dt);
   for (owed = Math.min(owed + dt, 0.034); owed >= 0.0155; owed -= 1 / 60) stepSmoke(1 / 60);
@@ -794,20 +973,12 @@ function frame(now) {
   document.body.classList.toggle('quiet', T < quietUntil);
 }
 
-/* ---------- Start screen (gift is simulated) ---------- */
-const showStep = id => { for (const s of document.querySelectorAll('.step')) s.hidden = s.id !== id; };
+/* ---------- Start screen, before you have anyone ---------- */
+const showStep = id => { for (const s of document.querySelectorAll('#gate .step')) s.hidden = s.id !== id; };
 const openRoom = code => { location.href = location.pathname + '?room=' + encodeURIComponent(code); };
-let giftCode = '';
-$('gift-start').onclick = () => showStep('step-pay');
+$('invite-first').onclick = addSomeone;
 $('have-code').onclick = () => { showStep('step-join'); $('join-input').focus(); };
 $('go-solo').onclick = () => { location.href = location.pathname + '?solo'; };
-$('gift-pay').onclick = () => {
-  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // no 0, O, 1, I or L
-  const s = Array.from(crypto.getRandomValues(new Uint32Array(8)), n => chars[n % chars.length]).join('');
-  $('gift-code').textContent = giftCode = s.slice(0, 4) + '-' + s.slice(4);
-  showStep('step-code');
-};
-$('gift-enter').onclick = () => openRoom(giftCode);
 $('join-go').onclick = () => { const v = $('join-input').value.trim(); if (v) openRoom(v); };
 $('join-input').onkeydown = e => { if (e.key === 'Enter') $('join-go').click(); };
 $('leave').onclick = () => { if (!solo) { store.del('ft-room'); store.set('ft-left', '1'); } location.href = location.pathname; };
@@ -824,8 +995,16 @@ if (gl) {
   c.addEventListener('webglcontextrestored', () => { initGL(); setSize(); });
 } else say('This phone’s browser is too old to show the trails. Try updating it.');
 if (solo) { $('solo').hidden = $('leave').hidden = false; $('leave').textContent = 'Back'; }
+else if (invite) openInvite();
 else if (room) { store.set('ft-room', room); store.del('ft-left'); $('manifest').href = 'manifest.json?room=' + encodeURIComponent(room); showReach(); $('leave').hidden = false; connect(); }
-else $('gate').hidden = false;
+else atHome = true;
+if (gl) { collect(); addEventListener('resize', showHome); }
+// Phones sometimes drop notifications by themselves. Show the lamp as off rather than pretend
+if (lamp && canNotify()) navigator.serviceWorker.getRegistration().then(reg => reg && reg.pushManager.getSubscription()).then(sub => {
+  if (sub && sub.endpoint === lamp.sub.endpoint) return;
+  lamp = null; store.del('ft-lamp'); showReach(); showHome();
+}).catch(() => {});
+if (params.has('go') || params.has('new') || params.has('from')) history.replaceState(null, '', location.pathname + '?room=' + encodeURIComponent(room));
 if (gl) requestAnimationFrame(frame);
 </script>
 </body>

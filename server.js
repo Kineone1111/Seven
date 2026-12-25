@@ -2,6 +2,7 @@
 // two phones in a room, and forwards "I'm here" notifications.
 // Nothing is stored: each phone keeps its own keys and its person's details.
 const http = require('http');
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
@@ -24,10 +25,11 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/reach' && req.method === 'POST') return reach(req, res);
   if (url.pathname === '/manifest.json') {
-    // The home-screen icon opens straight into the room it was added from
-    const room = (url.searchParams.get('room') || '').slice(0, 32);
+    // The home-screen icon opens straight into the room or invite it was added from
+    const room = (url.searchParams.get('room') || '').slice(0, 32), invite = url.searchParams.get('i') || '';
+    const start = /^[A-Za-z0-9_-]{1,1500}$/.test(invite) ? './?i=' + invite : room ? './?home=' + encodeURIComponent(room) : './';
     res.writeHead(200, { 'Content-Type': 'application/manifest+json' });
-    return res.end(JSON.stringify({ ...manifest, start_url: room ? './?home=' + encodeURIComponent(room) : './' }));
+    return res.end(JSON.stringify({ ...manifest, start_url: start }));
   }
   const known = Object.hasOwn(FILES, url.pathname);
   fs.readFile(path.join(__dirname, known ? url.pathname.slice(1) : 'index.html'), (err, data) => {
@@ -59,17 +61,25 @@ function reach(req, res) {
   });
   req.on('end', async () => {
     try {
-      const { card, name, room } = JSON.parse(body);
+      const { card, name, room, join } = JSON.parse(body);
       const to = new URL(card.sub.endpoint);
       if (to.protocol !== 'https:' || to.port || !PUSH_HOSTS.test(to.hostname)) return done(400, 'bad');
       const now = Date.now();
       for (const [k, t] of recent) if (now - t > 15000) recent.delete(k);
       if (recent.has(to.href)) return done(429, 'wait');
       recent.set(to.href, now);
+      const text = (v, n) => String(v || '').slice(0, n);
+      const out = { name: text(name, 24), room: text(room, 32) };
+      // Accepting an invite carries the new person's own details to the inviter's phone
+      if (join) out.join = { code: text(join.code, 40), who: text(join.who, 64), key: text(join.key, 60),
+        sub: { endpoint: text(join.sub.endpoint, 1000), p256dh: text(join.sub.p256dh, 100), auth: text(join.sub.auth, 40) } };
+      const ecdh = crypto.createECDH('prime256v1');
+      ecdh.setPrivateKey(Buffer.from(String(card.key), 'base64url'));
       await webpush.sendNotification(
         { endpoint: to.href, keys: { p256dh: String(card.sub.p256dh), auth: String(card.sub.auth) } },
-        JSON.stringify({ name: String(name || '').slice(0, 24), room: String(room || '').slice(0, 32) }),
-        { vapidDetails: { subject: SITE, publicKey: String(card.pub), privateKey: String(card.key) }, TTL: 120, urgency: 'high', topic: 'reach', timeout: 8000 }
+        JSON.stringify(out),
+        { vapidDetails: { subject: SITE, publicKey: ecdh.getPublicKey().toString('base64url'), privateKey: String(card.key) },
+          TTL: join ? 7 * 86400 : 120, urgency: 'high', timeout: 8000, ...(join ? {} : { topic: 'reach' }) }
       );
       done(200, 'sent');
     } catch (e) {
