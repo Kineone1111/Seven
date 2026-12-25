@@ -9,7 +9,8 @@ const { WebSocketServer } = require('ws');
 const webpush = require('web-push');
 
 const PORT = process.env.PORT || 3000;
-const SITE = process.env.RENDER_EXTERNAL_URL || 'https://seven-ophx.onrender.com';
+const SITE = process.env.SITE_URL || 'https://feelseven.com';
+const OLD = process.env.OLD_URL || 'https://seven-ophx.onrender.com';   // where Seven lived first
 
 // Only these files are public. Anything else gets the game page.
 const FILES = {
@@ -27,10 +28,35 @@ const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'
 // Lets an app that's been left open notice there's a newer version
 const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const VERSION = crypto.createHash('sha256').update(page).digest('hex').slice(0, 12);
-const pageOut = page.replace('__VERSION__', VERSION);
+const pageOut = page.replace('__VERSION__', VERSION).replace('__OLD__', OLD).replace('__SITE__', SITE);
+
+/* Phones that started at the old address hold their own copy of the app, and their people.
+   This page replaces that copy, and brings their things along to the new address. They travel
+   after the # in the link, which browsers never send to a server. */
+const moving = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="referrer" content="strict-origin">
+<title>Seven</title><meta property="og:title" content="Close enough to touch"><meta property="og:image" content="${SITE}/icon-512.png?v=3">
+<style>body{background:#000;color:#c9a184;font:17px sans-serif;text-align:center;padding-top:40vh}a{color:inherit}</style>
+<p><a href="${SITE}/">Seven now lives at feelseven.com</a>
+<script>(async () => {
+  const h = new URLSearchParams(location.hash.slice(1)), stay = ['ft-lamp', 'ft-lamp-no', 'ft-install-no', 'ft-was-installed', 'ft-tried', 'ft-room'];
+  try {
+    const mine = Object.keys(localStorage).filter(k => k.startsWith('ft-') && !stay.includes(k)).map(k => [k, localStorage[k]]);
+    if (mine.some(([k, v]) => (k === 'ft-people' || k === 'ft-invites') && v !== '[]' || k === 'ft-paid')) {
+      h.set('move', btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(mine)))).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, ''));
+    }
+  } catch (e) {}
+  location.replace('${SITE}/' + location.search + (String(h) ? '#' + h : ''));
+})()</script>`;
+const MOVED = crypto.createHash('sha256').update(moving).digest('hex').slice(0, 12);
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  if (req.headers.host === new URL(OLD).host && req.method === 'GET' && !Object.hasOwn(FILES, url.pathname) && !['/health', '/manifest.json'].includes(url.pathname)) {
+    if (url.pathname.startsWith('/i/')) { res.writeHead(302, { Location: SITE + url.pathname, 'Cache-Control': 'no-store' }); return res.end(); }
+    // A different version number is what makes phones that are already open come and look
+    res.writeHead(200, { 'Content-Type': url.pathname === '/version' ? 'text/plain' : 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    return res.end(url.pathname === '/version' ? MOVED : moving);
+  }
   if (url.pathname === '/reach' && req.method === 'POST') return reach(req, res);
   if (url.pathname === '/manifest.json') {
     // The home-screen icon opens straight into the room or invite it was added from
@@ -47,7 +73,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname.startsWith('/i/')) return openInvite(req, res, url.pathname.slice(3));
   if (url.pathname === '/health') {
     // Says only whether short links work, never why not or where the database is
-    const say = t => { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end(`version ${VERSION}, short links ${t}`); };
+    const say = t => { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end(`version ${VERSION}, short links ${t}, at ${String(req.headers.host).slice(0, 60)}`); };
     if (!pool) return say('off: no database set');
     if (tooMany(req, 'health', 60)) return say('unknown: asked too often');
     return query('SELECT count(*) FROM invites').then(() => say('on'), () => say('off: database not reachable'));

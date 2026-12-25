@@ -12,8 +12,22 @@
 <meta name="description" content="Close enough to touch.">
 <meta property="og:title" content="Close enough to touch">
 <meta property="og:description" content="Someone is reaching for you.">
-<meta property="og:image" content="https://seven-ophx.onrender.com/icon-512.png?v=3">
+<meta property="og:image" content="__SITE__/icon-512.png?v=3">
 <link rel="manifest" id="manifest" href="manifest.json">
+<script>
+  // Arriving from Seven's old address, with your people. Only believed if it really came from there, onto an empty phone
+  (() => {
+    const h = new URLSearchParams(location.hash.slice(1)), t = h.get('move');
+    if (!t) return;
+    h.delete('move');
+    history.replaceState(null, '', location.pathname + location.search + (String(h) ? '#' + h : ''));
+    try {
+      if (document.referrer !== '__OLD__/' || (localStorage.getItem('ft-people') || '[]') !== '[]') return;
+      for (const [k, v] of JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))))) if (/^ft-[a-z]+$/.test(k) && typeof v === 'string') localStorage.setItem(k, v);
+      sessionStorage.setItem('ft-moved', '1');
+    } catch (e) {}
+  })();
+</script>
 <script>
   // The home-screen icon should open straight into this room
   (() => {
@@ -1609,7 +1623,13 @@ if (params.has('invite')) {
 }
 ready = true; tint(); if (!invite && !solo) looked = syncCards();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !invite && !solo) syncCards(); });
- if (gl) playIntro();
+if (gl) playIntro();
+try {
+  if (sessionStorage.getItem('ft-moved') && !invite && !room) {
+    const tell = () => { if (intro) return setTimeout(tell, 200); sessionStorage.removeItem('ft-moved'); ask('Seven has a new home', 'It’s feelseven.com now, and your people came with you. Take the old Seven off your home screen, then add this one.', 'Lovely', false, null); };
+    setTimeout(tell, 600);
+  }
+} catch (e) {}
 if (gl) { collect(); lookOut(); addEventListener('resize', showHome); }
 // Phones sometimes drop notifications by themselves. Show the lamp as off rather than pretend
 if (lamp && canNotify()) navigator.serviceWorker.getRegistration().then(reg => reg && reg.pushManager.getSubscription()).then(sub => {
