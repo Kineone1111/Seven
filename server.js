@@ -40,6 +40,13 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/invite' && req.method === 'POST') return newInvite(req, res);
   if (url.pathname === '/invite/done' && req.method === 'POST') return endInvite(req, res);
   if (url.pathname.startsWith('/i/')) return openInvite(req, res, url.pathname.slice(3));
+  if (url.pathname === '/health') {
+    // Says only whether short links work, never why not or where the database is
+    const say = t => { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end(`version ${VERSION}, short links ${t}`); };
+    if (!pool) return say('off: no database set');
+    if (tooMany(req, 'health', 60)) return say('unknown: asked too often');
+    return query('SELECT count(*) FROM invites').then(() => say('on'), () => say('off: database not reachable'));
+  }
   if (url.pathname === '/version') {
     res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
     return res.end(VERSION);
