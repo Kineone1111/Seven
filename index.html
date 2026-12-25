@@ -53,6 +53,7 @@
   #reach, #light { font-size: 18px; padding: 16px 32px; }
   .quiet #reachbar { opacity: 0; } .quiet #reachbar button { pointer-events: none; }
   #home { position: fixed; inset: 0; z-index: 3; pointer-events: none; transition: opacity .6s; }
+  #home.intro { opacity: 0; } #home.intro button { pointer-events: none; }
   .quiet #home { opacity: 0; } .quiet #home button { pointer-events: none; }
   .orb { position: absolute; width: 112px; margin: -56px 0 0 -56px; padding: 0; border: 0; background: none; color: var(--cream); font: inherit; font-size: 17px; pointer-events: auto; }
   .orb i { display: block; width: 84px; height: 84px; margin: 0 auto 6px; border-radius: 50%; background: radial-gradient(circle, #fff4de 0 9%, #ffc460 17%, rgba(228,123,18,.6) 34%, rgba(150,58,10,.26) 54%, rgba(57,44,35,0) 71%); animation: breathe 5s ease-in-out infinite; }
@@ -469,7 +470,7 @@ function updateComets(dt) {
       });
       m.path.length = 0;
       // Lay smoke along the whole path since the last frame, so fast strokes stay unbroken
-      const g = atHome && m.side && taken() ? 0 : (1.8 + Math.min(m.speed / 80, 10)) * m.size ** 2 * dt / Math.sqrt(Math.max(1, heads(m.side).length)), n = Math.min(6, 1 + Math.floor(Math.hypot(m.x - ox, m.y - oy) / 14));
+      const g = atHome && m.side && taken() && !intro ? 0 : (1.8 + Math.min(m.speed / 80, 10)) * m.size ** 2 * dt / Math.sqrt(Math.max(1, heads(m.side).length)), n = Math.min(6, 1 + Math.floor(Math.hypot(m.x - ox, m.y - oy) / 14));
       for (let i = 1; i <= n; i++) {
         const f = i / n;
         splat(ox + (m.x - ox) * f, oy + (m.y - oy) * f, vx * dt * 7 / n, vy * dt * 7 / n, m.side ? 0 : g, m.side ? g : 0, 24);
@@ -905,11 +906,21 @@ function openInvite() {
 }
 
 // Collect anyone who said yes while the app was closed
+// This can stall or fail on some phones, so it always gives up after a moment rather than holding anything up
 const box = (name, mode, fn) => new Promise((ok, no) => {
-  const o = indexedDB.open('ft', 1);
-  o.onupgradeneeded = () => { o.result.createObjectStore('joins'); o.result.createObjectStore('blocked'); };
-  o.onerror = () => no(o.error);
-  o.onsuccess = () => { const t = o.result.transaction(name, mode), q = fn(t.objectStore(name)); t.oncomplete = () => { o.result.close(); ok(q.result); }; t.onerror = () => no(t.error); };
+  const late = setTimeout(() => no(new Error('storage timed out')), 1500), stop = e => { clearTimeout(late); no(e); };
+  try {
+    const o = indexedDB.open('ft', 1);
+    o.onupgradeneeded = () => { o.result.createObjectStore('joins'); o.result.createObjectStore('blocked'); };
+    o.onerror = () => stop(o.error);
+    o.onsuccess = () => {
+      try {
+        const t = o.result.transaction(name, mode), q = fn(t.objectStore(name));
+        t.oncomplete = () => { clearTimeout(late); o.result.close(); ok(q.result); };
+        t.onerror = t.onabort = () => { o.result.close(); stop(t.error); };
+      } catch (e) { o.result.close(); stop(e); }
+    };
+  } catch (e) { stop(e); }
 });
 async function collect() {
   try {
@@ -968,10 +979,14 @@ function showHome() {
   showInstall();
 }
 function remove(o) {
-  const gone = async () => {
-    if (o.p) { people = people.filter(p => p !== o.p); delete given[o.p.room]; if (store.get('ft-room') === o.p.room) store.del('ft-room'); try { await box('blocked', 'readwrite', s => s.put(1, o.p.room)); } catch (e) {} }
-    else { invites = invites.filter(i => i !== o.i); try { await box('joins', 'readwrite', s => s.put({ code: o.i.code }, o.i.code)); } catch (e) {} }
-    save(); $('ask').hidden = true; if (!taken()) editing = false; showHome();
+  const gone = () => {
+    // Take them off the screen first. Noting it for the notifications can follow behind
+    if (o.p) { people = people.filter(p => p !== o.p); delete given[o.p.room]; online.delete(o.p.room); if (store.get('ft-room') === o.p.room) store.del('ft-room'); }
+    else invites = invites.filter(i => i !== o.i);
+    $('ask').hidden = true; if (!taken()) editing = false;
+    save(); showHome();
+    if (o.p && o.p.room) box('blocked', 'readwrite', s => s.put(1, o.p.room)).catch(() => {});
+    if (o.i && o.i.code) box('joins', 'readwrite', s => s.put({ code: o.i.code }, o.i.code)).catch(() => {});
   };
   if (o.p) ask(`Remove ${o.text}?`, 'You won’t be able to reach each other, and their place opens up. They won’t be told.', 'Remove', false, gone);
   else ask('Cancel this invite?', 'The link will stop adding people, and the place opens up.', 'Cancel the invite', false, gone);
@@ -1034,11 +1049,22 @@ function lookOut() {
 document.addEventListener('visibilitychange', () => { if (document.hidden) { const s = eye; eye = null; if (s) s.close(); online.clear(); showHome(); } else lookOut(); });
 /* The opening: two trails set off from each side and meet. It plays once, then the 7 stays, softly glowing */
 let logoStart = 0;
+// Each time the app is started, the 7 comes first, then gives way to your people. A tap skips it
+let intro = false;
+function playIntro() {
+  if (!atHome || !taken() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  try { if (sessionStorage.getItem('ft-intro')) return; sessionStorage.setItem('ft-intro', '1'); } catch (e) { return; }
+  intro = true; $('home').classList.add('intro');
+  const end = () => { if (!intro) return; intro = false; $('home').classList.remove('intro'); removeEventListener('pointerdown', end); };
+  addEventListener('pointerdown', end);
+  const wait = () => { if (!intro) return; if (logoStart && T - logoStart > 2.6) end(); else setTimeout(wait, 60); };
+  wait();
+}
 function logoFingers() {
   // Sits in whatever space there is above the name
-  const top = document.querySelector('#gate h1').getBoundingClientRect().top || h * 0.5;
+  const top = intro ? h * 0.86 : document.querySelector('#gate h1').getBoundingClientRect().top || h * 0.5;
   const size = Math.max(60, Math.min(w * 0.52, (top - 70) / 1.16, 230)), cx = w / 2 - size * 0.03, cy = (top + 26) / 2 - size * 0.08;
-  if (!logoStart) logoStart = T + 0.5;
+  if (!logoStart) logoStart = T + (intro ? 0.2 : 0.5);
   const t = T - logoStart;
   if (t < 0) return;
   const curve = (a, b, c, d, u) => { const v = 1 - u; return [0, 1].map(i => v * v * v * a[i] + 3 * v * v * u * b[i] + 3 * v * u * u * c[i] + u * u * u * d[i]); };
@@ -1194,7 +1220,7 @@ function frame(now) {
   for (const id of moved) { const m = comets.get('L' + id); if (m) send('move', id, m.tx, m.ty); }
   moved.clear();
   if (solo || invite) soloFingers();
-  else if (atHome && !taken()) logoFingers();
+  else if (atHome && (intro || !taken())) logoFingers();
   else if (atHome) homeFingers();
   weather(dt);
   updateComets(dt);
@@ -1235,7 +1261,7 @@ if (solo) { $('solo').hidden = $('leave').hidden = false; $('leave').textContent
 else if (invite) openInvite();
 else if (room) { store.set('ft-room', room); store.del('ft-left'); $('manifest').href = 'manifest.json?room=' + encodeURIComponent(room); showReach(); $('leave').hidden = false; connect(); }
 else atHome = true;
-ready = true; tint();
+ready = true; tint(); if (gl) playIntro();
 if (gl) { collect(); lookOut(); addEventListener('resize', showHome); }
 // Phones sometimes drop notifications by themselves. Show the lamp as off rather than pretend
 if (lamp && canNotify()) navigator.serviceWorker.getRegistration().then(reg => reg && reg.pushManager.getSubscription()).then(sub => {
