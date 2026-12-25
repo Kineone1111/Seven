@@ -680,12 +680,55 @@ function showReach() {
   $('light').hidden = !(together && here && !(lamp && given[roomKey] === here));
   $('light').textContent = person && person.who === here ? `Let ${shownName()} reach you` : 'Let them reach you';
 }
+/* ---------- Seven free days, then one reach a day ----------
+   Being reached is always free. The payment is pretend for now, and kept on this phone. */
+const reachDay = () => new Date(Date.now() - 5 * 36e5).toDateString();   // a new day starts at 5 in the morning
+const canReach = () => {
+  const first = Number(store.get('ft-first'));
+  return !!store.get('ft-paid') || !first || Date.now() - first < WEEK || store.get('ft-reached') !== reachDay();
+};
+function countReach() {
+  if (!store.get('ft-first')) store.set('ft-first', String(Date.now()));
+  store.set('ft-reached', reachDay());
+}
+/* Always a seven, in the money of wherever this phone is. Where one unit is worth very
+   little it's 70, 700 or 7,000. Anywhere not listed sees $7. Real payments should confirm
+   the country from the card. */
+const MONEY = [
+  ['GBP', 7, /^Europe\/(London|Belfast|Jersey|Guernsey|Isle_of_Man)$/], ['CHF', 7, /^Europe\/Zurich$/],
+  ['SEK', 70, /^Europe\/Stockholm$/], ['NOK', 70, /^Europe\/Oslo$/], ['DKK', 70, /^Europe\/Copenhagen$/],
+  ['EUR', 7, /^(Europe\/(Amsterdam|Andorra|Athens|Berlin|Bratislava|Brussels|Dublin|Helsinki|Lisbon|Ljubljana|Luxembourg|Madrid|Malta|Monaco|Paris|Riga|Rome|San_Marino|Tallinn|Vatican|Vienna|Vilnius|Zagreb)|Atlantic\/(Canary|Madeira|Azores)|Asia\/(Nicosia|Famagusta))$/],
+  ['CAD', 7, /^America\/(Toronto|Vancouver|Montreal|Edmonton|Winnipeg|Halifax|Regina|St_Johns|Moncton|Whitehorse)$/],
+  ['AUD', 7, /^Australia\//], ['NZD', 7, /^Pacific\/Auckland$/],
+  ['JPY', 700, /^Asia\/Tokyo$/], ['INR', 700, /^Asia\/(Kolkata|Calcutta)$/], ['ZAR', 70, /^Africa\/Johannesburg$/],
+  ['KES', 700, /^Africa\/Nairobi$/], ['NGN', 7000, /^Africa\/Lagos$/], ['GMD', 700, /^Africa\/Banjul$/]
+];
+function price() {
+  let zone = '';
+  try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+  const [currency, amount] = MONEY.find(m => m[2].test(zone)) || ['USD', 7];
+  return new Intl.NumberFormat(undefined, { style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);
+}
+function offerSeven() {
+  const n = shownName();
+  ask(`Reach for ${n} whenever you like`, `You’ve used today’s free reach. You’ll have another tomorrow morning, and ${n} can still reach you any time. Or pay ${price()}, once, and reach any of your seven for good. This is a test version, so nothing is charged.`, `${price()}, once`, false, () => {
+    store.set('ft-paid', '1'); $('ask').hidden = true; say('Reach for your seven, always', 4); reachOut();
+  });
+  $('ask-no').textContent = 'Wait until tomorrow';
+}
+// Opening the app with ?preview=limit jumps to the end of the free week, to try this out
+if (params.get('preview') === 'limit') {
+  store.del('ft-paid'); store.set('ft-first', String(Date.now() - 8 * 864e5)); store.set('ft-reached', reachDay());
+  history.replaceState(null, '', location.pathname);
+}
 $('reach').onclick = reachOut;
 async function reachOut() {
   if (!person || !person.sub || together || T < reaching) return;
+  if (!canReach()) return offerSeven();
   reaching = T + 20; showReach(); buzz(12);
   setTimeout(showReach, 20500);
   const state = await post({ card: person, name: lamp ? lamp.name : store.get('ft-name') || '', room: roomKey });
+  if (state === 'sent') countReach();
   if (state === 'sent' || state === 'wait' || together) return;
   reaching = 0;
   if (state === 'off') { say(`${shownName()}’s lamp is off`, 5); delete person.sub; save(); }
