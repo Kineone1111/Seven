@@ -20,14 +20,26 @@
       "purpose": "maskable"
     },
     {
-      "src": "icon-512.png?v=3",
-      "sizes": "512x512",
+      "src": "icon-432.png?v=3",
+      "sizes": "432x432",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "icon-512.png?v=3",
-      "sizes": "512x512",
+      "src": "icon-432.png?v=3",
+      "sizes": "432x432",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "splash.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "splash.png",
+      "sizes": "1024x1024",
       "type": "image/png",
       "purpose": "maskable"
     }

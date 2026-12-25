@@ -57,6 +57,7 @@
   .quiet #home { opacity: 0; } .quiet #home button { pointer-events: none; }
   .orb { position: absolute; width: 112px; margin: -56px 0 0 -56px; padding: 0; border: 0; background: none; color: var(--cream); font: inherit; font-size: 17px; pointer-events: auto; }
   .orb i { display: block; width: 84px; height: 84px; margin: 0 auto 6px; border-radius: 50%; background: radial-gradient(circle, #fff4de 0 9%, #ffc460 17%, rgba(228,123,18,.6) 34%, rgba(150,58,10,.26) 54%, rgba(57,44,35,0) 71%); animation: breathe 5s ease-in-out infinite; }
+  .orb.felt i { filter: brightness(1.5); } .orb i { transition: filter 1.1s ease-out; }
   .orb b { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .orb small { display: block; font-size: 14px; color: var(--soft); }
   .orb.dim i { background: radial-gradient(circle, #a56a35 0 7%, rgba(120,66,26,.5) 22%, rgba(57,44,35,.5) 45%, rgba(57,44,35,0) 70%); animation: none; }
@@ -1048,12 +1049,13 @@ function showHome() {
   // You sit in the middle, with your people around you
   const n = list.length, rx = n < 3 ? 0 : Math.min(w * 0.36, 180), ry = n < 3 ? Math.min(h * 0.24, 190) : Math.min(h * 0.285, 240), midY = h * 0.47;
   list.push({ me: true, text: myName() || 'You', small: lamp ? 'Within reach' : 'Out of reach', cls: 'me' + (lamp ? ' on' : '') });
-  spots.clear(); if (!$('me').hidden) drawMe();
+  spots.clear(); seekable.length = 0; if (!$('me').hidden) drawMe();
   $('orbs').replaceChildren(...list.map((o, k) => {
     const b = document.createElement('button'), a = -Math.PI / 2 + k / n * TAU;
     b.className = `orb ${o.cls} ${editing && !o.me ? 'edit' : ''}`;
     const x = w / 2 + (o.me ? 0 : Math.cos(a) * rx), y = midY + (o.me ? 0 : Math.sin(a) * ry);
     b.style.left = x + 'px'; b.style.top = y + 'px';
+    if (o.p || o.i) seekable.push({ x, y: y - 14, b, sure: o.i ? 0.72 : online.has(o.p.room) || o.p.sub ? 1 : 0.6 });
     if (o.p && online.has(o.p.room)) spots.set('R' + o.p.room, { x, y: y - 14, k, hue: o.p.colour });
     const light = document.createElement('i'), name = document.createElement('b'), small = document.createElement('small');
     if (o.cls === 'add') light.textContent = '+';
@@ -1201,7 +1203,34 @@ function drawKin() {
   const b = heartbeat(T - kinBeat);
   stamp(CREAM, kin.mx, kin.my, 95 + 45 * b, 0.13 + 0.3 * b);
 }
+/* Wisps: your smoke feels its way out towards your people. It finds anyone within reach and
+   warms their light. For anyone it can't feel yet, it searches part of the way and fades */
+const seekable = [], wisps = [];
+let wispAt = 0, wispLast = -1;
+function drawnToThem(dt) {
+  if (!seekable.length || !$('ask').hidden || !$('me').hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) { wisps.length = 0; return; }
+  if (T > wispAt && wisps.length < 4) {
+    wispAt = T + rand(1.1, 2.3);
+    wispLast = seekable.length < 2 ? 0 : (wispLast + 1 + Math.floor(Math.random() * (seekable.length - 1))) % seekable.length;
+    const to = seekable[wispLast], x = w / 2, y = h * 0.47 - 14, a = Math.atan2(to.y - y, to.x - x), far = Math.hypot(to.x - x, to.y - y);
+    wisps.push({ to, x: x + Math.cos(a) * 20, y: y + Math.sin(a) * 20, a: a + rand(-1.1, 1.1), far, born: T, sway: rand(0, TAU), turn: rand(1.5, 2.4), speed: rand(46, 68) });
+  }
+  for (let i = wisps.length - 1; i >= 0; i--) {
+    const q = wisps[i], left = Math.hypot(q.to.x - q.x, q.to.y - q.y), gone = 1 - left / q.far, age = T - q.born;
+    const want = Math.atan2(q.to.y - q.y, q.to.x - q.x) + Math.sin(q.sway + age * q.turn) * (0.95 - 0.6 * clamp(gone, 0, 1));
+    q.a += Math.atan2(Math.sin(want - q.a), Math.cos(want - q.a)) * (1 - Math.exp(-dt * 2.6));
+    const vx = Math.cos(q.a) * q.speed, vy = Math.sin(q.a) * q.speed, tired = q.to.sure < 1 ? clamp((q.to.sure - gone) * 4, 0, 1) : 1;
+    q.x += vx * dt; q.y += vy * dt;
+    splat(q.x, q.y, vx * dt * 5, vy * dt * 5, Math.min(1, age * 1.6) * tired * 9 * dt, 0, 10);
+    if (left < 26) {
+      wisps.splice(i, 1);
+      q.to.b.classList.add('felt'); setTimeout(() => q.to.b.classList.remove('felt'), 700);
+      ember(q.x, q.y, vx * 0.2, vy * 0.2, myColour);
+    } else if (age > 9 || (tired <= 0)) wisps.splice(i, 1);
+  }
+}
 function homeFingers() {
+  drawnToThem(lastDt);
   if (comets.has('Llogo')) { release('Llogo'); logoStart = 0; met = false; }
   for (const key of [...comets.keys()]) if (key[0] === 'R' && !spots.has(key)) release(key);
   for (const [key, o] of spots) {
@@ -1220,16 +1249,22 @@ function homeFingers() {
 let checkedAt = Date.now();
 async function freshen() {
   const touching = [...comets.keys()].some(k => /^L\d/.test(k));   // real fingers, not the 7 on the opening screen
-  if (document.hidden || together || touching || !$('ask').hidden || !$('me').hidden || Date.now() - checkedAt < 5000) return;
+  if (document.hidden || together || touching || intro || !$('ask').hidden || !$('me').hidden || Date.now() - checkedAt < 5000) return;
   checkedAt = Date.now();
   try {
     const v = (await (await fetch('version', { cache: 'no-store' })).text()).trim();
-    if (/^[0-9a-f]{12}$/.test(v) && v !== VERSION && !together && $('ask').hidden && $('me').hidden && store.get('ft-tried') !== v) { store.set('ft-tried', v); location.reload(); }
+    if (/^[0-9a-f]{12}$/.test(v) && v !== VERSION && !together && $('ask').hidden && $('me').hidden && store.get('ft-tried') !== v) { 
+      store.set('ft-tried', v);
+      try { const p = await fetch('/', { cache: 'no-store' }); if (p.ok) await (await caches.open('seven')).put('/', p); } catch (e) {}
+      location.reload();
+    }
   } catch (e) {}
 }
 document.addEventListener('visibilitychange', freshen);
 setInterval(freshen, 60000);
-if (navigator.serviceWorker) navigator.serviceWorker.getRegistration().then(g => g && g.update && g.update()).catch(() => {});
+// The app opens from the copy on this phone, so look for a newer one soon after
+setTimeout(() => { checkedAt = 0; freshen(); }, 4500);
+if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js').then(g => g && g.update && g.update()).catch(() => {});
 
 /* ---------- Gentle nudges ----------
    One small bar at a time: turn notifications on, so your people can reach you, or keep Seven

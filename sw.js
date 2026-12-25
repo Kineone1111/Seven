@@ -1,7 +1,38 @@
 // Shows soft notifications, and safely keeps the details of anyone who accepts an invite
 // until the app is next opened.
-self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('install', e => {
+  self.skipWaiting();
+  // Put a copy of the app on this phone from the very first visit
+  e.waitUntil(caches.open('seven').then(async c => {
+    const p = await fetch('/', { cache: 'no-store' });
+    if (p.ok) await c.put('/', p);
+    const f = await fetch('/jost.woff2');
+    if (f.ok) await c.put('/jost.woff2', f);
+  }).catch(() => {}));
+});
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+
+// Open straight away from this phone's own copy, and fetch a fresh one behind the scenes.
+// The page itself notices when the fresh copy is newer.
+const keep = async (key, req) => {
+  const r = await fetch(req);
+  if (r.ok && !r.redirected) await (await caches.open('seven')).put(key, r.clone());
+  return r;
+};
+self.addEventListener('fetch', e => {
+  const u = new URL(e.request.url);
+  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  const page = e.request.mode === 'navigate' && u.pathname === '/';
+  if (!page && !/^\/(jost\.woff2|icon-\d+\.png|apple-touch-icon\.png)$/.test(u.pathname)) return;
+  const key = page ? '/' : u.pathname + u.search;
+  e.respondWith((async () => {
+    const mine = await caches.match(key, { cacheName: 'seven' });
+    const fresh = keep(key, page ? new Request('/', { cache: 'no-store' }) : e.request);
+    if (!mine) return fresh;
+    if (page) e.waitUntil(fresh.catch(() => {})); else fresh.catch(() => {});
+    return mine;
+  })());
+});
 
 const db = () => new Promise((ok, no) => {
   const r = indexedDB.open('ft', 1);

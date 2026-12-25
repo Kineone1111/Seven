@@ -16,6 +16,8 @@ const FILES = {
   '/sw.js': 'text/javascript; charset=utf-8',
   '/jost.woff2': 'font/woff2',
   '/icon-192.png': 'image/png',
+  '/icon-432.png': 'image/png',
+  '/splash.png': 'image/png',
   '/icon-512.png': 'image/png',
   '/apple-touch-icon.png': 'image/png',
   '/solo-chords.html': 'text/html; charset=utf-8'
