@@ -1035,26 +1035,29 @@ function lookOut() {
   s.onclose = () => { if (s !== eye) return; eye = null; online.clear(); showHome(); eyeTimer = setTimeout(lookOut, 4000); };
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { const s = eye; eye = null; if (s) s.close(); online.clear(); showHome(); } else lookOut(); });
-/* The opening: two trails set off from each side, meet, and leave a 7 hanging in the dark */
-let logoRound = -1, lastDt = 0;
+/* The opening: two trails set off from each side and meet. It plays once, then the 7 stays, softly glowing */
+let logoStart = 0;
 function logoFingers() {
-  const size = Math.min(w * 0.52, h * 0.25, 230), cx = w / 2 - size * 0.03, cy = h * 0.27, at = T - 0.5, round = Math.floor(at / 7), t = at - round * 7;
-  if (!$('ask').hidden || at < 0) return;
+  // Sits in whatever space there is above the name
+  const top = document.querySelector('#gate h1').getBoundingClientRect().top || h * 0.5;
+  const size = Math.max(60, Math.min(w * 0.52, (top - 70) / 1.16, 230)), cx = w / 2 - size * 0.03, cy = (top + 26) / 2 - size * 0.08;
+  if (!logoStart) logoStart = T + 0.5;
+  const t = T - logoStart;
+  if (t < 0) return;
   const curve = (a, b, c, d, u) => { const v = 1 - u; return [0, 1].map(i => v * v * v * a[i] + 3 * v * v * u * b[i] + 3 * v * u * u * c[i] + u * u * u * d[i]); };
   const P = (x, y) => [cx + x * size, cy + y * size], C = P(0.42, -0.42), u = Math.min(1, t / 1.7), e = u * u * (3 - 2 * u);
   const arms = [['Llogo', 0, P(-0.5, -0.33), P(-0.2, -0.5), P(0.15, -0.5)], ['Rlogo', 1, P(-0.1, 0.66), P(0.02, 0.15), P(0.3, -0.17)]];
-  if (round !== logoRound && u < 1) { logoRound = round; for (const [k, hue, a] of arms) { touch(k, a[0], a[1], hue); comets.get(k).size = 0.8; } }
-  for (const [k, , a, b, c] of arms) {
-    const m = comets.get(k); if (!m) continue;
-    [m.tx, m.ty] = curve(a, b, c, C, e); if (k[0] === 'R') { m.x = m.tx; m.y = m.ty; }
-    m.fixed = true;
-    if (t > 1.7 && t < 3.6) for (const p of m.pts) p.t += lastDt;   // hold the 7 for a moment before it fades
-    if (t > 1.7 && !m.met) { m.met = true; if (k[0] === 'L') bloom(C[0], C[1], 14, 90); }
-    if (t > 3.6) release(k);
+  for (const [k, hue, a, b, c] of arms) {
+    let m = comets.get(k);
+    if (!m) { touch(k, a[0], a[1], hue); m = comets.get(k); m.size = 0.8; m.fixed = true; }
+    [m.tx, m.ty] = curve(a, b, c, C, e); m.x = m.tx; m.y = m.ty; m.path.length = 0;
+    // The trail always follows the drawn shape, so it holds still and fits any screen
+    m.pts = Array.from({ length: 41 }, (_, i) => { const [x, y] = curve(a, b, c, C, e * i / 40); return { x, y, t: T - (1 - i / 40) * 1.9 * e, ramp: hue }; });
   }
+  if (u === 1 && !met) { met = true; bloom(C[0], C[1], 14, 90); }
 }
 function homeFingers() {
-  release('Llogo');
+  if (comets.has('Llogo')) { release('Llogo'); logoStart = 0; met = false; }
   for (const key of [...comets.keys()]) if (key[0] === 'R' && !spots.has(key)) release(key);
   for (const [key, o] of spots) {
     const s = T * 0.95 + o.k * 1.9, reach = Math.min(64, Math.min(o.x, w - o.x) - 22), x = o.x + (Math.sin(s) * 0.8 + Math.sin(s * 0.43) * 0.2) * reach, y = o.y - 8 + Math.sin(s * 1.37 + 1) * 42 + Math.cos(s * 0.51) * 10;
@@ -1170,7 +1173,7 @@ for (const b of document.querySelectorAll('#solo button')) b.onclick = () => {
 let T = 0, lastTouch = 0, before = 0, owed = 0, quietUntil = 0, slow = 16, checked = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = clamp((now - before) / 1000, 0.001, 0.05); T += dt; lastDt = dt;
+  const dt = clamp((now - before) / 1000, 0.001, 0.05); T += dt;
   // If this phone can't keep up, trade a little sharpness for smoothness
   slow += (now - before - slow) * 0.03; before = now;
   if (T - checked > 3) { checked = T; if (slow > 23 && slow < 200 && dpr > 1.75) { sharpness = Math.max(1.75, dpr - 0.5); setSize(); } }
