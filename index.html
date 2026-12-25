@@ -733,10 +733,10 @@ function onCard(c) {
   if (person && person.who !== c.who) {
     return ask(`Is this ${shownName()} on a new phone?`, `Someone called ${fresh.name || 'no name'} is here. Only say yes if you know it’s them.`, 'Yes, it’s them', false, () => { $('ask').hidden = true; keep(); });
   }
-  if (!person && taken() >= PLACES) return say('All your places are taken.', 4);
+  if (!person && taken() >= PLACES) return say('All your places are taken.', 5.5);
   const first = !person;
   keep();
-  if (first) say(`You and ${shownName()} can see each other’s light`, 4);
+  if (first) say(`You and ${shownName()} can see each other’s light`, 5.5);
 }
 let leaving = null, playing = null;      // a touch being left, or one being felt
 const left = new Set();                  // rooms where a touch is waiting for you
@@ -764,7 +764,7 @@ function countReach() {
 // One price for everyone, in US dollars. Dogecoin is charged at whatever $7 is worth on the day
 const PRICE = '$7';
 function buySeven(title, text, no, then) {
-  const paid = how => { store.set('ft-paid', how); $('ask').hidden = true; say('Thanks. You can signal anyone in your seven, any time.', 4); then(); };
+  const paid = how => { store.set('ft-paid', how); $('ask').hidden = true; say('Thanks. You can signal anyone in your seven, any time.', 5.5); then(); };
   ask(title, `${text} It’s 7 US dollars, once. This is a test version, so nothing is charged.`, `Pay ${PRICE}`, false, () => paid('card'));
   $('ask-alt').textContent = 'Pay in Dogecoin'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => paid('doge');
   $('ask-no').textContent = no;
@@ -818,7 +818,7 @@ function ask(title, text, yes, withName, action) {
 $('ask-yes').onclick = () => { if (onYes) onYes(); else $('ask').hidden = true; };
 $('light').onclick = () => {
   if (lamp) { giveLamp(); showReach(); say('Your lamp is on', 3); return; }
-  askLamp('', '', '', () => { giveLamp(); showReach(); say('Your lamp is on', 4); }, person && nameOf(person));
+  askLamp('', '', '', () => { giveLamp(); showReach(); say('Your lamp is on', 5.5); }, person && nameOf(person));
 };
 const canNotify = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
@@ -874,7 +874,7 @@ const tiny = v => { const n = Math.round(clamp(v, 0, 1) * 4095); return ABC[n >>
 const untiny = (t, i) => (ABC.indexOf(t[i]) * 64 + ABC.indexOf(t[i + 1])) / 4095;
 $('linger').onclick = () => {
   leaving = { opened: T, start: 0, last: 0, now: new Map(), all: [] };
-  showReach(); buzz(8); say(`Left for ${shownName()}. It’ll wait for them.`);
+  showReach(); buzz(8); say(`Draw for up to seven seconds. You can check it before it goes to ${shownName()}.`);
 };
 function keepTouch() {
   const o = leaving;
@@ -891,7 +891,23 @@ function keepTouch() {
     while (q[0] + q[1].length / 4 <= tick && q[1].length < 564) q[1] += tiny(m.tx / w) + tiny(m.ty / h);
   }
   if (mine.length) o.last = T;
-  if (T - o.start >= 7 || T - o.last > 1.4) leaveTouch(o.all);
+  if (T - o.start >= 7 || T - o.last > 1.4) { if (o.all.length) reviewTouch(o.all); else { leaving = null; showReach(); } }
+}
+// A touch drawn but not sent yet. Play it back to check it, then send it or cancel.
+let reviewing = null;
+function reviewTouch(strokes) {
+  leaving = null; reviewing = strokes; showReach();
+  ask(`Send this to ${shownName()}?`, 'It plays once, when they put a finger down, then it’s gone. If they don’t feel it within a week, it goes.', 'Send', false, () => {
+    $('ask').hidden = true; const s = reviewing; reviewing = null; leaveTouch(s);
+  });
+  $('ask-alt').textContent = 'Play it back'; $('ask-alt').hidden = false; $('ask-alt').onclick = playBack;
+  $('ask-no').textContent = 'Cancel'; $('ask-no').onclick = () => { $('ask').hidden = true; reviewing = null; showReach(); };
+}
+function playBack() {
+  $('ask').hidden = true;
+  const s = reviewing;
+  playing = { start: T + 0.15, s, end: Math.max(...s.map(q => q[0] + Math.max(4, q[1].length / 4))) / BEAT, preview: true };
+  showReach();
 }
 async function leaveTouch(strokes) {
   const p = person, k = `touch:${p.room}:${me}`, who = shownName();
@@ -919,7 +935,7 @@ async function feelTouch() {
   if (!a || !a.took) return say('Couldn’t feel it just now. Touch again in a moment.');
   left.delete(roomKey);
   const d = read(a.took[k]), s = d && Array.isArray(d.s) ? d.s.filter(q => Array.isArray(q) && q[0] >= 0 && q[0] <= 141 && /^([\w-]{4}){1,141}$/.test(q[1])).slice(0, 8) : [];
-  if (!s.length) { say('It’s already gone', 4); return showReach(); }
+  if (!s.length) { say('It’s already gone', 5.5); return showReach(); }
   if (paint(d.c) !== null) theirColour = d.c;
   playing = { start: T + 0.15, s, end: Math.max(...s.map(q => q[0] + Math.max(4, q[1].length / 4))) / BEAT };
   buzz([10, 60, 10]); showReach();
@@ -937,7 +953,8 @@ function playTouch() {
   });
   if (T - playing.start < playing.end + 0.4) return;
   playing.s.forEach((q, i) => release('Rleft' + i));
-  playing = null; say('Felt, and gone', 4); setTimeout(showReach, 2500);
+  if (playing.preview) { playing = null; return setTimeout(() => reviewTouch(reviewing), 600); }
+  playing = null; say('Felt, and gone', 5.5); setTimeout(showReach, 2500);
 }
 /* ---------- Leaving things for each other ----------
    Your lamp's details can change, for example if you reinstall. Each phone keeps its latest in
@@ -1009,7 +1026,7 @@ const pack = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stri
 const freshCode = () => Array.from(crypto.getRandomValues(new Uint8Array(13)), b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
 
 function addSomeone() {
-  if (taken() >= PLACES) return say('All your places are taken.', 4);
+  if (taken() >= PLACES) return say('All your places are taken.', 5.5);
   if (!canNotify()) return askLamp();   // on iPhone, it has to be on the home screen first
   if (!myName()) {
     ask('What should they call you?', 'This is the name your people will see.', 'Next', true, () => {
@@ -1124,7 +1141,7 @@ async function collect() {
     const p = { name: String(j.name || 'Someone').slice(0, 24), room: String(j.room), who: j.who, sub: goodSub(j.sub) ? j.sub : undefined, key: j.key, colour: paint(j.colour) };
     people = people.filter(x => x.who !== p.who); people.push(p); given[p.room] = p.who; save();
     if (p.room === roomKey) person = p;
-    say(`You and ${p.name} can see each other’s light`, 4); any = true;
+    say(`You and ${p.name} can see each other’s light`, 5.5); any = true;
   }
   showReach(); showHome();
   if (any) syncCards();
@@ -1497,7 +1514,7 @@ function connect() {
     else if (m.type === 'hello') onHello(m.who, paint(m.colour));
     else if (m.type === 'card') onCard(m.card);
     else if (m.type === 'full') { full = true; say('This room already has two people.'); }
-    else if (m.type === 'left') { dropRemote(); together = false; here = ''; showReach(); say(person ? `${shownName()} has left` : 'They have left', 4); }
+    else if (m.type === 'left') { dropRemote(); together = false; here = ''; showReach(); say(person ? `${shownName()} has left` : 'They have left', 5.5); }
     else if (m.type === 'down') { touch(key, m.x * w, m.y * h); }
     else if (m.type === 'move') { const k = comets.get(key); if (k) { k.tx = m.x * w; k.ty = m.y * h; } }
     else if (m.type === 'up') release(key);
