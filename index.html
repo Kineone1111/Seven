@@ -1439,7 +1439,8 @@ if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js').then(g =>
 
 /* ---------- Gentle nudges ----------
    One small bar at a time: turn notifications on, so your people can reach you, or keep Seven
-   on the home screen. Closing it is respected for a few days. Your profile always has both. */
+   on the home screen. Closing the notifications bar is respected for a week. The home screen bar
+   stays until Seven is added, because it can't be closed. Your profile always has both. */
 let installer = null, already = false, waited = false, nudge = '';
 const installed = () => matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
 const phoneApple = /iPhone|iPad/.test(navigator.userAgent), android = /Android/.test(navigator.userAgent);
@@ -1453,9 +1454,10 @@ if (navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then(
 setTimeout(() => { waited = true; showInstall(); }, 3500);
 function showInstall() {
   const lampFirst = people.length > 0 && !lamp && canNotify() && !recently('ft-lamp-no', 7);
-  const install = canInstall() && !recently('ft-install-no', 3) && (taken() > 0 || returning);
+  const install = canInstall() && (taken() > 0 || returning);
   nudge = !atHome || intro ? '' : lampFirst ? 'lamp' : install ? 'install' : '';
   $('install').hidden = !nudge; document.body.classList.toggle('nudge', !!nudge);
+  $('install-no').hidden = nudge === 'install';
   if (nudge === 'lamp') { $('install-text').textContent = people.length === 1 && nameOf(people[0]) ? `${nameOf(people[0])} can’t reach you yet` : 'Your people can’t reach you yet'; $('install-yes').textContent = 'Let them'; }
   if (nudge === 'install') { $('install-text').textContent = 'Seven on your home screen'; $('install-yes').textContent = 'Add'; }
   $('me-install').hidden = !canInstall();
