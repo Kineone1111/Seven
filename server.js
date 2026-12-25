@@ -169,11 +169,11 @@ function boxes(req, res) {
     if (!pool) return answer(501, {});
     if (tooMany(req, 'box', 400)) return answer(429, {});
     const okKey = k => typeof k === 'string' && k.length >= 26 && k.length <= 140;
-    const put = (Array.isArray(d.put) ? d.put : []).slice(0, 14).filter(p => p && okKey(p.k) && typeof p.v === 'string' && p.v.length <= 1500);
-    const get = (Array.isArray(d.get) ? d.get : []).slice(0, 20).filter(okKey), kept = [], got = {};
+    const put = (Array.isArray(d.put) ? d.put : []).slice(0, 14).filter(p => p && okKey(p.k) && typeof p.v === 'string' && p.v.length <= (p.k.startsWith('touch:') ? 6000 : 1500));
+    const get = (Array.isArray(d.get) ? d.get : []).slice(0, 40).filter(okKey), kept = [], got = {}, took = {};
     if (put.length) await query('DELETE FROM box WHERE expires_at < now()');
     for (const p of put) {
-      const days = p.once ? 9 : 90;
+      const days = p.k.startsWith('touch:') ? 7 : p.once ? 9 : 90;
       const q = await query(`INSERT INTO box (id, sealed, expires_at) VALUES ($1, $2, now() + $3 * interval '1 day') ON CONFLICT (id) DO ${p.once ? 'NOTHING' : 'UPDATE SET sealed = excluded.sealed, expires_at = excluded.expires_at'}`, [idOf(p.k), seal(p.k, p.v), days]);
       if (q.rowCount) kept.push(p.k);
     }
@@ -181,7 +181,12 @@ function boxes(req, res) {
       const { rows } = await query('SELECT id, sealed FROM box WHERE id = ANY($1) AND expires_at > now()', [get.map(idOf)]);
       for (const k of get) { const row = rows.find(x => x.id === idOf(k)); if (row) got[k] = unseal(k, row.sealed); }
     }
-    answer(200, { kept, got });
+    // A touch that was left is handed over once, and deleted in the same moment
+    for (const k of (Array.isArray(d.take) ? d.take : []).slice(0, 4).filter(okKey)) {
+      const { rows } = await query('DELETE FROM box WHERE id = $1 RETURNING sealed, expires_at > now() AS good', [idOf(k)]);
+      if (rows.length && rows[0].good) took[k] = unseal(k, rows[0].sealed);
+    }
+    answer(200, { kept, got, took });
   }, 24000);
 }
 async function openInvite(req, res, raw) {
@@ -214,17 +219,18 @@ function reach(req, res) {
   });
   req.on('end', async () => {
     try {
-      const { card, name, room, join } = JSON.parse(body);
+      const { card, name, room, join, touch } = JSON.parse(body);
       const to = new URL(card.sub.endpoint);
       if (to.protocol !== 'https:' || to.port || !PUSH_HOSTS.test(to.hostname)) return done(400, 'bad');
       const now = Date.now();
       for (const [k, t] of recent) if (now - t > 15000) recent.delete(k);
       // One notification per connection every 15 seconds, so nobody can be pestered
-      const once = to.href + ' ' + String(join ? join.code : room).slice(0, 40);
+      const once = to.href + ' ' + String(join ? join.code : room).slice(0, 40) + (touch ? ' touch' : '');
       if (recent.has(once)) return done(429, 'wait');
       recent.set(once, now);
       const text = (v, n) => String(v || '').slice(0, n);
       const out = { name: text(name, 24), room: text(room, 32) };
+      if (touch) out.touch = true;
       // Accepting an invite carries the new person's own details to the inviter's phone
       if (join) out.join = { colour: colourOf(join.colour), code: text(join.code, 40), who: text(join.who, 64), key: text(join.key, 60),
         sub: join.sub ? { endpoint: text(join.sub.endpoint, 1000), p256dh: text(join.sub.p256dh, 100), auth: text(join.sub.auth, 40) } : undefined };
@@ -234,7 +240,7 @@ function reach(req, res) {
         { endpoint: to.href, keys: { p256dh: String(card.sub.p256dh), auth: String(card.sub.auth) } },
         JSON.stringify(out),
         { vapidDetails: { subject: SITE, publicKey: ecdh.getPublicKey().toString('base64url'), privateKey: String(card.key) },
-          TTL: join ? 7 * 86400 : 120, urgency: 'high', timeout: 8000, ...(join ? {} : { topic: 'reach' }) }
+          TTL: join || touch ? 7 * 86400 : 120, urgency: 'high', timeout: 8000, ...(join ? {} : { topic: touch ? 'touch' : 'reach' }) }
       );
       done(200, 'sent');
     } catch (e) {

@@ -63,6 +63,10 @@ async function arrived(d) {
     for (const n of await self.registration.getNotifications({ tag: 'seven-' + room })) n.close();
     return;
   }
+  if (d.touch) {
+    for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ touched: true });
+    return show(`${d.name || 'Your person'} left you a touch`, 'It’s waiting for your finger.', room);
+  }
   return show(`${d.name || 'Your person'} is reaching for you`, 'Reach back', room);
 }
 self.addEventListener('push', e => {

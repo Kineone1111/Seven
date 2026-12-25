@@ -51,6 +51,7 @@
   #reachbar { position: fixed; bottom: calc(22px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 2; text-align: center; pointer-events: none; transition: opacity .6s; }
   #reachbar button { pointer-events: auto; font: inherit; border: 0; border-radius: 999px; }
   #reach, #light { font-size: 18px; padding: 16px 32px; }
+  #linger { display: block; margin: 6px auto 0; background: none; color: var(--soft); font-size: 17px; padding: 12px 28px; } #linger:active { opacity: .6; } #linger[hidden] { display: none; }
   .quiet #reachbar { opacity: 0; } .quiet #reachbar button { pointer-events: none; }
   #home { position: fixed; inset: 0; z-index: 3; pointer-events: none; transition: opacity .6s; }
   #home.intro { opacity: 0; } #home.intro button { pointer-events: none; }
@@ -61,6 +62,8 @@
   .orb b { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .orb small { display: block; font-size: 14px; color: var(--soft); }
   .orb.dim i { background: radial-gradient(circle, #a56a35 0 7%, rgba(120,66,26,.5) 22%, rgba(57,44,35,.5) 45%, rgba(57,44,35,0) 70%); animation: none; }
+  .orb.left i { animation: longing 2.1s ease-in-out infinite; } .orb.left small { color: var(--cream); }
+  @keyframes longing { 0%, 45%, 100% { transform: scale(1); } 8% { transform: scale(1.16); } 18% { transform: scale(1.02); } 26% { transform: scale(1.1); } }
   .orb.add i { width: 62px; height: 62px; margin: 11px auto 5px; line-height: 58px; font-style: normal; font-size: 32px; font-weight: 200; color: var(--soft); background: none; box-shadow: inset 0 0 0 1px #5a4637; animation: none; } .orb.add b { color: var(--soft); }
   .orb span { display: block; padding: 6px 0 12px; }
   @keyframes breathe { 50% { transform: scale(1.09); } }
@@ -120,6 +123,7 @@
 <div id="reachbar" hidden>
   <button id="reach" hidden></button>
   <button id="light" hidden>Let them reach you</button>
+  <button id="linger" hidden>Leave a touch</button>
 </div>
 <div id="home" hidden>
   <div id="orbs"></div>
@@ -720,9 +724,12 @@ function onCard(c) {
   keep();
   if (first) say(`You and ${shownName()} are in touch`, 4);
 }
+let leaving = null, playing = null;      // a touch being left, or one being felt
+const left = new Set();                  // rooms where a touch is waiting for you
 const taken = () => people.length + invites.length;
 function showReach() {
-  $('reachbar').hidden = solo || !room;
+  $('reachbar').hidden = solo || !room || !!leaving || !!playing || (!together && left.has(roomKey));
+  $('linger').hidden = together || !person || !person.who || !mayShare(person);
   const alone = !together, busy = T < reaching;
   $('reach').hidden = !(alone && person && person.sub); $('reach').disabled = busy;
   $('reach').textContent = busy ? `Reaching for ${shownName()}…` : `Reach for ${shownName()}`;
@@ -845,12 +852,85 @@ async function lightLamp() {
     ask('That didn’t work', 'Your phone wouldn’t set up notifications just now. Check you’re online and try again.', 'OK', false, null);
   }
 }
+/* ---------- Leaving a touch ----------
+   When they aren't here, up to seven seconds of your fingers can wait for them. It plays once,
+   when they put a finger down, and is deleted as it's handed over. Unfelt, it goes after a week. */
+const BEAT = 20, ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';   // 20 places a second
+const tiny = v => { const n = Math.round(clamp(v, 0, 1) * 4095); return ABC[n >> 6] + ABC[n & 63]; };
+const untiny = (t, i) => (ABC.indexOf(t[i]) * 64 + ABC.indexOf(t[i + 1])) / 4095;
+$('linger').onclick = () => {
+  leaving = { opened: T, start: 0, last: 0, now: new Map(), all: [] };
+  showReach(); buzz(8); say(`Touch. It’ll wait for ${shownName()}.`);
+};
+function keepTouch() {
+  const o = leaving;
+  if (together) { leaving = null; return showReach(); }
+  const mine = [...comets].filter(([k, m]) => /^L\d/.test(k) && !m.up).map(e => e[1]);
+  if (!o.start) {
+    if (!mine.length) { if (T - o.opened > 20) { leaving = null; say(''); showReach(); } return; }
+    o.start = T; say('');
+  }
+  const tick = Math.floor((T - o.start) * BEAT);
+  for (const m of mine) {
+    let q = o.now.get(m);
+    if (!q) { if (o.all.length >= 8) continue; q = [tick, '']; o.now.set(m, q); o.all.push(q); }
+    while (q[0] + q[1].length / 4 <= tick && q[1].length < 564) q[1] += tiny(m.tx / w) + tiny(m.ty / h);
+  }
+  if (mine.length) o.last = T;
+  if (T - o.start >= 7 || T - o.last > 1.4) leaveTouch(o.all);
+}
+async function leaveTouch(strokes) {
+  const p = person, k = `touch:${p.room}:${me}`, who = shownName();
+  leaving = null; rings.push({ x: w / 2, y: h * 0.47, t: T }); buzz([10, 60, 10]); showReach();
+  const a = await boxed([{ k, v: JSON.stringify({ c: myColour, s: strokes }) }]);
+  if (!a || !a.kept.includes(k)) return say('That didn’t stay. Try again in a moment.', 5);
+  const now = people.find(x => x.room === p.room) || p;
+  now.left = Date.now(); save();
+  say(`It’s waiting for ${who}`, 5);
+  // Leaving a touch is free. After the free week, it lets them know once a day
+  const first = Number(store.get('ft-first')), free = store.get('ft-paid') || !first || Date.now() - first < WEEK;
+  if (!now.sub || (!free && store.get('ft-nudged') === reachDay())) return;
+  if (await post({ card: now, name: myName(), room: now.room, touch: true }) === 'sent') store.set('ft-nudged', reachDay());
+}
+function offerTouch() {
+  if (!room || together || playing || leaving || !left.has(roomKey)) return;
+  reaching = 0; showReach(); say(`${shownName()} left you a touch. Put your finger down to feel it.`);
+}
+let feeling = false;
+async function feelTouch() {
+  if (feeling || playing || together || !person || !left.has(roomKey)) return;
+  feeling = true; say('');
+  const k = `touch:${roomKey}:${person.who}`, a = await boxed([], [], [k]);
+  feeling = false;
+  if (!a || !a.took) return say('Couldn’t feel it just now. Touch again in a moment.');
+  left.delete(roomKey);
+  const d = read(a.took[k]), s = d && Array.isArray(d.s) ? d.s.filter(q => Array.isArray(q) && q[0] >= 0 && q[0] <= 141 && /^([\w-]{4}){1,141}$/.test(q[1])).slice(0, 8) : [];
+  if (!s.length) { say('It’s already gone', 4); return showReach(); }
+  if (paint(d.c) !== null) theirColour = d.c;
+  playing = { start: T + 0.15, s, end: Math.max(...s.map(q => q[0] + Math.max(4, q[1].length / 4))) / BEAT };
+  buzz([10, 60, 10]); showReach();
+}
+function playTouch() {
+  const f = (T - playing.start) * BEAT;
+  playing.s.forEach(([at, t], i) => {
+    const key = 'Rleft' + i, n = t.length / 4, j = f - at;
+    if (j < 0) return;
+    if (j > Math.max(4, n)) return release(key);
+    const a = Math.min(n - 1, Math.floor(j)), b = Math.min(n - 1, a + 1), u = clamp(j - a, 0, 1);
+    const x = (untiny(t, a * 4) * (1 - u) + untiny(t, b * 4) * u) * w, y = (untiny(t, a * 4 + 2) * (1 - u) + untiny(t, b * 4 + 2) * u) * h;
+    const m = comets.get(key);
+    if (m) { m.tx = x; m.ty = y; } else touch(key, x, y);
+  });
+  if (T - playing.start < playing.end + 0.4) return;
+  playing.s.forEach((q, i) => release('Rleft' + i));
+  playing = null; say('Felt, and gone', 4); setTimeout(showReach, 2500);
+}
 /* ---------- Leaving things for each other ----------
    Your lamp's details can change, for example if you reinstall. Each phone keeps its latest in
    a box only the two of you can open, so nobody has to wait until you're next together. */
-async function boxed(put, get = []) {
+async function boxed(put, get = [], take = []) {
   try {
-    const a = await fetch('box', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ put, get }) });
+    const a = await fetch('box', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ put, get, take }) });
     return a.ok ? await a.json() : null;
   } catch (e) { return null; }
 }
@@ -858,14 +938,14 @@ const read = t => { try { return JSON.parse(t); } catch (e) { return null; } };
 const mark = sub => { let n = 5381; for (const ch of (sub && sub.endpoint) || '') n = (n * 33 + ch.charCodeAt(0)) % 4294967291; return sub && sub.endpoint ? String(n) : ''; };
 const goodSub = x => x && typeof x.endpoint === 'string' && x.endpoint.startsWith('https://') && x.p256dh && x.auth;
 const mayShare = p => /^[0-9A-F]{26}$/.test(p.room || '') || given[p.room] === p.who;
-let relit = false;
+let relit = false, looked = null;   // looked: the first check for anything waiting
 async function syncCards() {
   const list = people.filter(p => p.room && p.who);
   // Invites still out there get your latest details too, so a yes can always find you
   const out = invites.filter(i => i.code).map(i => i.code);
   if (!list.length && !out.length) return;
-  const mine = JSON.stringify({ name: myName(), colour: myColour, sub: lamp ? lamp.sub : null, key: lamp ? lamp.key : null });
-  const a = await boxed(list.filter(mayShare).map(p => ({ k: `card:${p.room}:${me}`, v: mine })).concat(out.map(c => ({ k: `lamp:${c}`, v: mine }))), list.flatMap(p => [`card:${p.room}:${p.who}`, `dead:${p.room}:${me}`]));
+  const asked = Date.now(), mine = JSON.stringify({ name: myName(), colour: myColour, sub: lamp ? lamp.sub : null, key: lamp ? lamp.key : null });
+  const a = await boxed(list.filter(mayShare).map(p => ({ k: `card:${p.room}:${me}`, v: mine })).concat(out.map(c => ({ k: `lamp:${c}`, v: mine }))), list.flatMap(p => [`card:${p.room}:${p.who}`, `dead:${p.room}:${me}`, `touch:${p.room}:${p.who}`, `touch:${p.room}:${me}`]));
   if (!a) return;
   let dead = false;
   for (const p of list) {
@@ -875,9 +955,14 @@ async function syncCards() {
       if (c.name) p.name = String(c.name).slice(0, 24);
       if (paint(c.colour) !== null) p.colour = c.colour;
     }
+    if (a.got[`touch:${p.room}:${p.who}`]) left.add(p.room); else left.delete(p.room);
+    if (p.left && asked > p.left && !a.got[`touch:${p.room}:${me}`]) {
+      if (Date.now() - p.left < WEEK) say(`${nameOf(p) || 'They'} felt your touch`, 5);
+      delete p.left;
+    }
     if (lamp && a.got[`dead:${p.room}:${me}`] === mark(lamp.sub)) dead = true;
   }
-  store.set('ft-people', JSON.stringify(people)); showReach(); showHome();
+  store.set('ft-people', JSON.stringify(people)); showReach(); showHome(); offerTouch();
   if (dead) relight();
 }
 // Someone found that notifications weren't getting through, so set them up afresh
@@ -1046,7 +1131,7 @@ function showHome() {
   showInstall();
   if (!atHome) return;
   $('fs').style.display = taken() ? 'none' : '';
-  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: online.has(p.room) ? 'So close' : p.sub ? '' : 'Out of reach', cls: online.has(p.room) ? 'here' : p.sub ? '' : 'dim' })),
+  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Left you a touch' : online.has(p.room) ? 'So close' : p.left ? 'Touch waiting' : p.sub ? '' : 'Out of reach', cls: (online.has(p.room) ? 'here' : p.sub ? '' : 'dim') + (left.has(p.room) ? ' left' : '') })),
     ...invites.map(i => ({ i, text: i.name || 'Invited', small: 'Reaching…', cls: 'dim' }))];
   if (list.length < PLACES) list.push({ text: 'Someone new', small: '', cls: 'add' });
   // You sit in the middle, with your people around you
@@ -1100,6 +1185,7 @@ function remove(o) {
     else invites = invites.filter(i => i !== o.i);
     $('ask').hidden = true;
     save(); showHome();
+    if (o.p && o.p.room && o.p.who) boxed([], [], [`touch:${o.p.room}:${me}`, `touch:${o.p.room}:${o.p.who}`]);
     if (o.p && o.p.room) box('blocked', 'readwrite', s => s.put(1, o.p.room)).catch(() => {});
     endInvite(o.i);
     if (o.i && o.i.code) boxed([{ k: `join:${o.i.code}`, v: 'cancelled', once: true }]);
@@ -1320,7 +1406,7 @@ function homeFingers() {
 let checkedAt = Date.now();
 async function freshen() {
   const touching = [...comets.keys()].some(k => /^L\d/.test(k));   // real fingers, not the 7 on the opening screen
-  if (document.hidden || together || touching || intro || !$('ask').hidden || !$('me').hidden || Date.now() - checkedAt < 5000) return;
+  if (document.hidden || together || touching || intro || leaving || playing || feeling || !$('ask').hidden || !$('me').hidden || Date.now() - checkedAt < 5000) return;
   checkedAt = Date.now();
   try {
     const v = (await (await fetch('version', { cache: 'no-store' })).text()).trim();
@@ -1375,20 +1461,21 @@ async function addToHome() {
 }
 $('me-install').onclick = addToHome;
 $('install-yes').onclick = () => nudge === 'lamp' ? lampTap() : addToHome();
-if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.go) location.href = e.data.go; if (e.data && e.data.joined) collect(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.go) location.href = e.data.go; if (e.data && e.data.joined) collect(); if (e.data && e.data.touched) syncCards(); });
 
 function connect() {
   const s = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/?room=${encodeURIComponent(roomKey)}&device=${device}`);
   let full = false;
   s.onmessage = e => {
     const m = JSON.parse(e.data), key = 'R' + m.id;
-    if (m.type === 'joined') { retry = 1000; together = m.others > 0; reaching = 0;
+    if (m.type === 'joined') { retry = 1000; together = m.others > 0; reaching = 0; if (together) leaving = null;
       if (together) { say(person && nameOf(person) ? `There you are, ${nameOf(person)}` : 'There you are', 3); s.send(JSON.stringify({ type: 'hello', who: me, colour: myColour })); }
       else {
         const fresh = params.has('new');
         say(fresh ? params.get('new') === 'later' ? `You’re in touch now. ${shownName()} will feel it when they open Seven.` : `You’re in touch now. ${shownName()} will feel it any moment.` : person ? `Can’t feel ${shownName()} yet` : 'Nobody here yet. Trace something while you wait.', 5);
         // Tapping someone's light reaches for them, unless they're already here
-        if (params.has('go') && !went) { went = true; setTimeout(reachOut, 900); }
+        if (params.has('go') && !went) { went = true; setTimeout(async () => { await Promise.race([looked, new Promise(ok => setTimeout(ok, 3000))]); if (!left.has(roomKey) && !leaving && !playing) reachOut(); }, 900); }
+        offerTouch();
       }
       showReach(); }
     else if (m.type === 'hello') onHello(m.who, paint(m.colour));
@@ -1427,6 +1514,7 @@ c.addEventListener('pointerdown', e => {
   try { c.setPointerCapture(e.pointerId); } catch (err) {}
   touch('L' + e.pointerId, e.clientX, e.clientY);
   send('down', e.pointerId, e.clientX, e.clientY);
+  feelTouch();
 });
 c.addEventListener('pointermove', e => {
   const m = comets.get('L' + e.pointerId);
@@ -1473,6 +1561,8 @@ function frame(now) {
   if (solo || invite) soloFingers();
   else if (atHome && (intro || !taken())) logoFingers();
   else if (atHome) homeFingers();
+  if (leaving) keepTouch();
+  if (playing) playTouch();
   weather(dt);
   updateComets(dt);
   for (owed = Math.min(owed + dt, 0.034); owed >= 0.0155; owed -= 1 / 60) stepSmoke(1 / 60);
@@ -1517,7 +1607,7 @@ if (params.has('invite')) {
   history.replaceState(null, '', location.pathname);
   ask(busy ? 'That didn’t open' : 'This invite has run out', busy ? 'Give it a minute, then tap the link again.' : 'It may have been used already. Ask them to send you a new one.', 'OK', false, null);
 }
-ready = true; tint(); if (!invite && !solo) syncCards();
+ready = true; tint(); if (!invite && !solo) looked = syncCards();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !invite && !solo) syncCards(); });
  if (gl) playIntro();
 if (gl) { collect(); lookOut(); addEventListener('resize', showHome); }
