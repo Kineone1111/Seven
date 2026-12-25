@@ -66,13 +66,15 @@ function reach(req, res) {
       if (to.protocol !== 'https:' || to.port || !PUSH_HOSTS.test(to.hostname)) return done(400, 'bad');
       const now = Date.now();
       for (const [k, t] of recent) if (now - t > 15000) recent.delete(k);
-      if (recent.has(to.href)) return done(429, 'wait');
-      recent.set(to.href, now);
+      // One notification per connection every 15 seconds, so nobody can be pestered
+      const once = to.href + ' ' + String(join ? join.code : room).slice(0, 40);
+      if (recent.has(once)) return done(429, 'wait');
+      recent.set(once, now);
       const text = (v, n) => String(v || '').slice(0, n);
       const out = { name: text(name, 24), room: text(room, 32) };
       // Accepting an invite carries the new person's own details to the inviter's phone
       if (join) out.join = { code: text(join.code, 40), who: text(join.who, 64), key: text(join.key, 60),
-        sub: { endpoint: text(join.sub.endpoint, 1000), p256dh: text(join.sub.p256dh, 100), auth: text(join.sub.auth, 40) } };
+        sub: join.sub ? { endpoint: text(join.sub.endpoint, 1000), p256dh: text(join.sub.p256dh, 100), auth: text(join.sub.auth, 40) } : undefined };
       const ecdh = crypto.createECDH('prime256v1');
       ecdh.setPrivateKey(Buffer.from(String(card.key), 'base64url'));
       await webpush.sendNotification(
@@ -94,11 +96,47 @@ function reach(req, res) {
 const wss = new WebSocketServer({ server, maxPayload: 4096 });
 const rooms = new Map(); // room code -> Set of connected phones
 
+/* ---------- Who's here ----------
+   While the app is open, a phone says which connections it has. Two people see each
+   other as here only if they share a private connection and the other's lamp is on. */
+const watching = new Map(); // connection code -> Set of phones
+
+function tellWatchers(codes) {
+  const phones = new Set();
+  for (const c of codes) for (const s of watching.get(c) || []) phones.add(s);
+  for (const s of phones) {
+    if (s.readyState !== 1) continue;
+    const here = s.codes.filter(c => [...(watching.get(c) || [])].some(o => o.device !== s.device && o.lampOn));
+    s.send(JSON.stringify({ type: 'here', rooms: here }));
+  }
+}
+function setWatch(ws, codes) {
+  const before = ws.codes;
+  for (const c of before) { const set = watching.get(c); if (set) { set.delete(ws); if (!set.size) watching.delete(c); } }
+  ws.codes = codes;
+  for (const c of codes) { if (!watching.has(c)) watching.set(c, new Set()); watching.get(c).add(ws); }
+  tellWatchers(new Set([...before, ...codes]));
+}
+function watch(ws) {
+  ws.codes = []; ws.lampOn = false; ws.alive = true;
+  ws.on('pong', () => { ws.alive = true; });
+  ws.on('message', msg => {
+    try {
+      const d = JSON.parse(msg);
+      if (d.type !== 'watch' || !Array.isArray(d.rooms)) return;
+      ws.lampOn = d.lamp === true;
+      setWatch(ws, [...new Set(d.rooms.slice(0, 8).map(c => String(c).slice(0, 32)))]);
+    } catch {}
+  });
+  ws.on('close', () => setWatch(ws, []));
+}
+
 wss.on('connection', (ws, req) => {
   const url = new URL(req.url, 'http://localhost');
   const code = (url.searchParams.get('room') || '').slice(0, 32);
   ws.device = (url.searchParams.get('device') || '').slice(0, 40);
   ws.on('error', () => {});
+  if (url.searchParams.has('watch')) return watch(ws);
   if (!code) return ws.close();
 
   if (!rooms.has(code)) rooms.set(code, new Set());

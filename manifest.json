@@ -1,6 +1,6 @@
 {
-  "name": "Finger Trails",
-  "short_name": "Trails",
+  "name": "Seven",
+  "short_name": "Seven",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "portrait",
@@ -31,5 +31,6 @@
       "type": "image/png",
       "purpose": "maskable"
     }
-  ]
+  ],
+  "id": "/"
 }
