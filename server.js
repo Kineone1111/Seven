@@ -78,7 +78,7 @@ if (process.env.DATABASE_URL) {
   pool.on('error', e => console.log('Database connection dropped:', e.message));
 }
 async function query(sql, values) {
-  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL)').catch(e => { ready = null; throw e; });
+  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS flags (device text, by text, at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (device, by)); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL)').catch(e => { ready = null; throw e; });
   await ready;
   return pool.query(sql, values);
 }
@@ -245,6 +245,7 @@ function setWatch(ws, codes) {
   ws.codes = codes;
   for (const c of codes) { if (!watching.has(c)) watching.set(c, new Set()); watching.get(c).add(ws); }
   tellWatchers(new Set([...before, ...codes]));
+  tellDrifters();
 }
 function watch(ws) {
   ws.codes = []; ws.lampOn = false; ws.alive = true;
@@ -260,12 +261,72 @@ function watch(ws) {
   ws.on('close', () => setWatch(ws, []));
 }
 
+/* ---------- Brushing past a stranger ----------
+   Phones on the first screen are told only whether someone else is out there. Two people who
+   both reach for the light are joined, with nothing passed between them but touch and colour.
+   They're never matched twice, nor with someone already in their seven. */
+const drifting = new Set(), waiting = new Set(), met = new Set(), flagged = new Map();
+const pairKey = (a, b) => [a, b].sort().join(' ');
+const friends = (a, b) => [...watching.values()].some(set => { let x = false, y = false; for (const s of set) { if (s.device === a) x = true; if (s.device === b) y = true; } return x && y; });
+const canMeet = (a, b) => a.device !== b.device && !a.barred && !b.barred && !met.has(pairKey(a.device, b.device)) && !friends(a.device, b.device);
+function tellDrifters() {
+  for (const s of drifting) {
+    const level = [...waiting].some(o => canMeet(s, o)) ? 2 : [...drifting].some(o => canMeet(s, o)) ? 1 : 0;
+    if (level !== s.level && s.readyState === 1) { s.level = level; s.send(JSON.stringify({ type: 'drift', level })); }
+  }
+}
+// Three different people saying it didn't feel right keeps a phone out for a week
+async function isBarred(device) {
+  try {
+    if (pool) return Number((await query("SELECT count(*) AS n FROM flags WHERE device = $1 AND at > now() - interval '7 days'", [idOf(device)])).rows[0].n) >= 3;
+  } catch {}
+  return (flagged.get(device) || new Set()).size >= 3;
+}
+function flag(device, by) {
+  if (!flagged.has(device)) flagged.set(device, new Set());
+  flagged.get(device).add(by);
+  if (pool) query('INSERT INTO flags (device, by) VALUES ($1, $2) ON CONFLICT (device, by) DO UPDATE SET at = now()', [idOf(device), idOf(by)]).catch(() => {});
+}
+async function drift(ws) {
+  ws.alive = true; ws.on('pong', () => { ws.alive = true; });
+  ws.on('close', () => { drifting.delete(ws); tellDrifters(); });
+  ws.barred = await isBarred(ws.device);
+  if (ws.readyState === 1) { drifting.add(ws); tellDrifters(); }
+}
+async function brush(ws, colour) {
+  ws.alive = true; ws.colour = colour; ws.other = null;
+  ws.on('pong', () => { ws.alive = true; });
+  const part = () => { const o = ws.other; ws.other = null; if (o) { o.other = null; if (o.readyState === 1) o.send(JSON.stringify({ type: 'left' })); } return o; };
+  ws.on('close', () => { waiting.delete(ws); part(); tellDrifters(); });
+  ws.on('message', msg => {
+    let d; try { d = JSON.parse(msg); } catch { return; }
+    if (!d || !ws.other) return;
+    if (d.type === 'down' || d.type === 'move' || d.type === 'up') {
+      if (ws.other.readyState === 1) ws.other.send(JSON.stringify({ type: d.type, id: Number(d.id) || 0, x: Number(d.x) || 0, y: Number(d.y) || 0 }));
+    } else if (d.type === 'flag') { flag(ws.other.device, ws.device); part(); }
+  });
+  ws.barred = await isBarred(ws.device);
+  if (ws.readyState !== 1) return;
+  for (const s of waiting) if (s.device === ws.device) { waiting.delete(s); s.close(); }
+  const other = [...waiting].find(o => o.readyState === 1 && canMeet(ws, o));
+  if (!other) { waiting.add(ws); return tellDrifters(); }
+  waiting.delete(other); ws.other = other; other.other = ws;
+  if (met.size > 50000) met.clear();
+  met.add(pairKey(ws.device, other.device));
+  ws.send(JSON.stringify({ type: 'met', colour: other.colour })); other.send(JSON.stringify({ type: 'met', colour: ws.colour }));
+  tellDrifters();
+}
+
 wss.on('connection', (ws, req) => {
   const url = new URL(req.url, 'http://localhost');
   const code = (url.searchParams.get('room') || '').slice(0, 32);
   ws.device = (url.searchParams.get('device') || '').slice(0, 40);
   ws.on('error', () => {});
   if (url.searchParams.has('watch')) return watch(ws);
+  if (url.searchParams.has('drift') || url.searchParams.has('brush')) {
+    if (ws.device.length < 16) return ws.close();
+    return url.searchParams.has('drift') ? drift(ws) : brush(ws, colourOf(Number(url.searchParams.get('colour'))));
+  }
   if (!code) return ws.close();
 
   if (!rooms.has(code)) rooms.set(code, new Set());
