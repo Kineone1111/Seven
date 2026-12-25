@@ -9,9 +9,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Seven">
 <meta name="theme-color" content="#000000">
-<meta name="description" content="Close enough to touch.">
-<meta property="og:title" content="Close enough to touch">
-<meta property="og:description" content="Someone is reaching for you.">
+<meta name="description" content="Two lights, one shore.">
+<meta property="og:title" content="Two lights, one shore">
+<meta property="og:description" content="Someone is signalling you.">
 <meta property="og:image" content="__SITE__/icon-512.png?v=3">
 <link rel="manifest" id="manifest" href="manifest.json">
 <script>
@@ -136,8 +136,8 @@
 </div>
 <div id="reachbar" hidden>
   <button id="reach" hidden></button>
-  <button id="light" hidden>Let them reach you</button>
-  <button id="linger" hidden>Leave a touch</button>
+  <button id="light" hidden>Let them signal you</button>
+  <button id="linger" hidden>Leave a light for later</button>
 </div>
 <div id="home" hidden>
   <div id="orbs"></div>
@@ -148,9 +148,9 @@
   <input id="me-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
   <p class="head">Your colour</p>
   <div id="me-colours"></div>
-  <button class="row" id="me-lamp" role="switch"><span><b>Within reach</b><small></small></span><em></em></button>
+  <button class="row" id="me-lamp" role="switch"><span><b>Lamp on</b><small></small></span><em></em></button>
   <div class="row" id="me-plan"><span><b></b><small></small></span></div>
-  <button class="row" id="me-install" hidden><span><b>Add to your home screen</b><small>Opens like an app, and makes it easier to be reached.</small></span></button>
+  <button class="row" id="me-install" hidden><span><b>Add to your home screen</b><small>Opens like an app, so signals get through more reliably.</small></span></button>
   <button class="btn primary" id="me-pay"></button>
   <div id="me-gifts"><button id="me-give">Give it to someone</button><button id="me-gift">I have a gift code</button></div>
   <button class="btn" id="me-done">Done</button>
@@ -158,7 +158,7 @@
 </div></div>
 <div id="ask" hidden><div class="step">
   <p class="lead" id="ask-title"></p>
-  <div class="note" id="ask-note" hidden><img src="icon-192.png?v=3" alt=""><div><b id="note-who"></b><span>Reach back</span></div></div>
+  <div class="note" id="ask-note" hidden><img src="icon-192.png?v=3" alt=""><div><b id="note-who"></b><span>Signal back</span></div></div>
   <p class="small" id="ask-text"></p>
   <input id="ask-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
   <button class="btn primary" id="ask-yes"></button>
@@ -168,9 +168,9 @@
 <div id="gate" hidden>
   <div id="step-start" class="step">
     <h1>Seven</h1>
-    <p class="lead" id="lead">Close enough to touch.</p>
-    <button class="btn primary" id="invite-first">Reach for someone</button>
-    <button class="btn text" id="go-solo">Feel it on your own</button>
+    <p class="lead" id="lead">Two lights, one shore.</p>
+    <button class="btn primary" id="invite-first">Signal someone</button>
+    <button class="btn text" id="go-solo">Try it alone</button>
     <button class="btn text" id="go-gift">I have a gift code</button>
   </div>
 </div>
@@ -733,10 +733,10 @@ function onCard(c) {
   if (person && person.who !== c.who) {
     return ask(`Is this ${shownName()} on a new phone?`, `Someone called ${fresh.name || 'no name'} is here. Only say yes if you know it’s them.`, 'Yes, it’s them', false, () => { $('ask').hidden = true; keep(); });
   }
-  if (!person && taken() >= PLACES) return say('Your hands are full', 4);
+  if (!person && taken() >= PLACES) return say('All your places are taken.', 4);
   const first = !person;
   keep();
-  if (first) say(`You and ${shownName()} are in touch`, 4);
+  if (first) say(`You and ${shownName()} can see each other’s light`, 4);
 }
 let leaving = null, playing = null;      // a touch being left, or one being felt
 const left = new Set();                  // rooms where a touch is waiting for you
@@ -746,12 +746,12 @@ function showReach() {
   $('linger').hidden = together || !person || !person.who || !mayShare(person);
   const alone = !together, busy = T < reaching;
   $('reach').hidden = !(alone && person && person.sub); $('reach').disabled = busy;
-  $('reach').textContent = busy ? `Reaching for ${shownName()}…` : `Reach for ${shownName()}`;
+  $('reach').textContent = busy ? `Signalling ${shownName()}…` : `Signal ${shownName()}`;
   $('light').hidden = !(together && here && !(lamp && given[roomKey] === here));
-  $('light').textContent = person && person.who === here ? `Let ${shownName()} reach you` : 'Let them reach you';
+  $('light').textContent = person && person.who === here ? `Let ${shownName()} signal you` : 'Let them signal you';
 }
 /* ---------- Seven free days, then one reach a day ----------
-   Being reached is always free. The payment is pretend for now, and kept on this phone. */
+   Being signalled is always free. The payment is pretend for now, and kept on this phone. */
 const reachDay = () => new Date(Date.now() - 5 * 36e5).toDateString();   // a new day starts at 5 in the morning
 const canReach = () => {
   const first = Number(store.get('ft-first'));
@@ -764,14 +764,14 @@ function countReach() {
 // One price for everyone, in US dollars. Dogecoin is charged at whatever $7 is worth on the day
 const PRICE = '$7';
 function buySeven(title, text, no, then) {
-  const paid = how => { store.set('ft-paid', how); $('ask').hidden = true; say('Reach for your seven, always', 4); then(); };
+  const paid = how => { store.set('ft-paid', how); $('ask').hidden = true; say('Thanks. You can signal anyone in your seven, any time.', 4); then(); };
   ask(title, `${text} It’s 7 US dollars, once. This is a test version, so nothing is charged.`, `Pay ${PRICE}`, false, () => paid('card'));
   $('ask-alt').textContent = 'Pay in Dogecoin'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => paid('doge');
   $('ask-no').textContent = no;
 }
 function offerSeven() {
   const n = shownName();
-  buySeven(`Reach for ${n} whenever you like`, `That was today’s free reach. There’s another tomorrow morning, and ${n} can still reach you any time. Or reach for any of your seven, for good.`, 'Wait until tomorrow', reachOut);
+  buySeven(`Signal ${n} whenever you like`, `That was today’s free signal. Another one is ready tomorrow morning. ${n} can still signal you any time. Or signal any of your seven, for good.`, 'Wait until tomorrow', reachOut);
 }
 // Opening the app with ?preview=limit jumps to the end of the free week, to try this out
 if (params.get('preview') === 'limit') {
@@ -795,7 +795,7 @@ async function reachOut() {
   if (state === 'sent') countReach();
   if (state === 'sent' || state === 'wait' || together) return;
   reaching = 0;
-  if (state === 'off') { say(`${shownName()} is out of reach just now`, 5); delete person.sub; save(); }
+  if (state === 'off') { say(`${shownName()} can’t be signalled just now`, 5); delete person.sub; save(); }
   else say('That didn’t go through. Try again in a moment.', 5);
   showReach();
 }
@@ -817,8 +817,8 @@ function ask(title, text, yes, withName, action) {
 }
 $('ask-yes').onclick = () => { if (onYes) onYes(); else $('ask').hidden = true; };
 $('light').onclick = () => {
-  if (lamp) { giveLamp(); showReach(); say('You’re within reach', 3); return; }
-  askLamp('', '', '', () => { giveLamp(); showReach(); say('You’re within reach', 4); }, person && nameOf(person));
+  if (lamp) { giveLamp(); showReach(); say('Your lamp is on', 3); return; }
+  askLamp('', '', '', () => { giveLamp(); showReach(); say('Your lamp is on', 4); }, person && nameOf(person));
 };
 const canNotify = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
@@ -842,9 +842,9 @@ function whyNotify(who) {
   if (!store.get('ft-name')) return askLamp('What should they call you?', 'This is the name your people will see.', 'Next', afterLamp, who, skipLamp);
   if (Notification.permission === 'granted') return lightLamp();
   if (Notification.permission === 'denied' && !skipLamp) return ask('Notifications are blocked', apple ? 'Open your phone’s Settings, then Notifications, find Seven and allow them. Then come back and try again.' : 'Press and hold the Seven icon, tap App info, then Notifications, and allow them. In the browser, tap the icon beside the web address, then Permissions. Then come back and try again.', 'OK', false, null);
-  ask(who ? `How will you feel it when ${who} reaches for you?` : 'How will you feel it when someone reaches for you?',
-    'With a soft tap, like this one. Only your seven can send it, and it’s how you’ll know when someone reaches back. No adverts or reminders, and you can slip out of reach whenever you like.', 'Allow notifications', false, lightLamp);
-  $('note-who').textContent = `${who || 'Your person'} is reaching for you`; $('ask-note').hidden = false;
+  ask(who ? `How will you know when ${who} signals you?` : 'How will you know when someone signals you?',
+    'With a soft tap. Only your seven can send one, and it’s how you’ll know when they signal back. No adverts or reminders, and you can turn your lamp off whenever you like.', 'Allow notifications', false, lightLamp);
+  $('note-who').textContent = `${who || 'Your person'} is signalling you`; $('ask-note').hidden = false;
   if (skipLamp) $('ask-no').onclick = () => { const go = skipLamp; skipLamp = null; go(); };
 }
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -874,7 +874,7 @@ const tiny = v => { const n = Math.round(clamp(v, 0, 1) * 4095); return ABC[n >>
 const untiny = (t, i) => (ABC.indexOf(t[i]) * 64 + ABC.indexOf(t[i + 1])) / 4095;
 $('linger').onclick = () => {
   leaving = { opened: T, start: 0, last: 0, now: new Map(), all: [] };
-  showReach(); buzz(8); say(`Touch. It’ll wait for ${shownName()}.`);
+  showReach(); buzz(8); say(`Left for ${shownName()}. It’ll wait for them.`);
 };
 function keepTouch() {
   const o = leaving;
@@ -908,7 +908,7 @@ async function leaveTouch(strokes) {
 }
 function offerTouch() {
   if (!room || together || playing || leaving || !left.has(roomKey)) return;
-  reaching = 0; showReach(); say(`${shownName()} left you a touch. Put your finger down to feel it.`);
+  reaching = 0; showReach(); say(`${shownName()} left you a light. Put your finger down to see it.`);
 }
 let feeling = false;
 async function feelTouch() {
@@ -995,11 +995,11 @@ async function newLamp(name) {
   lamp = { name, sub: { endpoint: sub.endpoint, p256dh: b64(sub.getKey('p256dh')), auth: b64(sub.getKey('auth')) }, key };
   store.set('ft-lamp', JSON.stringify(lamp)); lookOut(); syncCards();
 }
-const lampTap = () => !lamp ? askLamp('', '', '', () => say('You’re within reach', 3), people[0] && nameOf(people[0]))
-  : ask('Slip out of reach?', 'Nobody will be able to reach you, or sense when you’re here. You can still reach for them, and come back whenever you like.', 'Slip away', false, async () => {
+const lampTap = () => !lamp ? askLamp('', '', '', () => say('Your lamp is on', 3), people[0] && nameOf(people[0]))
+  : ask('Turn your lamp off?', 'Nobody will be able to signal you, or see when you’re here. You can still signal them, and turn your lamp back on whenever you like.', 'Turn off', false, async () => {
   $('ask').hidden = true;
   try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) {}
-  lamp = null; store.del('ft-lamp'); store.set('ft-lamp-no', String(Date.now())); lookOut(); syncCards(); showHome(); say('You’re out of reach', 3);
+  lamp = null; store.del('ft-lamp'); store.set('ft-lamp-no', String(Date.now())); lookOut(); syncCards(); showHome(); say('Your lamp is off', 3);
 });
 
 /* ---------- Invites ----------
@@ -1009,7 +1009,7 @@ const pack = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stri
 const freshCode = () => Array.from(crypto.getRandomValues(new Uint8Array(13)), b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
 
 function addSomeone() {
-  if (taken() >= PLACES) return say('Your hands are full', 4);
+  if (taken() >= PLACES) return say('All your places are taken.', 4);
   if (!canNotify()) return askLamp();   // on iPhone, it has to be on the home screen first
   if (!myName()) {
     ask('What should they call you?', 'This is the name your people will see.', 'Next', true, () => {
@@ -1019,7 +1019,7 @@ function addSomeone() {
     });
     return;
   }
-  ask('Who would you like to reach?', 'Only you see this, so you know whose light is whose.', 'Next', true, () => {
+  ask('Who would you like to signal?', 'Only you see this, so you know whose light is whose.', 'Next', true, () => {
     const name = $('ask-name').value.trim();
     if (name) makeInvite(name); else $('ask-name').focus();
   });
@@ -1044,12 +1044,12 @@ async function makeInvite(name) {
 // Straight after your first invite is the moment notifications make sense: there's someone to hear from
 function thenNotify(inv) {
   if (lamp || !canNotify() || recently('ft-lamp-no', 7)) return;
-  askLamp('', '', '', () => say('You’re within reach', 3), inv.name);
+  askLamp('', '', '', () => say('Your lamp is on', 3), inv.name);
 }
 function offer(inv) {
-  ask(inv.name ? `Ready to reach for ${inv.name}` : 'Ready to reach', 'This is only for them, and it lasts seven days. When they reach back, their light appears here.', navigator.share ? 'Send it' : 'Copy the link', false, async () => {
+  ask(inv.name ? `Ready to signal ${inv.name}` : 'Ready to signal', 'This is just for them, and it lasts seven days. When they signal back, their light appears here.', navigator.share ? 'Send it' : 'Copy the link', false, async () => {
     try {
-      if (navigator.share) await navigator.share({ text: 'I’m reaching for you.', url: inv.link });
+      if (navigator.share) await navigator.share({ text: 'I’m signalling you.', url: inv.link });
       else { await navigator.clipboard.writeText(inv.link); say('Link copied', 3); }
       $('ask').hidden = true; thenNotify(inv);
     } catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(inv.link); $('ask').hidden = true; say('Link copied', 3); thenNotify(inv); } catch (e2) { say('Couldn’t copy the link', 3); } } }
@@ -1065,9 +1065,9 @@ function openInvite() {
   if (who === me) return away('This is your own invite', 'Send it to the person you want in your seven.');
   if (Date.now() - at > WEEK) return away('This invite has run out', `Ask ${name} to send you a new one.`);
   if (people.some(p => p.who === who)) return away(`You and ${name} are already connected`, 'Find them on your first screen.');
-  if (taken() >= PLACES) return away('Your hands are full', `Remove someone first, then open ${name}’s invite again.`);
+  if (taken() >= PLACES) return away('All your places are taken.', `Remove someone first, then open ${name}’s invite again.`);
   if (!canNotify()) {
-    ask(`${name} is reaching for you`, apple ? 'To reach back, tap Share in Safari, then Add to Home Screen, and open it from the new icon.' : 'To reach back, open this link in Chrome.', 'Play for now', false, null);
+    ask(`${name} is signalling you`, apple ? 'To signal back, tap Share in Safari, then Add to Home Screen, and open it from the new icon.' : 'To signal back, open this link in Chrome.', 'Play for now', false, null);
   } else {
     const accept = async () => {
       const at = freshCode();
@@ -1088,8 +1088,8 @@ function openInvite() {
       store.set('ft-used', JSON.stringify([...(load('ft-used') || []), code])); save();
       location.href = location.pathname + (state === 'sent' ? '?new&room=' : '?new=later&room=') + at;
     };
-    if (lamp) ask(`${name} is reaching for you`, 'Reach back, and you won’t lose touch.', 'Reach back', false, accept);
-    else askLamp(`${name} is reaching for you`, `Reach back, and you won’t lose touch.`, 'Reach back', accept, name, accept);
+    if (lamp) ask(`${name} is signalling you`, 'Signal back, and you’ll stay connected.', 'Signal back', false, accept);
+    else askLamp(`${name} is signalling you`, `Signal back, and you’ll stay connected.`, 'Signal back', accept, name, accept);
   }
   $('ask').classList.add('soft');
 }
@@ -1124,7 +1124,7 @@ async function collect() {
     const p = { name: String(j.name || 'Someone').slice(0, 24), room: String(j.room), who: j.who, sub: goodSub(j.sub) ? j.sub : undefined, key: j.key, colour: paint(j.colour) };
     people = people.filter(x => x.who !== p.who); people.push(p); given[p.room] = p.who; save();
     if (p.room === roomKey) person = p;
-    say(`You and ${p.name} are in touch`, 4); any = true;
+    say(`You and ${p.name} can see each other’s light`, 4); any = true;
   }
   showReach(); showHome();
   if (any) syncCards();
@@ -1145,12 +1145,12 @@ function showHome() {
   showInstall();
   if (!atHome) return;
   $('fs').style.display = taken() ? 'none' : '';
-  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Left you a touch' : online.has(p.room) ? 'So close' : p.left ? 'Touch waiting' : p.sub ? '' : 'Out of reach', cls: (online.has(p.room) ? 'here' : p.sub ? '' : 'dim') + (left.has(p.room) ? ' left' : '') })),
-    ...invites.map(i => ({ i, text: i.name || 'Invited', small: 'Reaching…', cls: 'dim' }))];
+  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Left you a light' : online.has(p.room) ? 'So close' : p.left ? 'Light waiting' : p.sub ? '' : 'Out of reach', cls: (online.has(p.room) ? 'here' : p.sub ? '' : 'dim') + (left.has(p.room) ? ' left' : '') })),
+    ...invites.map(i => ({ i, text: i.name || 'Invited', small: 'Signalling…', cls: 'dim' }))];
   if (list.length < PLACES) list.push({ text: 'Someone new', small: '', cls: 'add' });
   // You sit in the middle, with your people around you
   const n = list.length, rx = n < 3 ? 0 : Math.min(w * 0.36, 180), ry = n < 3 ? Math.min(h * 0.24, 190) : Math.min(h * 0.285, 240), midY = h * 0.47;
-  list.push({ me: true, text: myName() || 'You', small: lamp ? 'Within reach' : 'Out of reach', cls: 'me' + (lamp ? ' on' : '') });
+  list.push({ me: true, text: myName() || 'You', small: lamp ? 'Lamp on' : 'Lamp off', cls: 'me' + (lamp ? ' on' : '') });
   spots.clear(); seekable.length = 0; if (!$('me').hidden) drawMe();
   $('orbs').replaceChildren(...list.map((o, k) => {
     const b = document.createElement('button'), a = -Math.PI / 2 + k / n * TAU;
@@ -1180,7 +1180,7 @@ function showHome() {
 // Tapping someone's light reaches for them. Tapping their name is for changing it, or letting go
 function about(o) {
   if (o.i) {
-    ask(o.i.name ? `Reaching for ${o.i.name}` : 'Reaching', 'They haven’t reached back yet.', 'Send it again', false, () => offer(o.i));
+    ask(o.i.name ? `Signalling ${o.i.name}` : 'Signalling', 'They haven’t signalled back yet.', 'Send it again', false, () => offer(o.i));
   } else {
     ask(o.text, 'What you call them. Only you see this.', 'Save', true, () => {
       const v = $('ask-name').value.trim();
@@ -1189,7 +1189,7 @@ function about(o) {
     });
     $('ask-name').placeholder = 'Their name'; $('ask-name').autocomplete = 'off'; $('ask-name').value = nameOf(o.p);
   }
-  $('ask-alt').textContent = o.p ? 'Let go' : 'Take it back'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => remove(o);
+  $('ask-alt').textContent = o.p ? 'Remove' : 'Cancel link'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => remove(o);
   $('ask-no').textContent = 'Close';
 }
 function remove(o) {
@@ -1205,8 +1205,8 @@ function remove(o) {
     if (o.i && o.i.code) boxed([{ k: `join:${o.i.code}`, v: 'cancelled', once: true }]);
     if (o.i && o.i.code) box('joins', 'readwrite', s => s.put({ code: o.i.code }, o.i.code)).catch(() => {});
   };
-  if (o.p) ask(`Let go of ${o.text}?`, 'You won’t be able to reach each other, and their place opens up. They won’t be told.', 'Let go', false, gone);
-  else ask('Take it back?', 'Their link will stop working, and the place opens up.', 'Take it back', false, gone);
+  if (o.p) ask(`Remove ${o.text}?`, 'You won’t be able to signal each other, and their place opens up. They won’t be told.', 'Remove', false, gone);
+  else ask('Cancel this link?', 'Their link will stop working, and the place opens up.', 'Cancel link', false, gone);
 }
 
 /* ---------- You: name, colour, lamp and plan ---------- */
@@ -1221,18 +1221,18 @@ function drawMe() {
     return b;
   }));
   $('me-lamp').setAttribute('aria-checked', !!lamp);
-  $('me-lamp').querySelector('small').textContent = lamp ? 'Your people can reach you, and sense when you’re here.' : 'Nobody can reach you, or sense when you’re here.';
+  $('me-lamp').querySelector('small').textContent = lamp ? 'Your people can signal you, and see when you’re here.' : 'Your lamp is off. Nobody can signal you, or see when you’re here.';
   const first = Number(store.get('ft-first')), paid = !!store.get('ft-paid'), days = Math.ceil((first + WEEK - Date.now()) / 864e5), [b, small] = $('me-plan').querySelectorAll('b, small');
-  b.textContent = paid ? 'Seven, for good' : !first || days > 0 ? 'Your free week' : 'One reach a day';
-  small.textContent = paid ? 'Reach any of your people, any time.' : !first ? 'It starts the first time you reach for someone.' : days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} left to reach whenever you like.`
+  b.textContent = paid ? 'Seven, for good' : !first || days > 0 ? 'Your free week' : 'One signal a day';
+  small.textContent = paid ? 'Signal any of your people, any time.' : !first ? 'It starts the first time you signal someone.' : days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} left to signal whenever you like.`
     : canReach() ? 'You haven’t used today’s yet.' : 'You’ve used today’s. You’ll have another in the morning.';
   $('me-gift').hidden = $('go-gift').hidden = paid;
-  $('me-pay').hidden = paid; $('me-pay').textContent = `Reach any time: ${PRICE}, once`;
+  $('me-pay').hidden = paid; $('me-pay').textContent = `Signal any time: ${PRICE}, once`;
 }
 $('me-name').onchange = () => { const v = $('me-name').value.trim(); if (!v) { $('me-name').value = myName(); return; } store.set('ft-name', v); if (lamp) { lamp.name = v; store.set('ft-lamp', JSON.stringify(lamp)); } lookOut(); showHome(); };
 $('me-name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
 $('me-lamp').onclick = () => lampTap();
-$('me-pay').onclick = () => buySeven('Reach for your seven, always', 'Being reached is always free. This lets you reach out first, whenever you like.', 'Not now', drawMe);
+$('me-pay').onclick = () => buySeven('Signal anyone in your seven, always', 'Being signalled is always free. This lets you signal first, whenever you like.', 'Not now', drawMe);
 /* ---------- Gifts: Seven for someone else, as a code they type in ---------- */
 const spaced = code => code.slice(0, 5) + '-' + code.slice(5);
 async function gifting(path, body) {
@@ -1256,7 +1256,7 @@ function buyGift() {
     ask(spaced(code), 'This is their gift. The code works once, and you’ll find it in your profile until you need it.', navigator.share ? 'Send it' : 'Copy it', false, () => sendGift(code));
     $('ask-no').textContent = 'Later';
   };
-  ask('Give someone Seven', `They can reach for their people any time, for good. It’s 7 US dollars, once. This is a test version, so nothing is charged.`, `Pay ${PRICE}`, false, pay);
+  ask('Give someone Seven', `They can signal their people any time, for good. It’s 7 US dollars, once. This is a test version, so nothing is charged.`, `Pay ${PRICE}`, false, pay);
   $('ask-alt').textContent = 'Pay in Dogecoin'; $('ask-alt').hidden = false; $('ask-alt').onclick = pay;
 }
 async function sendGift(code) {
@@ -1278,7 +1278,7 @@ function openGift() {
       return;
     }
     store.set('ft-paid', 'gift'); $('ask-name').blur(); drawMe();
-    ask('It’s yours', 'Reach for any of your seven, any time, for good.', 'Lovely', false, null);
+    ask('It’s yours', 'Signal any of your seven, any time, for good.', 'Lovely', false, null);
   });
   $('ask-name').value = ''; $('ask-name').placeholder = 'Gift code'; $('ask-name').autocomplete = 'off'; $('ask-name').autocapitalize = 'characters';
 }
@@ -1356,7 +1356,7 @@ const heartbeat = t => t < 0 || t > 1.05 ? 0 : Math.exp(-(((t - 0.07) / 0.06) **
 function lead(text) { const e = $('lead'); if (e.dataset.t === text) return; e.dataset.t = text; e.style.opacity = 0; setTimeout(() => { e.textContent = text; e.style.opacity = 1; }, 700); }
 function kinFinger(C) {
   const mine = [...comets].find(([k, m]) => /^L\d/.test(k) && !m.up);
-  if (!mine || !$('ask').hidden) { if (kin) { release('Rkin'); kin = null; if (hinted) lead('Close enough to touch.'); } return; }
+  if (!mine || !$('ask').hidden) { if (kin) { release('Rkin'); kin = null; if (hinted) lead('Two lights, one shore.'); } return; }
   const f = mine[1];
   if (!kin) { kin = { x: C[0], y: C[1], close: false }; touch('Rkin', C[0], C[1], 1); comets.get('Rkin').size = 0.9; kinSince = T; hinted = true; }
   // It drifts over, then keeps close, circling slowly
@@ -1365,7 +1365,7 @@ function kinFinger(C) {
   const m = comets.get('Rkin'); if (m) { m.tx = kin.x; m.ty = kin.y; }
   kin.d = Math.hypot(kin.x - f.x, kin.y - f.y); kin.mx = (kin.x + f.x) / 2; kin.my = (kin.y + f.y) / 2;
   if (kin.d < 70) {
-    if (!kin.close) { kin.close = true; lead('Close enough to touch.'); bloom(kin.mx, kin.my, 18, 110); }
+    if (!kin.close) { kin.close = true; lead('Two lights, one shore.'); bloom(kin.mx, kin.my, 18, 110); }
     if (T - kinBeat > 1.05) { kinBeat = T; buzz([16, 210, 10]); }
   }
 }
@@ -1438,7 +1438,7 @@ setTimeout(() => { checkedAt = 0; freshen(); }, 4500);
 if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js').then(g => g && g.update && g.update()).catch(() => {});
 
 /* ---------- Gentle nudges ----------
-   One small bar at a time: turn notifications on, so your people can reach you, or keep Seven
+   One small bar at a time: turn notifications on, so your people can signal you, or keep Seven
    on the home screen. Closing the notifications bar is respected for a week. The home screen bar
    stays until Seven is added, because it can't be closed. Your profile always has both. */
 let installer = null, already = false, waited = false, nudge = '';
@@ -1458,7 +1458,7 @@ function showInstall() {
   nudge = !atHome || intro ? '' : lampFirst ? 'lamp' : install ? 'install' : '';
   $('install').hidden = !nudge; document.body.classList.toggle('nudge', !!nudge);
   $('install-no').hidden = nudge === 'install';
-  if (nudge === 'lamp') { $('install-text').textContent = people.length === 1 && nameOf(people[0]) ? `${nameOf(people[0])} can’t reach you yet` : 'Your people can’t reach you yet'; $('install-yes').textContent = 'Let them'; }
+  if (nudge === 'lamp') { $('install-text').textContent = people.length === 1 && nameOf(people[0]) ? `${nameOf(people[0])} can’t signal you yet` : 'Your people can’t signal you yet'; $('install-yes').textContent = 'Turn lamp on'; }
   if (nudge === 'install') { $('install-text').textContent = 'Seven on your home screen'; $('install-yes').textContent = 'Add'; }
   $('me-install').hidden = !canInstall();
 }
@@ -1488,7 +1488,7 @@ function connect() {
       if (together) { say(person && nameOf(person) ? `There you are, ${nameOf(person)}` : 'There you are', 3); s.send(JSON.stringify({ type: 'hello', who: me, colour: myColour })); }
       else {
         const fresh = params.has('new');
-        say(fresh ? params.get('new') === 'later' ? `You’re in touch now. ${shownName()} will feel it when they open Seven.` : `You’re in touch now. ${shownName()} will feel it any moment.` : person ? `Can’t feel ${shownName()} yet` : 'Nobody here yet. Trace something while you wait.', 5);
+        say(fresh ? params.get('new') === 'later' ? `You’re connected. ${shownName()} will see your light when they open Seven.` : `You’re connected. ${shownName()} will see your light any moment.` : person ? `Can’t feel ${shownName()} yet` : 'Nobody here yet. Trace something while you wait.', 5);
         // Tapping someone's light reaches for them, unless they're already here
         if (params.has('go') && !went) { went = true; setTimeout(async () => { await Promise.race([looked, new Promise(ok => setTimeout(ok, 3000))]); if (!left.has(roomKey) && !leaving && !playing) reachOut(); }, 900); }
         offerTouch();
@@ -1497,7 +1497,7 @@ function connect() {
     else if (m.type === 'hello') onHello(m.who, paint(m.colour));
     else if (m.type === 'card') onCard(m.card);
     else if (m.type === 'full') { full = true; say('This room already has two people.'); }
-    else if (m.type === 'left') { dropRemote(); together = false; here = ''; showReach(); say(person ? `${shownName()} slipped away` : 'They slipped away', 4); }
+    else if (m.type === 'left') { dropRemote(); together = false; here = ''; showReach(); say(person ? `${shownName()} has left` : 'They have left', 4); }
     else if (m.type === 'down') { touch(key, m.x * w, m.y * h); }
     else if (m.type === 'move') { const k = comets.get(key); if (k) { k.tx = m.x * w; k.ty = m.y * h; } }
     else if (m.type === 'up') release(key);
