@@ -70,6 +70,18 @@
   #install-yes { background: #e47b12; color: #000; font-weight: 600; padding: 11px 18px; } #install-no { background: none; color: #c9a27c; font-size: 22px; padding: 8px 12px; }
   .note { display: flex; align-items: center; gap: 12px; text-align: left; background: #392c23; border-radius: 18px; padding: 12px 14px; margin: 0 0 20px; }
   .note img { width: 38px; height: 38px; border-radius: 9px; } .note b { display: block; font-size: 16px; } .note span { font-size: 14px; color: #d8b797; }
+  #me { position: fixed; inset: 0; z-index: 4; background: #000; overflow-y: auto; display: flex; }
+  #me .step { margin: auto; padding: 28px 0 calc(24px + env(safe-area-inset-bottom)); }
+  #me-light { display: block; width: 128px; height: 128px; margin: 0 auto 4px; border-radius: 50%; animation: breathe 5s ease-in-out infinite; }
+  #me-name { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid #5a4637; background: none; color: #f3dfca; font: inherit; font-size: 24px; text-align: center; padding: 8px; outline: none; border-radius: 0; -webkit-user-select: text; user-select: text; } #me-name:focus { border-color: #e47b12; }
+  #me .head { margin: 24px 0 8px; font-size: 15px; color: #b89474; }
+  #me-colours { display: flex; justify-content: space-between; margin: 0 -6px 16px; }
+  #me-colours button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid transparent; background: none; padding: 4px; } #me-colours button[aria-pressed=true] { border-color: #f3dfca; }
+  #me-colours i { display: block; width: 100%; height: 100%; border-radius: 50%; }
+  .row { display: flex; align-items: center; width: 100%; box-sizing: border-box; text-align: left; border: 0; border-top: 1px solid #392c23; background: none; color: #f3dfca; font: inherit; padding: 14px 2px; }
+  .row span { flex: 1; } .row b { display: block; font-size: 17px; font-weight: 500; } .row small { display: block; font-size: 14px; color: #b89474; margin-top: 2px; line-height: 1.35; }
+  .row em { width: 50px; height: 30px; border-radius: 15px; background: #392c23; position: relative; flex: none; margin-left: 12px; transition: background .25s; } .row em::after { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #a58365; transition: .25s; }
+  .row[aria-checked=true] em { background: #e47b12; } .row[aria-checked=true] em::after { left: 23px; background: #fff4de; }
   #ask.soft { background: linear-gradient(rgba(0,0,0,0) 48%, rgba(0,0,0,.85) 58%); align-items: flex-end; padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
   #ask { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: #000; }
   #ask input { width: 100%; box-sizing: border-box; padding: 14px; font: inherit; font-size: 20px; text-align: center; background: #143a33; color: #fff; border: 0; border-radius: 14px; -webkit-user-select: text; user-select: text; }
@@ -105,12 +117,23 @@
   <div id="orbs"></div>
   <div id="install" hidden><img src="icon-192.png?v=2" alt=""><span>Keep Seven on your home screen</span><button id="install-yes">Add</button><button id="install-no" aria-label="Not now">×</button></div>
 </div>
+<div id="me" hidden role="dialog" aria-label="Your profile"><div class="step">
+  <i id="me-light"></i>
+  <input id="me-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
+  <p class="head">Your colour</p>
+  <div id="me-colours"></div>
+  <button class="row" id="me-lamp" role="switch"><span><b>Your lamp</b><small></small></span><em></em></button>
+  <div class="row" id="me-plan"><span><b></b><small></small></span></div>
+  <button class="btn primary" id="me-pay"></button>
+  <button class="btn" id="me-done">Done</button>
+</div></div>
 <div id="ask" hidden><div class="step">
   <p class="lead" id="ask-title"></p>
   <div class="note" id="ask-note" hidden><img src="icon-192.png?v=2" alt=""><div><b id="note-who"></b><span>Touch the screen together</span></div></div>
   <p class="small" id="ask-text"></p>
   <input id="ask-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
   <button class="btn primary" id="ask-yes"></button>
+  <button class="btn" id="ask-alt" hidden></button>
   <button class="btn text" id="ask-no">Not now</button>
 </div></div>
 <div id="gate" hidden>
@@ -145,13 +168,23 @@ const HEAD_SIZE = 15;        // comet thickness at the head
 const SMOKE_SECONDS = 1.5;   // how quickly smoke sinks back into black
 const MAX_EMBERS = 140;
 
-/* Each trail cools as it ages, from cream at the head to nearly black.
-   0 = you (amber), 1 = them (coral), 2 = the rare blush. */
+/* Seven colours to choose from. Each trail cools as it ages, from near white at the head to nearly black.
+   An eighth, the blush, only turns up as a surprise. */
+const COLOURS = ['Amber', 'Coral', 'Rose', 'Violet', 'Blue', 'Sea', 'Moss'];
 const RAMPS = [
   [[255,244,222],[255,196,96],[228,123,18],[150,58,10],[57,30,18]],
   [[255,238,226],[255,164,120],[226,84,58],[142,36,44],[52,20,26]],
-  [[255,240,240],[255,172,176],[214,84,122],[116,40,88],[40,18,40]]
+  [[255,238,242],[255,160,182],[218,70,112],[128,30,72],[48,16,34]],
+  [[246,240,255],[204,172,255],[132,92,220],[74,44,142],[28,20,54]],
+  [[236,246,255],[150,204,255],[52,128,222],[24,66,140],[14,26,56]],
+  [[232,255,250],[134,232,214],[30,158,142],[14,88,82],[12,36,36]],
+  [[248,255,230],[204,226,124],[116,156,42],[60,88,24],[26,36,16]],
+  [[255,240,248],[255,184,206],[232,110,150],[130,50,96],[44,20,42]]
 ];
+const BLUSH = 7;
+let myColour = 0, theirColour = 1;   // in a room. If you both chose the same one, theirs shifts so you can tell who's who
+const colourFor = side => side ? theirColour === myColour ? (myColour ? 0 : 1) : theirColour : myColour;
+const paint = n => Number.isInteger(n) && n >= 0 && n < 7 ? n : null;
 const CREAM = [255, 236, 208];
 function rampAt(r, t) {
   const x = clamp(t, 0, 0.9999) * (r.length - 1), i = Math.floor(x), f = x - i;
@@ -171,7 +204,7 @@ function program(vs, fs) {
   }
   gl.linkProgram(p); return p;
 }
-let lightProg, smokeProg, trailProg, lightVao, trailVao, emptyVao, lightBuf, trailBuf, smokeTex, uSize, uSmoke, uTrail;
+let lightProg, smokeProg, trailProg, lightVao, trailVao, emptyVao, lightBuf, trailBuf, smokeTex, uSize, uSmoke, uTrail, uInk;
 function initGL() {
   lightProg = program(`layout(location=0) in vec2 p; layout(location=1) in vec3 q; layout(location=2) in vec3 col;
     uniform vec2 size; out vec3 v; out vec3 k;
@@ -184,7 +217,7 @@ function initGL() {
       o = vec4(k * mix(glow, glow * .55 + core * .6, v.z), 1);
     }`);
   smokeProg = program(`out vec2 uv; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; uv = vec2(p.x, 1. - p.y); gl_Position = vec4(p * 2. - 1., 0, 1); }`,
-  `in vec2 uv; out vec4 o; uniform sampler2D tex; uniform vec4 g;   // g = cells across, cells down, grid size
+  `in vec2 uv; out vec4 o; uniform sampler2D tex; uniform vec3 ka, kb; uniform vec4 g;   // g = cells across, cells down, grid size
     vec2 smoothTex(vec2 x) {   // cubic smoothing hides the grid completely
       x -= .5; vec2 f = fract(x); x -= f;
       vec2 n = 1. - f, a = n * n * n / 6., b = (4. - 6. * f * f + 3. * f * f * f) / 6., c = (4. - 6. * n * n + 3. * n * n * n) / 6., d = f * f * f / 6.;
@@ -194,7 +227,7 @@ function initGL() {
     }
     void main() {
       vec2 m = smoothTex(uv * g.xy + 1.); float t = m.x + m.y;
-      vec3 k = (vec3(228, 110, 22) * m.x + vec3(214, 62, 48) * m.y + vec3(60, 130, 50) * min(m.x, m.y) * 1.3) / 255.;
+      vec3 k = ka * m.x + kb * m.y + (ka + kb) * min(m.x, m.y) * .4;
       k *= .62 * (1. - exp(-t * .9)) / (t + .35);           // thin haze sinks to black
       float n = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))) - .5;
       o = vec4(t > .02 ? k + n / 255. : vec3(0), 1);
@@ -221,7 +254,7 @@ function initGL() {
   uTrail = gl.getUniformLocation(trailProg, 'size'); trailVao = gl.createVertexArray(); trailBuf = gl.createBuffer();
   gl.bindVertexArray(trailVao); gl.bindBuffer(gl.ARRAY_BUFFER, trailBuf); gl.bufferData(gl.ARRAY_BUFFER, trail.byteLength, gl.DYNAMIC_DRAW);
   for (let i = 0; i < 4; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 48, i * 12); gl.vertexAttribDivisor(i, 1); }
-  uSize = gl.getUniformLocation(lightProg, 'size'); uSmoke = gl.getUniformLocation(smokeProg, 'g');
+  uSize = gl.getUniformLocation(lightProg, 'size'); uSmoke = gl.getUniformLocation(smokeProg, 'g'); uInk = [gl.getUniformLocation(smokeProg, 'ka'), gl.getUniformLocation(smokeProg, 'kb')];
   emptyVao = gl.createVertexArray(); lightVao = gl.createVertexArray(); lightBuf = gl.createBuffer();
   gl.bindVertexArray(lightVao); gl.bindBuffer(gl.ARRAY_BUFFER, lightBuf); gl.bufferData(gl.ARRAY_BUFFER, verts.byteLength, gl.DYNAMIC_DRAW);
   [2, 3, 3].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 32, [0, 8, 20][i]); });
@@ -357,6 +390,7 @@ function drawSmoke() {
   gl.bindTexture(gl.TEXTURE_2D, smokeTex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, gw, gh, 0, gl.RG, gl.FLOAT, packed);
   gl.useProgram(smokeProg); gl.bindVertexArray(emptyVao);
+  for (const side of [0, 1]) gl.uniform3f(uInk[side], ...rampAt(RAMPS[colourFor(side)], 0.5).map(v => v / 255));
   gl.uniform4f(uSmoke, w / cell, h / cell, gw, gh);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
@@ -370,7 +404,7 @@ function ember(x, y, vx, vy, ramp) {
 function bloom(x, y, n, speed, ramp) {
   for (let i = 0; i < n; i++) {
     const a = rand(0, TAU), s = speed * Math.sqrt(Math.random());
-    ember(x, y, Math.cos(a) * s, Math.sin(a) * s, ramp === undefined ? i % 2 : ramp);
+    ember(x, y, Math.cos(a) * s, Math.sin(a) * s, ramp === undefined ? colourFor(i % 2) : ramp);
   }
 }
 function updateEmbers(dt) {
@@ -396,12 +430,12 @@ function drawEmbers(t) {
 /* ---------- Comets ----------
    'L<id>' = your fingers, 'R<id>' = theirs. */
 const comets = new Map();
-function touch(key, x, y) {
-  const side = key[0] === 'L' ? 0 : 1;
+function touch(key, x, y, own) {
+  const side = key[0] === 'L' ? 0 : 1, hue = own === undefined ? colourFor(side) : own;
   comets.delete(key);
-  comets.set(key, { side, x, y, tx: x, ty: y, speed: 0, born: T, up: 0, pts: [], path: [], size: 1 });
+  comets.set(key, { side, x, y, tx: x, ty: y, speed: 0, born: T, up: 0, pts: [], path: [], size: 1, hue });
   splat(x, y, 0, 0, side ? 0 : 0.6, side ? 0.6 : 0, 26);
-  bloom(x, y, 5, 70, side);
+  bloom(x, y, 5, 70, hue);
   lastTouch = T;
 }
 // A lifted comet moves to its own key, so a new touch never cuts its tail short
@@ -429,16 +463,16 @@ function updateComets(dt) {
       m.path.push({ x: m.x, y: m.y });
       m.path.forEach((q, i) => {
         const last = m.pts[m.pts.length - 1];
-        if (!last || Math.hypot(last.x - q.x, last.y - q.y) > 4) m.pts.push({ x: q.x, y: q.y, t: T - dt * (1 - (i + 1) / m.path.length), ramp: blush > 0 ? 2 : m.side });
+        if (!last || Math.hypot(last.x - q.x, last.y - q.y) > 4) m.pts.push({ x: q.x, y: q.y, t: T - dt * (1 - (i + 1) / m.path.length), ramp: blush > 0 ? BLUSH : m.hue });
       });
       m.path.length = 0;
       // Lay smoke along the whole path since the last frame, so fast strokes stay unbroken
-      const g = (1.8 + Math.min(m.speed / 80, 10)) * m.size ** 2 * dt / Math.sqrt(Math.max(1, heads(m.side).length)), n = Math.min(6, 1 + Math.floor(Math.hypot(m.x - ox, m.y - oy) / 14));
+      const g = atHome && m.side ? 0 : (1.8 + Math.min(m.speed / 80, 10)) * m.size ** 2 * dt / Math.sqrt(Math.max(1, heads(m.side).length)), n = Math.min(6, 1 + Math.floor(Math.hypot(m.x - ox, m.y - oy) / 14));
       for (let i = 1; i <= n; i++) {
         const f = i / n;
         splat(ox + (m.x - ox) * f, oy + (m.y - oy) * f, vx * dt * 7 / n, vy * dt * 7 / n, m.side ? 0 : g, m.side ? g : 0, 24);
       }
-      if (Math.random() < Math.min(m.speed / 400, 1) * dt * 14) ember(m.x + rand(-6, 6), m.y + rand(-6, 6), vx * 0.25 + rand(-25, 25), vy * 0.25 + rand(-25, 25), m.side);
+      if (Math.random() < Math.min(m.speed / 400, 1) * dt * 14) ember(m.x + rand(-6, 6), m.y + rand(-6, 6), vx * 0.25 + rand(-25, 25), vy * 0.25 + rand(-25, 25), m.hue);
     }
     // The tail drifts with the smoke as it cools
     for (const p of m.pts) {
@@ -457,7 +491,7 @@ function updateComets(dt) {
 }
 const spline = (a, b, c2, d, t) => 0.5 * (2 * b + (c2 - a) * t + (2 * a - 5 * b + 4 * c2 - d) * t * t + (3 * b - a - 3 * c2 + d) * t * t * t);
 function drawComet(m) {
-  const p = m.up ? m.pts : m.pts.concat({ x: m.x, y: m.y, t: T, ramp: blush > 0 ? 2 : m.side }), q = [];
+  const p = m.up ? m.pts : m.pts.concat({ x: m.x, y: m.y, t: T, ramp: blush > 0 ? BLUSH : m.hue }), q = [];
   for (let i = p.length - 1; i > 0; i--) {
     const b = p[i], a = p[i - 1], n = p[i + 1] || b, z = p[i - 2] || a;
     const seg = Math.hypot(a.x - b.x, a.y - b.y), cuts = clamp(Math.ceil(seg / 5), 1, 8);
@@ -486,8 +520,8 @@ function drawHead(m) {
   const fade = m.up ? Math.max(0, 1 - (T - m.up) / 0.7) : Math.min(1, (T - m.born) * 8);
   if (fade > 0) {
     const breathe = 1 + 0.07 * Math.sin((T - m.born) * 2.4), s = HEAD_SIZE * m.size * breathe * (0.5 + 0.5 * fade);
-    stamp(rampAt(RAMPS[m.side], 0.4), m.x, m.y, s * 5.2, 0.36 * fade);
-    stamp(rampAt(RAMPS[m.side], 0.18), m.x, m.y, s * 2.4, 0.5 * fade);
+    stamp(rampAt(RAMPS[m.hue], 0.4), m.x, m.y, s * 5.2, 0.36 * fade);
+    stamp(rampAt(RAMPS[m.hue], 0.18), m.x, m.y, s * 2.4, 0.5 * fade);
     stamp(CREAM, m.x, m.y, s * 2, fade, 1);
   }
 }
@@ -538,7 +572,7 @@ function drawThreads() {
     for (let i = 0; i <= n; i++) {
       const f = i / n, env = Math.sin(Math.PI * f), wave = env * (Math.sin(f * 7 - T * 2.2) * 9 + Math.sin(f * 3 + T * 1.3) * 12);
       const run = 0.45 + 0.55 * Math.max(0, Math.sin(f * 9 - T * 4)) ** 3;
-      q.push({ x: a.x + dx * f - dy / len * wave, y: a.y + dy * f + dx / len * wave, r: 7, col: rampAt(RAMPS[f < 0.5 ? a.side : b.side], 0.2), a: alpha * run * 1.5 });
+      q.push({ x: a.x + dx * f - dy / len * wave, y: a.y + dy * f + dx / len * wave, r: 7, col: rampAt(RAMPS[f < 0.5 ? a.hue : b.hue], 0.2), a: alpha * run * 1.5 });
     }
     ribbon(q);
   }
@@ -627,6 +661,7 @@ const PLACES = 6, WEEK = 7 * 864e5;
 let people = load('ft-people') || [];
 let invites = (load('ft-invites') || []).filter(i => Date.now() - i.at < WEEK);   // sent, not answered: { code, at, link }
 const given = load('ft-given') || {};         // who holds your lamp, by room
+myColour = paint(Number(store.get('ft-colour') || 0)) || 0;
 let lamp = load('ft-lamp');                   // yours: { name, sub, key }
 const save = () => { store.set('ft-people', JSON.stringify(people)); store.set('ft-invites', JSON.stringify(invites)); store.set('ft-given', JSON.stringify(given)); if (ready) lookOut(); };
 let ready = false;
@@ -641,23 +676,26 @@ try {
   save();
 } catch (e) {}
 let person = people.find(p => p.room === roomKey) || null;
+if (person && paint(person.colour) !== null) theirColour = person.colour;
+const myName = () => store.get('ft-name') || (lamp && lamp.name) || '';
 let went = false, here = '', reaching = 0;                 // here = who is in the room right now
 const shownName = () => (person && person.name) || 'them';
 
 function giveLamp() {
   if (!lamp || !here) return;
   given[roomKey] = here; save();
-  ws.send(JSON.stringify({ type: 'card', card: { who: me, name: lamp.name, sub: lamp.sub, key: lamp.key } }));
+  ws.send(JSON.stringify({ type: 'card', card: { who: me, name: myName(), colour: myColour, sub: lamp.sub, key: lamp.key } }));
 }
-function onHello(who) {
+function onHello(who, colour) {
   here = who;
+  if (colour !== null) { theirColour = colour; if (person && person.who === who) { person.colour = colour; save(); } }
   // Refresh it for the same person only. A stranger who guesses the room gets nothing
   if (lamp && given[roomKey] === who) giveLamp();
   showReach();
 }
 function onCard(c) {
   if (!c || c.who !== here || !c.sub || typeof c.sub.endpoint !== 'string') return;
-  const fresh = { name: String(c.name || '').slice(0, 24), room: roomKey, who: c.who, sub: c.sub, key: c.key };
+  const fresh = { name: String(c.name || '').slice(0, 24), room: roomKey, who: c.who, sub: c.sub, key: c.key, colour: paint(c.colour) };
   const keep = () => {
     const i = people.findIndex(p => p.room === roomKey);
     if (i >= 0) people[i] = fresh; else people.push(fresh);
@@ -691,30 +729,17 @@ function countReach() {
   if (!store.get('ft-first')) store.set('ft-first', String(Date.now()));
   store.set('ft-reached', reachDay());
 }
-/* Always a seven, in the money of wherever this phone is. Where one unit is worth very
-   little it's 70, 700 or 7,000. Anywhere not listed sees $7. Real payments should confirm
-   the country from the card. */
-const MONEY = [
-  ['GBP', 7, /^Europe\/(London|Belfast|Jersey|Guernsey|Isle_of_Man)$/], ['CHF', 7, /^Europe\/Zurich$/],
-  ['SEK', 70, /^Europe\/Stockholm$/], ['NOK', 70, /^Europe\/Oslo$/], ['DKK', 70, /^Europe\/Copenhagen$/],
-  ['EUR', 7, /^(Europe\/(Amsterdam|Andorra|Athens|Berlin|Bratislava|Brussels|Dublin|Helsinki|Lisbon|Ljubljana|Luxembourg|Madrid|Malta|Monaco|Paris|Riga|Rome|San_Marino|Tallinn|Vatican|Vienna|Vilnius|Zagreb)|Atlantic\/(Canary|Madeira|Azores)|Asia\/(Nicosia|Famagusta))$/],
-  ['CAD', 7, /^America\/(Toronto|Vancouver|Montreal|Edmonton|Winnipeg|Halifax|Regina|St_Johns|Moncton|Whitehorse)$/],
-  ['AUD', 7, /^Australia\//], ['NZD', 7, /^Pacific\/Auckland$/],
-  ['JPY', 700, /^Asia\/Tokyo$/], ['INR', 700, /^Asia\/(Kolkata|Calcutta)$/], ['ZAR', 70, /^Africa\/Johannesburg$/],
-  ['KES', 700, /^Africa\/Nairobi$/], ['NGN', 7000, /^Africa\/Lagos$/], ['GMD', 700, /^Africa\/Banjul$/]
-];
-function price() {
-  let zone = '';
-  try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
-  const [currency, amount] = MONEY.find(m => m[2].test(zone)) || ['USD', 7];
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(amount);
+// One price for everyone, in US dollars. Dogecoin is charged at whatever $7 is worth on the day
+const PRICE = '$7';
+function buySeven(title, text, no, then) {
+  const paid = how => { store.set('ft-paid', how); $('ask').hidden = true; say('Reach for your seven, always', 4); then(); };
+  ask(title, `${text} It’s 7 US dollars, once. This is a test version, so nothing is charged.`, `Pay ${PRICE}`, false, () => paid('card'));
+  $('ask-alt').textContent = 'Pay in Dogecoin'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => paid('doge');
+  $('ask-no').textContent = no;
 }
 function offerSeven() {
   const n = shownName();
-  ask(`Reach for ${n} whenever you like`, `You’ve used today’s free reach. You’ll have another tomorrow morning, and ${n} can still reach you any time. Or pay ${price()}, once, and reach any of your seven for good. This is a test version, so nothing is charged.`, `${price()}, once`, false, () => {
-    store.set('ft-paid', '1'); $('ask').hidden = true; say('Reach for your seven, always', 4); reachOut();
-  });
-  $('ask-no').textContent = 'Wait until tomorrow';
+  buySeven(`Reach for ${n} whenever you like`, `You’ve used today’s free reach. You’ll have another tomorrow morning, and ${n} can still reach you any time. Or you can reach any of your seven for good.`, 'Wait until tomorrow', reachOut);
 }
 // Opening the app with ?preview=limit jumps to the end of the free week, to try this out
 if (params.get('preview') === 'limit') {
@@ -727,7 +752,7 @@ async function reachOut() {
   if (!canReach()) return offerSeven();
   reaching = T + 20; showReach(); buzz(12);
   setTimeout(showReach, 20500);
-  const state = await post({ card: person, name: lamp ? lamp.name : store.get('ft-name') || '', room: roomKey });
+  const state = await post({ card: person, name: myName(), room: roomKey });
   if (state === 'sent') countReach();
   if (state === 'sent' || state === 'wait' || together) return;
   reaching = 0;
@@ -744,7 +769,7 @@ async function post(data) {
 
 let onYes = null;
 function ask(title, text, yes, withName, action) {
-  $('ask-note').hidden = true; $('ask-no').onclick = () => { $('ask').hidden = true; };
+  $('ask-alt').hidden = true; $('ask-note').hidden = true; $('ask-no').onclick = () => { $('ask').hidden = true; };
   $('ask-name').placeholder = 'Your name'; $('ask-name').autocomplete = 'given-name';
   $('ask-title').textContent = title; $('ask-text').textContent = text; $('ask-yes').textContent = yes;
   $('ask-name').hidden = !withName; $('ask-no').hidden = !action; $('ask-no').textContent = 'Not now'; $('ask-yes').disabled = false;
@@ -834,7 +859,7 @@ function addSomeone() {
 }
 function makeInvite(name) {
   const at = Date.now(), code = freshCode();
-  const link = location.origin + location.pathname + '#i=' + pack([1, lamp.name, me, code, at, lamp.sub.endpoint, lamp.sub.p256dh, lamp.sub.auth, lamp.key]);
+  const link = location.origin + location.pathname + '#i=' + pack([1, myName(), me, code, at, lamp.sub.endpoint, lamp.sub.p256dh, lamp.sub.auth, lamp.key, myColour]);
   invites.push({ code, at, link, name }); save(); showHome();
   offer(invites[invites.length - 1]);
 }
@@ -850,7 +875,8 @@ function offer(inv) {
 }
 
 function openInvite() {
-  const [, name, who, code, at, endpoint, p256dh, auth, key] = invite;
+  const [, name, who, code, at, endpoint, p256dh, auth, key, tint] = invite;
+  theirColour = paint(tint) === null ? 1 : tint;
   const away = (title, text) => ask(title, text, 'OK', false, () => { location.href = location.pathname; });
   if (who === me) return away('This is your own invite', 'Send it to the person you want in your seven.');
   if (Date.now() - at > WEEK) return away('This invite has run out', `Ask ${name} to send you a new one.`);
@@ -861,12 +887,12 @@ function openInvite() {
   } else {
     const accept = async () => {
       const at = freshCode();
-      const state = await post({ card: { sub: { endpoint, p256dh, auth }, key }, name: store.get('ft-name'), room: at, join: { code, who: me, sub: lamp ? lamp.sub : undefined, key: lamp ? lamp.key : undefined } });
+      const state = await post({ card: { sub: { endpoint, p256dh, auth }, key }, name: store.get('ft-name'), room: at, join: { code, colour: myColour, who: me, sub: lamp ? lamp.sub : undefined, key: lamp ? lamp.key : undefined } });
       if (state !== 'sent') {
         return state === 'off' ? away(`${name}’s invite no longer works`, `Ask ${name} to send you a new one.`)
           : ask('That didn’t go through', 'Check you’re online, then try again.', 'Try again', false, () => location.reload());
       }
-      people.push({ name, room: at, who, sub: { endpoint, p256dh, auth }, key }); if (lamp) given[at] = who;
+      people.push({ name, room: at, who, sub: { endpoint, p256dh, auth }, key, colour: paint(tint) }); if (lamp) given[at] = who;
       store.set('ft-used', JSON.stringify([...(load('ft-used') || []), code])); save();
       location.href = location.pathname + '?new&room=' + at;
     };
@@ -888,7 +914,7 @@ async function collect() {
     for (const j of await box('joins', 'readonly', s => s.getAll())) {
       if (!invites.some(i => i.code === j.code)) continue;
       invites = invites.filter(i => i.code !== j.code);
-      const p = { name: String(j.name || 'Someone').slice(0, 24), room: String(j.room), who: j.who, sub: j.sub, key: j.key };
+      const p = { name: String(j.name || 'Someone').slice(0, 24), room: String(j.room), who: j.who, sub: j.sub, key: j.key, colour: paint(j.colour) };
       people = people.filter(x => x.who !== p.who); people.push(p); given[p.room] = p.who; save();
       if (p.room === roomKey) person = p;
       say(`${p.name} is one of your seven`, 4);
@@ -899,6 +925,12 @@ async function collect() {
 
 /* ---------- First screen: your people as lights ---------- */
 let atHome = false, editing = false;
+function glow(n, state) {
+  const q = RAMPS[n], c = (i, a) => `rgba(${q[i]},${a})`;
+  if (state === 'here') return `radial-gradient(circle, ${c(2, 0.3)}, ${c(4, 0)} 68%)`;
+  if (!state) return `radial-gradient(circle, ${c(2, 0.65)} 0 7%, ${c(3, 0.45)} 22%, rgba(57,44,35,.45) 45%, rgba(57,44,35,0) 70%)`;
+  return `radial-gradient(circle, ${c(0, 1)} 0 10%, ${c(1, 1)} 19%, ${c(2, 0.62)} 37%, ${c(3, 0.27)} 56%, ${c(4, 0)} 71%)`;
+}
 function showHome() {
   $('home').hidden = !atHome || !taken(); $('gate').hidden = !atHome || !!taken();
   if (!atHome) return;
@@ -909,20 +941,21 @@ function showHome() {
   if (list.length < PLACES && !editing) list.push({ text: 'Add someone', small: '', cls: 'add' });
   // You sit in the middle, with your people around you
   const n = list.length, rx = n < 3 ? 0 : Math.min(w * 0.36, 180), ry = n < 3 ? Math.min(h * 0.24, 190) : Math.min(h * 0.285, 240), midY = h * 0.47;
-  list.push({ me: true, text: (lamp && lamp.name) || store.get('ft-name') || 'You', small: lamp ? 'Your lamp is on' : 'Your lamp is off', cls: 'me' + (lamp ? ' on' : '') });
-  spots.clear();
+  list.push({ me: true, text: myName() || 'You', small: lamp ? 'Your lamp is on' : 'Your lamp is off', cls: 'me' + (lamp ? ' on' : '') });
+  spots.clear(); if (!$('me').hidden) drawMe();
   $('orbs').replaceChildren(...list.map((o, k) => {
     const b = document.createElement('button'), a = -Math.PI / 2 + k / n * TAU;
     b.className = `orb ${o.cls} ${editing && !o.me ? 'edit' : ''}`;
     const x = w / 2 + (o.me ? 0 : Math.cos(a) * rx), y = midY + (o.me ? 0 : Math.sin(a) * ry);
     b.style.left = x + 'px'; b.style.top = y + 'px';
-    if (o.p && online.has(o.p.room)) spots.set('R' + o.p.room, { x, y: y - 14, k });
+    if (o.p && online.has(o.p.room)) spots.set('R' + o.p.room, { x, y: y - 14, k, hue: o.p.colour });
     const light = document.createElement('i'), name = document.createElement('b'), small = document.createElement('small');
     if (o.cls === 'add') light.textContent = '+';
+    if (o.p || o.me) light.style.background = glow(o.me ? myColour : paint(o.p.colour) === null ? 1 : o.p.colour, o.me ? !!lamp : online.has(o.p.room) ? 'here' : !!o.p.sub);
     light.style.animationDelay = -k * 0.8 + 's'; name.textContent = o.text; small.textContent = o.small;
     b.append(light, name, small);
     b.onclick = () => {
-      if (o.me) return lampTap();
+      if (o.me) return openMe();
       if (o.cls === 'add') return addSomeone();
       if (editing) return remove(o);
       if (o.i) return offer(o.i);
@@ -943,6 +976,30 @@ function remove(o) {
 }
 $('edit').onclick = () => { editing = !editing; showHome(); };
 
+/* ---------- You: name, colour, lamp and plan ---------- */
+function openMe() { $('me-name').value = myName(); $('me').hidden = false; drawMe(); }
+function drawMe() {
+  $('me-light').style.background = glow(myColour, !!lamp);
+  $('me-colours').replaceChildren(...COLOURS.map((name, n) => {
+    const b = document.createElement('button'), i = document.createElement('i');
+    b.setAttribute('aria-label', name); b.setAttribute('aria-pressed', n === myColour); i.style.background = `radial-gradient(circle at 50% 45%, rgb(${RAMPS[n][1]}), rgb(${RAMPS[n][2]}) 62%, rgb(${RAMPS[n][3]}))`;
+    b.append(i); b.onclick = () => { myColour = n; store.set('ft-colour', String(n)); buzz(8); lookOut(); showHome(); };
+    return b;
+  }));
+  $('me-lamp').setAttribute('aria-checked', !!lamp);
+  $('me-lamp').querySelector('small').textContent = lamp ? 'On. Your people can reach you.' : 'Off. Nobody can reach you, or see you’re here.';
+  const first = Number(store.get('ft-first')), paid = !!store.get('ft-paid'), days = Math.ceil((first + WEEK - Date.now()) / 864e5), [b, small] = $('me-plan').querySelectorAll('b, small');
+  b.textContent = paid ? 'Seven, for good' : !first || days > 0 ? 'Your free week' : 'One reach a day';
+  small.textContent = paid ? 'Reach any of your people, any time.' : !first ? 'It starts the first time you reach for someone.' : days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} left to reach whenever you like.`
+    : canReach() ? 'You haven’t used today’s yet.' : 'You’ve used today’s. You’ll have another in the morning.';
+  $('me-pay').hidden = paid; $('me-pay').textContent = `Reach any time: ${PRICE}, once`;
+}
+$('me-name').onchange = () => { const v = $('me-name').value.trim(); if (!v) { $('me-name').value = myName(); return; } store.set('ft-name', v); if (lamp) { lamp.name = v; store.set('ft-lamp', JSON.stringify(lamp)); } lookOut(); showHome(); };
+$('me-name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+$('me-lamp').onclick = () => lampTap();
+$('me-pay').onclick = () => buySeven('Reach for your seven, always', 'Being reached is always free. This lets you reach out first, whenever you like.', 'Not now', drawMe);
+$('me-done').onclick = () => { $('me-name').blur(); $('me').hidden = true; };
+
 /* ---------- Who's here ----------
    While someone in your seven has the app open and their lamp on, their comet drifts by their name. */
 const online = new Set(), spots = new Map();
@@ -950,7 +1007,7 @@ let eye = null, eyeTimer = 0;
 function lookOut() {
   clearTimeout(eyeTimer);
   if (document.hidden || solo || invite || !people.length) return;
-  const tell = () => eye.send(JSON.stringify({ type: 'watch', rooms: people.map(p => p.room), lamp: !!lamp }));
+  const tell = () => eye.send(JSON.stringify({ type: 'watch', rooms: people.map(p => p.room), lamp: !!lamp, name: myName(), colour: myColour }));
   if (eye) { if (eye.readyState === 1) tell(); return; }
   const s = eye = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/?watch=1&device=${device}`);
   s.onopen = tell;
@@ -958,6 +1015,14 @@ function lookOut() {
     const m = JSON.parse(e.data);
     if (m.type !== 'here') return;
     online.clear(); for (const k of m.rooms) online.add(k);
+    // Pick up a new name or colour
+    let changed = false;
+    for (const p of people) {
+      const l = m.looks && m.looks[p.room]; if (!l) continue;
+      if (l.name && l.name !== p.name) { p.name = String(l.name).slice(0, 24); changed = true; }
+      if (paint(l.colour) !== null && l.colour !== p.colour) { p.colour = l.colour; changed = true; }
+    }
+    if (changed) { store.set('ft-people', JSON.stringify(people)); const p = person && people.find(x => x.room === roomKey); if (p && paint(p.colour) !== null) theirColour = p.colour; }
     showHome();
   };
   s.onclose = () => { if (s !== eye) return; eye = null; online.clear(); showHome(); eyeTimer = setTimeout(lookOut, 4000); };
@@ -968,7 +1033,9 @@ function homeFingers() {
   for (const [key, o] of spots) {
     const s = T * 0.95 + o.k * 1.9, reach = Math.min(64, Math.min(o.x, w - o.x) - 22), x = o.x + (Math.sin(s) * 0.8 + Math.sin(s * 0.43) * 0.2) * reach, y = o.y - 8 + Math.sin(s * 1.37 + 1) * 42 + Math.cos(s * 0.51) * 10;
     let m = comets.get(key);
-    if (!m) { touch(key, x, y); m = comets.get(key); m.size = 0.55; }
+    const hue = paint(o.hue) === null ? 1 : o.hue;
+    if (m && m.hue !== hue) { release(key); m = null; }
+    if (!m) { touch(key, x, y, hue); m = comets.get(key); m.size = 0.55; }
     m.tx = x; m.ty = y;
   }
 }
@@ -996,7 +1063,7 @@ function connect() {
   s.onmessage = e => {
     const m = JSON.parse(e.data), key = 'R' + m.id;
     if (m.type === 'joined') { retry = 1000; together = m.others > 0; reaching = 0;
-      if (together) { say('You’re together', 3); s.send(JSON.stringify({ type: 'hello', who: me })); }
+      if (together) { say('You’re together', 3); s.send(JSON.stringify({ type: 'hello', who: me, colour: myColour })); }
       else {
         const fresh = params.has('new');
         say(fresh ? `You’re in each other’s seven. ${shownName()} will get a message.` : person ? `${shownName()} isn’t here yet` : 'Waiting for your person. You can play while you wait.', 5);
@@ -1004,7 +1071,7 @@ function connect() {
         if (params.has('go') && !went) { went = true; setTimeout(reachOut, 900); }
       }
       showReach(); }
-    else if (m.type === 'hello') onHello(m.who);
+    else if (m.type === 'hello') onHello(m.who, paint(m.colour));
     else if (m.type === 'card') onCard(m.card);
     else if (m.type === 'full') { full = true; say('This room already has two people.'); }
     else if (m.type === 'left') { dropRemote(); together = false; here = ''; showReach(); say(person ? `${shownName()} has gone` : 'Your person has gone', 4); }

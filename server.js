@@ -73,7 +73,7 @@ function reach(req, res) {
       const text = (v, n) => String(v || '').slice(0, n);
       const out = { name: text(name, 24), room: text(room, 32) };
       // Accepting an invite carries the new person's own details to the inviter's phone
-      if (join) out.join = { code: text(join.code, 40), who: text(join.who, 64), key: text(join.key, 60),
+      if (join) out.join = { colour: colourOf(join.colour), code: text(join.code, 40), who: text(join.who, 64), key: text(join.key, 60),
         sub: join.sub ? { endpoint: text(join.sub.endpoint, 1000), p256dh: text(join.sub.p256dh, 100), auth: text(join.sub.auth, 40) } : undefined };
       const ecdh = crypto.createECDH('prime256v1');
       ecdh.setPrivateKey(Buffer.from(String(card.key), 'base64url'));
@@ -96,6 +96,8 @@ function reach(req, res) {
 const wss = new WebSocketServer({ server, maxPayload: 4096 });
 const rooms = new Map(); // room code -> Set of connected phones
 
+const colourOf = v => Number.isInteger(v) && v >= 0 && v < 7 ? v : null;
+
 /* ---------- Who's here ----------
    While the app is open, a phone says which connections it has. Two people see each
    other as here only if they share a private connection and the other's lamp is on. */
@@ -106,8 +108,12 @@ function tellWatchers(codes) {
   for (const c of codes) for (const s of watching.get(c) || []) phones.add(s);
   for (const s of phones) {
     if (s.readyState !== 1) continue;
-    const here = s.codes.filter(c => [...(watching.get(c) || [])].some(o => o.device !== s.device && o.lampOn));
-    s.send(JSON.stringify({ type: 'here', rooms: here }));
+    const looks = {};
+    for (const c of s.codes) {
+      const o = [...(watching.get(c) || [])].find(o => o.device !== s.device && o.lampOn);
+      if (o) looks[c] = { name: o.name, colour: o.colour };
+    }
+    s.send(JSON.stringify({ type: 'here', rooms: Object.keys(looks), looks }));
   }
 }
 function setWatch(ws, codes) {
@@ -124,7 +130,7 @@ function watch(ws) {
     try {
       const d = JSON.parse(msg);
       if (d.type !== 'watch' || !Array.isArray(d.rooms)) return;
-      ws.lampOn = d.lamp === true;
+      ws.lampOn = d.lamp === true; ws.name = String(d.name || '').slice(0, 24); ws.colour = colourOf(d.colour);
       setWatch(ws, [...new Set(d.rooms.slice(0, 8).map(c => String(c).slice(0, 32)))]);
     } catch {}
   });
@@ -164,7 +170,7 @@ wss.on('connection', (ws, req) => {
     if (d.type === 'down' || d.type === 'move' || d.type === 'up') {
       pass({ type: d.type, id: Number(d.id) || 0, x: Number(d.x) || 0, y: Number(d.y) || 0 });
     } else if (d.type === 'hello') {
-      pass({ type: 'hello', who: String(d.who || '').slice(0, 64) });
+      pass({ type: 'hello', who: String(d.who || '').slice(0, 64), colour: colourOf(d.colour) });
     } else if (d.type === 'card') {
       pass({ type: 'card', card: d.card });
     }
