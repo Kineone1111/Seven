@@ -27,11 +27,9 @@
 <style>
   @font-face { font-family: Jost; src: url(jost.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
   :root { --g1: 255,196,96; --g2: 228,123,18; --g3: 150,58,10; --cream: #f6e6d4; --soft: #c3a184; --umber: 57,44,35; }
-  /* Buttons are lit from below in your own colour, like something glowing under dark glass */
-  .btn.primary, #reach, #light, #install-yes { position: relative; border: 0; color: #fff5e8; font-weight: 400; letter-spacing: .01em; border-radius: 999px;
-    background: radial-gradient(75% 120% at 50% 122%, rgba(var(--g1),.62), rgba(var(--g2),.36) 38%, rgba(var(--g3),.16) 72%, transparent), rgba(var(--umber),.55);
-    box-shadow: inset 0 0 0 1px rgba(var(--g1),.2), 0 14px 46px -14px rgba(var(--g2),.75); transition: box-shadow .5s, transform .25s, filter .5s; }
-  .btn.primary:active, #reach:active, #light:active, #install-yes:active { transform: scale(.975); filter: brightness(1.35); box-shadow: inset 0 0 0 1px rgba(var(--g1),.45), 0 10px 60px -6px rgba(var(--g2),.95); }
+  /* Buttons stay quiet: one soft, flat shape for the main choice, plain words for the rest */
+  .btn.primary, #reach, #light, #install-yes { border: 0; border-radius: 999px; background: rgb(var(--umber)); color: var(--cream); font-weight: 400; transition: background .2s; }
+  .btn.primary:active, #reach:active, #light:active, #install-yes:active { background: #4d3c30; }
   .btn:disabled, #reach:disabled { filter: saturate(.6) brightness(.8); }
   button:focus-visible, input:focus-visible { outline: 1.5px solid rgba(var(--g1),.8); outline-offset: 3px; }
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; font-family: Jost, system-ui, sans-serif;
@@ -47,7 +45,7 @@
   #solo { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 2; text-align: center;
     color: var(--soft); font-size: 14px; transition: opacity .6s; pointer-events: none; }
   #solo button { pointer-events: auto; width: 48px; height: 48px; margin: 0 4px; border-radius: 50%; border: 0; background: rgba(var(--umber),.5); color: var(--cream); font: inherit; font-size: 17px; }
-  #solo button.on { background: rgba(var(--g2),.45); box-shadow: 0 0 24px -4px rgba(var(--g2),.9), inset 0 0 0 1px rgba(var(--g1),.3); }
+  #solo button.on { background: #6b5341; }
   .quiet .corner, .quiet #solo { opacity: 0; pointer-events: none; }
   .quiet #solo button { pointer-events: none; }
   #reachbar { position: fixed; bottom: calc(22px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 2; text-align: center; pointer-events: none; transition: opacity .6s; }
@@ -61,7 +59,7 @@
   .orb b { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .orb small { display: block; font-size: 14px; color: var(--soft); }
   .orb.dim i { background: radial-gradient(circle, #a56a35 0 7%, rgba(120,66,26,.5) 22%, rgba(57,44,35,.5) 45%, rgba(57,44,35,0) 70%); animation: none; }
-  .orb.add i { width: 62px; height: 62px; margin: 11px auto; line-height: 58px; font-style: normal; font-size: 32px; font-weight: 200; color: var(--soft); background: radial-gradient(circle, transparent 48%, rgba(var(--g2),.13) 70%); box-shadow: inset 0 0 0 1px rgba(var(--g1),.3), 0 0 26px -6px rgba(var(--g2),.5); animation: none; } .orb.add b { color: var(--soft); }
+  .orb.add i { width: 62px; height: 62px; margin: 11px auto; line-height: 58px; font-style: normal; font-size: 32px; font-weight: 200; color: var(--soft); background: none; box-shadow: inset 0 0 0 1px #5a4637; animation: none; } .orb.add b { color: var(--soft); }
   .orb.edit small { color: #ff9a76; }
   @keyframes breathe { 50% { transform: scale(1.09); } }
   @media (prefers-reduced-motion: reduce) { .orb i { animation: none; } }
@@ -71,13 +69,13 @@
   .orb.here i { background: radial-gradient(circle, rgba(226,84,58,.3), rgba(57,30,18,0) 68%); animation: none; }
   .orb.here small { color: #ffb08c; }
   #edit { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 8px; background: none; border: 0; color: var(--soft); font: inherit; font-size: 15px; padding: 12px; pointer-events: auto; }
-  #install { position: absolute; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 6px 10px 14px; box-sizing: border-box; border-radius: 22px; background: rgba(var(--umber),.5); box-shadow: inset 0 0 0 1px rgba(var(--g1),.1); color: var(--cream); font-size: 16px; line-height: 1.3; pointer-events: auto; }
+  #install { position: absolute; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 6px 10px 14px; box-sizing: border-box; border-radius: 22px; background: rgba(var(--umber),.5); color: var(--cream); font-size: 16px; line-height: 1.3; pointer-events: auto; }
   #install img { width: 38px; height: 38px; border-radius: 9px; } #install span { flex: 1; }
   #install button { border: 0; font: inherit; border-radius: 999px; }
-  #install #install-yes { padding: 11px 20px; } #install-no { background: none; color: #c9a27c; font-size: 22px; padding: 8px 12px; }
-  .note { display: flex; align-items: center; gap: 12px; text-align: left; background: rgba(var(--umber),.6); box-shadow: inset 0 0 0 1px rgba(var(--g1),.12), 0 18px 50px -20px rgba(var(--g2),.6); border-radius: 22px; padding: 12px 14px; margin: 0 0 20px; }
+  #install #install-yes { padding: 11px 18px; background: #5a4637; } #install-no { background: none; color: #c9a27c; font-size: 22px; padding: 8px 12px; }
+  .note { display: flex; align-items: center; gap: 12px; text-align: left; background: rgba(var(--umber),.6); border-radius: 22px; padding: 12px 14px; margin: 0 0 20px; }
   .note img { width: 38px; height: 38px; border-radius: 9px; } .note b { display: block; font-size: 16px; } .note span { font-size: 14px; color: #d8b797; }
-  #me { position: fixed; inset: 0; z-index: 4; animation: arrive .45s ease-out; background: radial-gradient(130% 46% at 50% 108%, rgba(var(--g3),.34), rgba(var(--umber),.2) 55%, transparent), #000; overflow-y: auto; display: flex; }
+  #me { position: fixed; inset: 0; z-index: 4; animation: arrive .45s ease-out; background: #000; overflow-y: auto; display: flex; }
   #me .step { margin: auto; padding: 28px 0 calc(24px + env(safe-area-inset-bottom)); }
   #me-light { display: block; width: 128px; height: 128px; margin: 0 auto 4px; border-radius: 50%; animation: breathe 5s ease-in-out infinite; }
   #me .head { margin: 24px 0 8px; font-size: 15px; color: var(--soft); }
@@ -87,9 +85,9 @@
   .row { display: flex; align-items: center; width: 100%; box-sizing: border-box; text-align: left; border: 0; border-top: 1px solid rgba(var(--umber),.9); background: none; color: var(--cream); font: inherit; padding: 14px 2px; }
   .row span { flex: 1; } .row b { display: block; font-size: 17px; font-weight: 500; } .row small { display: block; font-size: 14px; color: var(--soft); margin-top: 2px; line-height: 1.35; }
   .row em { width: 50px; height: 30px; border-radius: 15px; background: rgba(var(--umber),1); position: relative; flex: none; margin-left: 12px; transition: background .25s; } .row em::after { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--soft); transition: .25s; }
-  .row[aria-checked=true] em { background: rgba(var(--g2),.55); box-shadow: 0 0 22px -2px rgba(var(--g2),.8); } .row[aria-checked=true] em::after { left: 23px; background: #fff4de; box-shadow: 0 0 12px rgba(var(--g1),.9); }
+  .row[aria-checked=true] em { background: rgb(var(--g3)); } .row[aria-checked=true] em::after { left: 23px; background: #fff4de; }
   #ask.soft { background: linear-gradient(rgba(0,0,0,0) 48%, rgba(0,0,0,.85) 58%); align-items: flex-end; padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
-  #ask { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: radial-gradient(130% 46% at 50% 108%, rgba(var(--g3),.34), rgba(var(--umber),.2) 55%, transparent), #000; animation: arrive .45s ease-out; }
+  #ask { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: #000; animation: arrive .45s ease-out; }
   @keyframes arrive { from { opacity: 0; } }
   #ask .small { margin: 0 0 22px; line-height: 1.45; } #ask .lead { margin-bottom: 12px; }
   #gate { position: fixed; inset: 0; z-index: 4; display: flex; align-items: flex-end; justify-content: center; padding-bottom: calc(7vh + env(safe-area-inset-bottom)); box-sizing: border-box; pointer-events: none; }
@@ -98,11 +96,12 @@
   .step { text-align: center; color: var(--cream); width: min(320px, 84vw); }
   .lead { font-size: 27px; font-weight: 300; line-height: 1.25; margin: 0 0 26px; text-wrap: balance; }
   .small { font-size: 16px; color: var(--soft); margin: -12px 0 24px; text-wrap: pretty; }
-  .btn { display: block; width: 100%; margin: 14px 0; padding: 16px; border-radius: 999px; border: 0; background: rgba(var(--umber),.42); color: var(--cream); font: inherit; font-size: 18px; }
+  .btn { display: block; width: 100%; margin: 14px 0; padding: 16px; border-radius: 999px; border: 0; background: none; color: var(--cream); font: inherit; font-size: 18px; }
+  .btn:not(.primary) { margin: 2px 0; padding: 14px; } .btn:not(.primary):active { opacity: .6; }
   .btn.text { background: none; color: var(--soft); padding: 12px; margin: 4px 0; }
-  #join-input, #ask input, #me-name { width: 100%; box-sizing: border-box; padding: 10px 6px 12px; font: inherit; font-size: 25px; font-weight: 300; text-align: center; color: #fff5e8; border: 0; border-radius: 0; outline: 0; background: radial-gradient(50% 60% at 50% 100%, rgba(var(--g2),.2), transparent), linear-gradient(90deg, transparent, rgba(var(--g1),.65), transparent) bottom / 100% 1px no-repeat; -webkit-user-select: text; user-select: text; }
-  #join-input { text-transform: uppercase; letter-spacing: 2px; margin-bottom: 14px; } #ask input { margin-bottom: 14px; }
-  #join-input::placeholder, #ask input::placeholder, #me-name::placeholder { color: #8f745e; }
+  #ask input, #me-name { width: 100%; box-sizing: border-box; padding: 10px 6px 12px; font: inherit; font-size: 25px; font-weight: 300; text-align: center; color: #fff5e8; border: 0; border-radius: 0; outline: 0; background: linear-gradient(#5a4637, #5a4637) bottom / 100% 1px no-repeat; -webkit-user-select: text; user-select: text; }
+  #ask input { margin-bottom: 14px; }
+  #ask input::placeholder, #me-name::placeholder { color: #8f745e; }
 </style>
 </head>
 <body>
@@ -146,13 +145,7 @@
     <h1>Seven</h1>
     <p class="lead">Touch the screen together, from anywhere.</p>
     <button class="btn primary" id="invite-first">Invite someone</button>
-    <button class="btn" id="have-code">I have a code</button>
     <button class="btn text" id="go-solo">Try it on your own</button>
-  </div>
-  <div id="step-join" class="step" hidden>
-    <p class="lead">Enter the code they sent you</p>
-    <input id="join-input" maxlength="32" autocapitalize="characters" autocomplete="off" aria-label="Room code" placeholder="ABCD-EFGH">
-    <button class="btn primary" id="join-go">Join</button>
   </div>
 </div>
 <script>
@@ -1202,13 +1195,8 @@ function frame(now) {
 }
 
 /* ---------- Start screen, before you have anyone ---------- */
-const showStep = id => { for (const s of document.querySelectorAll('#gate .step')) s.hidden = s.id !== id; };
-const openRoom = code => { location.href = location.pathname + '?room=' + encodeURIComponent(code); };
 $('invite-first').onclick = addSomeone;
-$('have-code').onclick = () => { showStep('step-join'); $('join-input').focus(); };
 $('go-solo').onclick = () => { location.href = location.pathname + '?solo'; };
-$('join-go').onclick = () => { const v = $('join-input').value.trim(); if (v) openRoom(v); };
-$('join-input').onkeydown = e => { if (e.key === 'Enter') $('join-go').click(); };
 $('leave').onclick = () => { if (!solo) { store.del('ft-room'); store.set('ft-left', '1'); } location.href = location.pathname; };
 if (document.fullscreenEnabled && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) {
   $('fs').hidden = !(room || solo);
