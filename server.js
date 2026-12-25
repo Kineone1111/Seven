@@ -1,6 +1,7 @@
 // Finger Trails server. Serves the app, passes finger positions between the
 // two phones in a room, and forwards "I'm here" notifications.
 // Nothing is stored: each phone keeps its own keys and its person's details.
+// The only thing counted is how many of each thing happened on each day (see Stats, near the end).
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -78,12 +79,14 @@ const server = http.createServer((req, res) => {
     if (tooMany(req, 'health', 60)) return say('unknown: asked too often');
     return query('SELECT count(*) FROM invites').then(() => say('on'), () => say('off: database not reachable'));
   }
+  if (url.pathname === '/stats' && req.method === 'GET') return stats(req, res);
   if (url.pathname === '/version') {
     res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
     return res.end(VERSION);
   }
   const known = Object.hasOwn(FILES, url.pathname);
   if (!known) {
+    if (url.pathname === '/') count('visit');
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     return res.end(pageOut);
   }
@@ -108,10 +111,37 @@ if (process.env.DATABASE_URL) {
   pool.on('error', e => console.log('Database connection dropped:', e.message));
 }
 async function query(sql, values) {
-  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS gifts (id text PRIMARY KEY, made_at timestamptz NOT NULL DEFAULT now(), used_by text, used_at timestamptz)').catch(e => { ready = null; throw e; });
+  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS gifts (id text PRIMARY KEY, made_at timestamptz NOT NULL DEFAULT now(), used_by text, used_at timestamptz); CREATE TABLE IF NOT EXISTS daily_stats (day date NOT NULL, event text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, event))').catch(e => { ready = null; throw e; });
   await ready;
   return pool.query(sql, values);
 }
+
+/* ---------- Counting ----------
+   Only daily totals, such as how many live touches started on one day. Nothing about who, where
+   or which room. Totals wait in memory and are saved about once a minute, so a restart can lose
+   the last minute or so. */
+const tally = new Map(); // "day event" -> count not yet saved
+const today = () => new Date().toISOString().slice(0, 10);
+function count(event, n = 1) {
+  if (!pool) return;
+  const k = today() + ' ' + event;
+  tally.set(k, (tally.get(k) || 0) + n);
+}
+async function saveTally() {
+  if (!pool || !tally.size) return;
+  const rows = [...tally];
+  tally.clear();
+  for (const [k, n] of rows) {
+    const [day, event] = k.split(' ');
+    try {
+      await query('INSERT INTO daily_stats (day, event, n) VALUES ($1, $2, $3) ON CONFLICT (day, event) DO UPDATE SET n = daily_stats.n + excluded.n', [day, event, n]);
+    } catch (e) {
+      tally.set(k, (tally.get(k) || 0) + n);
+      console.log('Stats not saved:', e.message);
+    }
+  }
+}
+setInterval(saveTally, 60 * 1000).unref();
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0, O, 1, I or L
 const cleanCode = c => { const v = String(c || '').toUpperCase(); return /^[A-HJKMNP-Z2-9]{10}$/.test(v) ? v : null; };
 const idOf = code => crypto.createHash('sha256').update('seven-id ' + code).digest('hex');
@@ -150,13 +180,14 @@ function newInvite(req, res) {
     const code = Array.from({ length: 10 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
     await query('DELETE FROM invites WHERE expires_at < now()');
     await query("INSERT INTO invites (id, sealed, expires_at) VALUES ($1, $2, now() + interval '7 days')", [idOf(code), seal(code, d.payload)]);
+    count('invite_made');
     answer(200, { code });
   });
 }
 function endInvite(req, res) {
   readJson(req, res, async (d, answer) => {
     const code = cleanCode(d.code);
-    if (pool && code && !tooMany(req, 'end', 60)) await query('DELETE FROM invites WHERE id = $1', [idOf(code)]);
+    if (pool && code && !tooMany(req, 'end', 60)) { await query('DELETE FROM invites WHERE id = $1', [idOf(code)]); count('invite_closed'); }
     answer(200, {});
   });
 }
@@ -169,6 +200,7 @@ function newGift(req, res) {
     if (tooMany(req, 'gift', 10)) return answer(429, {});
     const code = Array.from({ length: 10 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
     await query('INSERT INTO gifts (id) VALUES ($1)', [idOf(code)]);
+    count('gift_made');
     answer(200, { code });
   });
 }
@@ -180,8 +212,8 @@ function useGift(req, res) {
     if (!code) return answer(200, { state: 'unknown' });
     if (typeof d.device !== 'string' || d.device.length < 16 || d.device.length > 64) return answer(400, {});
     // The same phone may ask twice, in case the first answer got lost on the way
-    const q = await query('UPDATE gifts SET used_by = $2, used_at = coalesce(used_at, now()) WHERE id = $1 AND (used_by IS NULL OR used_by = $2)', [idOf(code), idOf(d.device)]);
-    if (q.rowCount) return answer(200, { state: 'yours' });
+    const q = await query('UPDATE gifts SET used_by = $2, used_at = coalesce(used_at, now()) WHERE id = $1 AND (used_by IS NULL OR used_by = $2) RETURNING used_at = now() AS first', [idOf(code), idOf(d.device)]);
+    if (q.rowCount) { if (q.rows[0].first) count('gift_redeemed'); return answer(200, { state: 'yours' }); }
     const { rows } = await query('SELECT 1 FROM gifts WHERE id = $1', [idOf(code)]);
     answer(200, { state: rows.length ? 'used' : 'unknown' });
   });
@@ -201,7 +233,7 @@ function boxes(req, res) {
     for (const p of put) {
       const days = p.k.startsWith('touch:') ? 7 : p.once ? 9 : 90;
       const q = await query(`INSERT INTO box (id, sealed, expires_at) VALUES ($1, $2, now() + $3 * interval '1 day') ON CONFLICT (id) DO ${p.once ? 'NOTHING' : 'UPDATE SET sealed = excluded.sealed, expires_at = excluded.expires_at'}`, [idOf(p.k), seal(p.k, p.v), days]);
-      if (q.rowCount) kept.push(p.k);
+      if (q.rowCount) { kept.push(p.k); if (p.k.startsWith('touch:')) count('touch_left'); }
     }
     if (get.length) {
       const { rows } = await query('SELECT id, sealed FROM box WHERE id = ANY($1) AND expires_at > now()', [get.map(idOf)]);
@@ -222,6 +254,7 @@ async function openInvite(req, res, raw) {
   if (!pool || tooMany(req, 'open', 60)) return go('/?invite=busy');
   try {
     const { rows } = await query('SELECT sealed FROM invites WHERE id = $1 AND expires_at > now()', [idOf(code)]);
+    if (rows.length) count('invite_opened');
     go(rows.length ? '/#i=' + unseal(code, rows[0].sealed) : '/?invite=gone');
   } catch (e) { console.log('Invite problem:', e.message); go('/?invite=busy'); }
 }
@@ -236,6 +269,7 @@ function reach(req, res) {
   let body = '';
   const done = (code, state) => {
     if (res.writableEnded) return;
+    if (['sent', 'off', 'wait', 'failed'].includes(state)) count('reach_' + state);
     res.writeHead(code, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ state }));
   };
@@ -268,6 +302,8 @@ function reach(req, res) {
         { vapidDetails: { subject: SITE, publicKey: ecdh.getPublicKey().toString('base64url'), privateKey: String(card.key) },
           TTL: join || touch ? 7 * 86400 : 120, urgency: 'high', timeout: 8000, ...(join ? {} : { topic: touch ? 'touch' : 'reach' }) }
       );
+      if (touch) count('touch_notified');
+      if (join) count('invite_accepted');
       done(200, 'sent');
     } catch (e) {
       if (e.statusCode === 404 || e.statusCode === 410) return done(200, 'off');
@@ -338,11 +374,14 @@ wss.on('connection', (ws, req) => {
 
   // Only two people per room
   if (room.size >= 2) {
+    count('room_full');
     ws.send(JSON.stringify({ type: 'full' }));
     return ws.close();
   }
 
   room.add(ws);
+  count('phone_joined');
+  if (room.size === 2) count('room_paired');
   ws.alive = true;
   ws.on('pong', () => { ws.alive = true; });
   for (const s of room) s.send(JSON.stringify({ type: 'joined', others: room.size - 1 }));
@@ -352,6 +391,7 @@ wss.on('connection', (ws, req) => {
     let d;
     try { d = JSON.parse(msg); } catch { return; }
     if (!d || typeof d !== 'object') return;
+    if (d.type === 'down') count('live_touch_started');
     if (d.type === 'down' || d.type === 'move' || d.type === 'up') {
       pass({ type: d.type, id: Number(d.id) || 0, x: Number(d.x) || 0, y: Number(d.y) || 0 });
     } else if (d.type === 'hello') {
@@ -376,6 +416,57 @@ setInterval(() => {
     ws.ping();
   }
 }, 15000);
+
+/* ---------- Stats ----------
+   Daily totals, for learning how Seven is used and what to improve. Open /stats?key=... once
+   STATS_KEY is set in Render. Without the key, or without a database, the page isn't there at all.
+   Add &format=json for the raw numbers. */
+const STAT_EVENTS = ['visit', 'phone_joined', 'room_paired', 'room_full', 'live_touch_started', 'touch_left',
+  'touch_notified', 'reach_sent', 'reach_off', 'reach_wait', 'reach_failed', 'invite_made', 'invite_opened',
+  'invite_accepted', 'invite_closed', 'gift_made', 'gift_redeemed'];
+const STAT_LABELS = { visit: 'Opened', phone_joined: 'Phones in a room', room_paired: 'Rooms with two',
+  room_full: 'Turned away, room full', live_touch_started: 'Live touches started', touch_left: 'Touches left',
+  touch_notified: 'Touch notifications', reach_sent: 'Notifications sent', reach_off: 'Notifications, phone off',
+  reach_wait: 'Notifications held back', reach_failed: 'Notifications failed', invite_made: 'Invites made',
+  invite_opened: 'Invite links opened', invite_accepted: 'Invites accepted', invite_closed: 'Invites closed',
+  gift_made: 'Gifts made', gift_redeemed: 'Gifts opened' };
+async function stats(req, res) {
+  const url = new URL(req.url, 'http://localhost');
+  const want = Buffer.from(process.env.STATS_KEY || ''), given = Buffer.from(url.searchParams.get('key') || '');
+  const right = pool && want.length && given.length === want.length && crypto.timingSafeEqual(given, want);
+  if (!right || tooMany(req, 'stats', 300)) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Not found'); }
+  const headers = { 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' };
+  try {
+    const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+    const { rows } = await query('SELECT day::text AS day, event, n FROM daily_stats WHERE day >= $1', [since]);
+    const byDay = {};
+    for (const r of rows) (byDay[r.day] ||= {})[r.event] = r.n;
+    const days = Object.keys(byDay).sort().reverse();
+    if (url.searchParams.get('format') === 'json') {
+      res.writeHead(200, { ...headers, 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify(byDay));
+    }
+    const sum = ev => days.reduce((s, d) => s + (byDay[d][ev] || 0), 0);
+    const head = STAT_EVENTS.map(e => `<th title="${e}">${STAT_LABELS[e]}</th>`).join('');
+    const totals = `<tr class="total"><th>Last 30 days</th>${STAT_EVENTS.map(e => `<td>${sum(e)}</td>`).join('')}</tr>`;
+    const body = days.map(d => `<tr><td>${d}</td>${STAT_EVENTS.map(e => `<td>${byDay[d][e] || 0}</td>`).join('')}</tr>`).join('');
+    res.writeHead(200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex">
+<title>Seven stats</title>
+<style>body{font:14px system-ui,sans-serif;color:#392c23;background:#fff;margin:24px}h1{font-size:20px;color:#143a33}p{color:#555;max-width:60ch}.wrap{overflow-x:auto}table{border-collapse:collapse;font-size:13px}th,td{border-bottom:1px solid #eadfd5;padding:6px 10px;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:#e47b12;font-weight:600}.total th,.total td{font-weight:700;border-bottom:2px solid #392c23}</style>
+<h1>Seven, daily totals</h1>
+<p>Counts only. No names, rooms or touch positions. Saved about once a minute, so today can run a minute behind.</p>
+<div class="wrap"><table><tr><th>Day</th>${head}</tr>${totals}${body}</table></div>`);
+  } catch (e) {
+    console.log('Stats problem:', e.message);
+    res.writeHead(500, { ...headers, 'Content-Type': 'text/plain' });
+    res.end('Could not load the stats.');
+  }
+}
+// On a restart or deploy, save what's waiting first (but never hang the shutdown for long)
+process.on('SIGTERM', () => {
+  Promise.race([saveTally(), new Promise(r => setTimeout(r, 5000))]).finally(() => process.exit(0));
+});
 
 server.listen(PORT, () => {
   console.log(`Seven is running on port ${PORT}`);
