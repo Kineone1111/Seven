@@ -23,7 +23,7 @@ async function arrived(d) {
     try { await run('joins', 'readwrite', s => s.add({ ...d.join, name: d.name, room }, d.join.code)); }
     catch (err) { return show('An old invite was opened', 'It had already been used, so nobody was added.', ''); }
     for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ joined: true });
-    return show(`${d.name || 'Someone'} said yes`, 'They’re one of your seven. Tap to reach for them.', room);
+    return show(`${d.name || 'Someone'} reached back`, 'You’re in touch. Tap to feel it.', room);
   }
   let blocked = false;
   try { blocked = await run('blocked', 'readonly', s => s.get(room)); } catch (err) {}
@@ -32,7 +32,7 @@ async function arrived(d) {
     for (const n of await self.registration.getNotifications({ tag: 'seven-' + room })) n.close();
     return;
   }
-  return show(`${d.name || 'Your person'} is here`, 'Reach back', room);
+  return show(`${d.name || 'Your person'} is reaching for you`, 'Reach back', room);
 }
 self.addEventListener('push', e => {
   let d = {};
