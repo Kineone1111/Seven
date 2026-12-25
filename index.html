@@ -759,7 +759,14 @@ async function reachOut() {
   if (!canReach()) return offerSeven();
   reaching = T + 20; showReach(); buzz(12);
   setTimeout(showReach, 20500);
-  const state = await post({ card: person, name: myName(), room: roomKey });
+  let state = await post({ card: person, name: myName(), room: roomKey });
+  if (state === 'off') {
+    // Their details may have changed since we last met. Look for newer ones and try once more
+    const old = mark(person.sub);
+    await syncCards();
+    if (person && person.sub && mark(person.sub) !== old) state = await post({ card: person, name: myName(), room: roomKey });
+    if (state === 'off' && person && person.sub) { person.off = mark(person.sub); boxed([{ k: `dead:${person.room}:${person.who}`, v: person.off }]); }
+  }
   if (state === 'sent') countReach();
   if (state === 'sent' || state === 'wait' || together) return;
   reaching = 0;
@@ -810,7 +817,7 @@ function whyNotify(who) {
   if (Notification.permission === 'granted') return lightLamp();
   if (Notification.permission === 'denied' && !skipLamp) return ask('Notifications are blocked', apple ? 'Open your phone’s Settings, then Notifications, find Seven and allow them. Then come back and try again.' : 'Press and hold the Seven icon, tap App info, then Notifications, and allow them. In the browser, tap the icon beside the web address, then Permissions. Then come back and try again.', 'OK', false, null);
   ask(who ? `How will you know when ${who} reaches for you?` : 'How will you know when someone reaches for you?',
-    'With a soft notification, like this one. Only the people in your seven can send it. There are no adverts and no reminders, and you can turn it off whenever you like.', 'Allow notifications', false, lightLamp);
+    'With a soft notification, like this one. It’s also how you’ll hear when someone says yes. Only the people in your seven can send it. There are no adverts and no reminders, and you can turn it off whenever you like.', 'Allow notifications', false, lightLamp);
   $('note-who').textContent = `${who || 'Your person'} is here`; $('ask-note').hidden = false;
   if (skipLamp) $('ask-no').onclick = () => { const go = skipLamp; skipLamp = null; go(); };
 }
@@ -833,6 +840,47 @@ async function lightLamp() {
     ask('That didn’t work', 'Your phone wouldn’t set up notifications just now. Check you’re online and try again.', 'OK', false, null);
   }
 }
+/* ---------- Leaving things for each other ----------
+   Your lamp's details can change, for example if you reinstall. Each phone keeps its latest in
+   a box only the two of you can open, so nobody has to wait until you're next together. */
+async function boxed(put, get = []) {
+  try {
+    const a = await fetch('box', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ put, get }) });
+    return a.ok ? await a.json() : null;
+  } catch (e) { return null; }
+}
+const read = t => { try { return JSON.parse(t); } catch (e) { return null; } };
+const mark = sub => { let n = 5381; for (const ch of (sub && sub.endpoint) || '') n = (n * 33 + ch.charCodeAt(0)) % 4294967291; return sub && sub.endpoint ? String(n) : ''; };
+const goodSub = x => x && typeof x.endpoint === 'string' && x.endpoint.startsWith('https://') && x.p256dh && x.auth;
+const mayShare = p => /^[0-9A-F]{26}$/.test(p.room || '') || given[p.room] === p.who;
+let relit = false;
+async function syncCards() {
+  const list = people.filter(p => p.room && p.who);
+  // Invites still out there get your latest details too, so a yes can always find you
+  const out = invites.filter(i => i.code).map(i => i.code);
+  if (!list.length && !out.length) return;
+  const mine = JSON.stringify({ name: myName(), colour: myColour, sub: lamp ? lamp.sub : null, key: lamp ? lamp.key : null });
+  const a = await boxed(list.filter(mayShare).map(p => ({ k: `card:${p.room}:${me}`, v: mine })).concat(out.map(c => ({ k: `lamp:${c}`, v: mine }))), list.flatMap(p => [`card:${p.room}:${p.who}`, `dead:${p.room}:${me}`]));
+  if (!a) return;
+  let dead = false;
+  for (const p of list) {
+    const c = read(a.got[`card:${p.room}:${p.who}`]);
+    if (c) {
+      if (goodSub(c.sub) && c.key) { if (p.off !== mark(c.sub)) { p.sub = c.sub; p.key = c.key; delete p.off; } } else delete p.sub;
+      if (c.name) p.name = String(c.name).slice(0, 24);
+      if (paint(c.colour) !== null) p.colour = c.colour;
+    }
+    if (lamp && a.got[`dead:${p.room}:${me}`] === mark(lamp.sub)) dead = true;
+  }
+  store.set('ft-people', JSON.stringify(people)); showReach(); showHome();
+  if (dead) relight();
+}
+// Someone found that notifications weren't getting through, so set them up afresh
+async function relight() {
+  if (relit || !lamp || !canNotify() || Notification.permission !== 'granted') return;
+  relit = true;
+  try { await newLamp(lamp.name || myName()); showHome(); await syncCards(); } catch (e) {}
+}
 async function newLamp(name) {
   await navigator.serviceWorker.register('sw.js');
   const reg = await navigator.serviceWorker.ready, old = await reg.pushManager.getSubscription();
@@ -841,13 +889,13 @@ async function newLamp(name) {
   const pub = await crypto.subtle.exportKey('raw', pair.publicKey), key = (await crypto.subtle.exportKey('jwk', pair.privateKey)).d;
   const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: new Uint8Array(pub) });
   lamp = { name, sub: { endpoint: sub.endpoint, p256dh: b64(sub.getKey('p256dh')), auth: b64(sub.getKey('auth')) }, key };
-  store.set('ft-lamp', JSON.stringify(lamp)); lookOut();
+  store.set('ft-lamp', JSON.stringify(lamp)); lookOut(); syncCards();
 }
 const lampTap = () => !lamp ? askLamp('', '', '', () => say('Your lamp is on', 3), people[0] && people[0].name)
   : ask('Turn your lamp off?', 'Nobody will be able to reach you, or see when you’re here. You can still reach them. When you turn it back on, each person gets it back the next time you’re together.', 'Turn it off', false, async () => {
   $('ask').hidden = true;
   try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) {}
-  lamp = null; store.del('ft-lamp'); store.set('ft-lamp-no', String(Date.now())); lookOut(); showHome(); say('Your lamp is off', 3);
+  lamp = null; store.del('ft-lamp'); store.set('ft-lamp-no', String(Date.now())); lookOut(); syncCards(); showHome(); say('Your lamp is off', 3);
 });
 
 /* ---------- Invites ----------
@@ -858,7 +906,15 @@ const freshCode = () => Array.from(crypto.getRandomValues(new Uint8Array(13)), b
 
 function addSomeone() {
   if (taken() >= PLACES) return say('Your seven is full', 4);
-  if (!lamp) return askLamp('What should they call you?', 'This is the name your people will see.', 'Next', addSomeone);
+  if (!canNotify()) return askLamp();   // on iPhone, it has to be on the home screen first
+  if (!myName()) {
+    ask('What should they call you?', 'This is the name your people will see.', 'Next', true, () => {
+      const name = $('ask-name').value.trim();
+      if (!name) return $('ask-name').focus();
+      store.set('ft-name', name); addSomeone();
+    });
+    return;
+  }
   ask('Who would you like to reach?', 'Only you see this. It’s so you know whose invite is whose.', 'Make the invite', true, () => {
     const name = $('ask-name').value.trim();
     if (name) makeInvite(name); else $('ask-name').focus();
@@ -867,7 +923,7 @@ function addSomeone() {
 }
 async function makeInvite(name) {
   const at = Date.now(), code = freshCode();
-  const payload = pack([1, myName(), me, code, at, lamp.sub.endpoint, lamp.sub.p256dh, lamp.sub.auth, lamp.key, myColour]);
+  const payload = pack([1, myName(), me, code, at, ...(lamp ? [lamp.sub.endpoint, lamp.sub.p256dh, lamp.sub.auth, lamp.key] : ['', '', '', '']), myColour]);
   $('ask-yes').disabled = true; $('ask-yes').textContent = 'Making it…';
   // A short link if the server can make one, otherwise a long one that carries everything itself
   let link = location.origin + location.pathname + '#i=' + payload, short;
@@ -876,18 +932,25 @@ async function makeInvite(name) {
     const a = await fetch('invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload }), signal: stop.signal });
     if (a.ok) { short = (await a.json()).code; link = location.origin + '/i/' + short; }
   } catch (e) {}
-  invites.push({ code, at, link, name, short }); save(); showHome();
+  // Without the database a yes can only come back as a notification, so that has to be set up first
+  if (!short && !lamp) return askLamp('', '', '', () => makeInvite(name), name);
+  invites.push({ code, at, link, name, short }); save(); showHome(); syncCards();
   offer(invites[invites.length - 1]);
 }
+// Straight after your first invite is the moment notifications make sense: there's someone to hear from
+function thenNotify(inv) {
+  if (lamp || !canNotify() || recently('ft-lamp-no', 7)) return;
+  askLamp('', '', '', () => say('Your lamp is on', 3), inv.name);
+}
 function offer(inv) {
-  ask(inv.name ? `${inv.name}’s invite is ready` : 'Your invite is ready', 'It’s for one person, and it works for seven days. You’ll get a notification when they say yes.', navigator.share ? 'Send it' : 'Copy the link', false, async () => {
+  ask(inv.name ? `${inv.name}’s invite is ready` : 'Your invite is ready', 'It’s for one person, and it works for seven days. When they say yes, their light appears here.', navigator.share ? 'Send it' : 'Copy the link', false, async () => {
     try {
       if (navigator.share) await navigator.share({ text: 'I’m reaching for you.', url: inv.link });
       else { await navigator.clipboard.writeText(inv.link); say('Link copied', 3); }
-      $('ask').hidden = true;
-    } catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(inv.link); $('ask').hidden = true; say('Link copied', 3); } catch (e2) { say('Couldn’t copy the link', 3); } } }
+      $('ask').hidden = true; thenNotify(inv);
+    } catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(inv.link); $('ask').hidden = true; say('Link copied', 3); thenNotify(inv); } catch (e2) { say('Couldn’t copy the link', 3); } } }
   });
-  $('ask-no').textContent = 'Later';
+  $('ask-no').textContent = 'Later'; $('ask-no').onclick = () => { $('ask').hidden = true; thenNotify(inv); };
 }
 
 const endInvite = i => { if (i && i.short) fetch('invite/done', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: i.short }), keepalive: true }).catch(() => {}); };
@@ -904,14 +967,22 @@ function openInvite() {
   } else {
     const accept = async () => {
       const at = freshCode();
-      const state = await post({ card: { sub: { endpoint, p256dh, auth }, key }, name: store.get('ft-name'), room: at, join: { code, colour: myColour, who: me, sub: lamp ? lamp.sub : undefined, key: lamp ? lamp.key : undefined } });
-      if (state !== 'sent') {
+      const yes = { code, name: myName(), room: at, colour: myColour, who: me, sub: lamp ? lamp.sub : undefined, key: lamp ? lamp.key : undefined };
+      // Leave the answer where their app will find it, then try to tell them with a notification
+      const left = await boxed([{ k: `join:${code}`, v: JSON.stringify(yes), once: true }], [`lamp:${code}`]);
+      const latest = left && read(left.got[`lamp:${code}`]);
+      const card = latest && goodSub(latest.sub) ? { sub: latest.sub, key: latest.key } : endpoint && !latest ? { sub: { endpoint, p256dh, auth }, key } : {};
+      if (left && !left.kept.length) return away('This invite has already been used', `Ask ${name} to send you a new one.`);
+      const state = card.sub ? await post({ card, name: myName(), room: at, join: yes }) : 'none';
+      if (state !== 'sent' && !left) {
         return state === 'off' ? away(`${name}’s invite no longer works`, `Ask ${name} to send you a new one.`)
           : ask('That didn’t go through', 'Check you’re online, then try again.', 'Try again', false, () => location.reload());
       }
-      people.push({ name, room: at, who, sub: { endpoint, p256dh, auth }, key, colour: paint(tint) }); if (lamp) given[at] = who;
+      const p = { name, room: at, who, colour: paint(tint), ...card };
+      if (state === 'off') { p.off = mark(p.sub); delete p.sub; await boxed([{ k: `dead:${at}:${who}`, v: p.off }]); }
+      people.push(p); if (lamp) given[at] = who;
       store.set('ft-used', JSON.stringify([...(load('ft-used') || []), code])); save();
-      location.href = location.pathname + '?new&room=' + at;
+      location.href = location.pathname + (state === 'sent' ? '?new&room=' : '?new=later&room=') + at;
     };
     if (lamp) ask(`${name} is reaching for you`, 'Say yes and you’re in each other’s seven.', 'Stay connected', false, accept);
     else askLamp(`${name} is reaching for you`, `Say yes and you’re in each other’s seven.`, 'Stay connected', accept, name, accept);
@@ -937,19 +1008,25 @@ const box = (name, mode, fn) => new Promise((ok, no) => {
   } catch (e) { stop(e); }
 });
 async function collect() {
-  try {
-    for (const j of await box('joins', 'readonly', s => s.getAll())) {
-      if (!invites.some(i => i.code === j.code)) continue;
-      endInvite(invites.find(i => i.code === j.code));
-      invites = invites.filter(i => i.code !== j.code);
-      const p = { name: String(j.name || 'Someone').slice(0, 24), room: String(j.room), who: j.who, sub: j.sub, key: j.key, colour: paint(j.colour) };
-      people = people.filter(x => x.who !== p.who); people.push(p); given[p.room] = p.who; save();
-      if (p.room === roomKey) person = p;
-      say(`${p.name} is one of your seven`, 4);
-    }
-  } catch (e) {}
+  let found = [];
+  try { found = await box('joins', 'readonly', s => s.getAll()); } catch (e) {}
+  const waiting = invites.filter(i => i.code);
+  if (waiting.length) { const a = await boxed([], waiting.map(i => `join:${i.code}`)); if (a) found = [...found, ...Object.values(a.got).map(read)]; }
+  let any = false;
+  for (const j of found) {
+    if (!j || !j.who || !j.room || !invites.some(i => i.code === j.code)) continue;
+    endInvite(invites.find(i => i.code === j.code));
+    invites = invites.filter(i => i.code !== j.code);
+    const p = { name: String(j.name || 'Someone').slice(0, 24), room: String(j.room), who: j.who, sub: goodSub(j.sub) ? j.sub : undefined, key: j.key, colour: paint(j.colour) };
+    people = people.filter(x => x.who !== p.who); people.push(p); given[p.room] = p.who; save();
+    if (p.room === roomKey) person = p;
+    say(`${p.name} is one of your seven`, 4); any = true;
+  }
   showReach(); showHome();
+  if (any) syncCards();
 }
+// While you're waiting for an answer, look for it now and then
+setInterval(() => { if (!document.hidden && atHome && invites.length) collect(); }, 15000);
 
 /* ---------- First screen: your people as lights ---------- */
 let atHome = false, editing = false;
@@ -1003,6 +1080,7 @@ function remove(o) {
     save(); showHome();
     if (o.p && o.p.room) box('blocked', 'readwrite', s => s.put(1, o.p.room)).catch(() => {});
     endInvite(o.i);
+    if (o.i && o.i.code) boxed([{ k: `join:${o.i.code}`, v: 'cancelled', once: true }]);
     if (o.i && o.i.code) box('joins', 'readwrite', s => s.put({ code: o.i.code }, o.i.code)).catch(() => {});
   };
   if (o.p) ask(`Remove ${o.text}?`, 'You won’t be able to reach each other, and their place opens up. They won’t be told.', 'Remove', false, gone);
@@ -1173,7 +1251,7 @@ function showInstall() {
   nudge = !atHome || editing || intro ? '' : lampFirst ? 'lamp' : install ? 'install' : '';
   $('install').hidden = !nudge; document.body.classList.toggle('nudge', !!nudge);
   if (nudge === 'lamp') { $('install-text').textContent = people.length === 1 && people[0].name ? `${people[0].name} can’t reach you yet` : 'Your people can’t reach you yet'; $('install-yes').textContent = 'Let them'; }
-  if (nudge === 'install') { $('install-text').textContent = 'Keep Seven on your home screen'; $('install-yes').textContent = 'Add'; }
+  if (nudge === 'install') { $('install-text').textContent = 'Seven on your home screen'; $('install-yes').textContent = 'Add'; }
   $('me-install').hidden = !canInstall();
 }
 addEventListener('beforeinstallprompt', e => {
@@ -1202,7 +1280,7 @@ function connect() {
       if (together) { say('You’re together', 3); s.send(JSON.stringify({ type: 'hello', who: me, colour: myColour })); }
       else {
         const fresh = params.has('new');
-        say(fresh ? `You’re in each other’s seven. ${shownName()} will get a message.` : person ? `${shownName()} isn’t here yet` : 'Waiting for your person. You can play while you wait.', 5);
+        say(fresh ? params.get('new') === 'later' ? `You’re in each other’s seven. ${shownName()} will see when they open Seven.` : `You’re in each other’s seven. ${shownName()} will get a message.` : person ? `${shownName()} isn’t here yet` : 'Waiting for your person. You can play while you wait.', 5);
         // Tapping someone's light reaches for them, unless they're already here
         if (params.has('go') && !went) { went = true; setTimeout(reachOut, 900); }
       }
@@ -1333,7 +1411,9 @@ if (params.has('invite')) {
   history.replaceState(null, '', location.pathname);
   ask(busy ? 'That didn’t open' : 'This invite has run out', busy ? 'Give it a minute, then tap the link again.' : 'It may have been used already. Ask them to send you a new one.', 'OK', false, null);
 }
-ready = true; tint(); if (gl) playIntro();
+ready = true; tint(); if (!invite && !solo) syncCards();
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !invite && !solo) syncCards(); });
+ if (gl) playIntro();
 if (gl) { collect(); lookOut(); addEventListener('resize', showHome); }
 // Phones sometimes drop notifications by themselves. Show the lamp as off rather than pretend
 if (lamp && canNotify()) navigator.serviceWorker.getRegistration().then(reg => reg && reg.pushManager.getSubscription()).then(sub => {

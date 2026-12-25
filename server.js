@@ -38,6 +38,7 @@ const server = http.createServer((req, res) => {
     return res.end(JSON.stringify({ ...manifest, start_url: start, related_applications: [{ platform: 'webapp', url: SITE + '/manifest.json' }] }));
   }
   if (url.pathname === '/invite' && req.method === 'POST') return newInvite(req, res);
+  if (url.pathname === '/box' && req.method === 'POST') return boxes(req, res);
   if (url.pathname === '/invite/done' && req.method === 'POST') return endInvite(req, res);
   if (url.pathname.startsWith('/i/')) return openInvite(req, res, url.pathname.slice(3));
   if (url.pathname === '/health') {
@@ -77,7 +78,7 @@ if (process.env.DATABASE_URL) {
   pool.on('error', e => console.log('Database connection dropped:', e.message));
 }
 async function query(sql, values) {
-  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL)').catch(e => { ready = null; throw e; });
+  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL)').catch(e => { ready = null; throw e; });
   await ready;
   return pool.query(sql, values);
 }
@@ -103,12 +104,12 @@ function tooMany(req, what, limit) {
   counts.set(k, (counts.get(k) || 0) + 1);
   return counts.get(k) > limit;
 }
-function readJson(req, res, then) {
+function readJson(req, res, then, most = 4000) {
   let body = '';
   const answer = (code, data) => { if (!res.writableEnded) { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); } };
-  req.on('data', d => { body += d; if (body.length > 4000) { answer(413, {}); req.destroy(); } });
+  req.on('data', d => { body += d; if (body.length > most) { answer(413, {}); req.destroy(); } });
   req.on('end', async () => {
-    try { await then(JSON.parse(body), answer); } catch (e) { console.log('Invite problem:', e.message); answer(500, {}); }
+    try { await then(JSON.parse(body), answer); } catch (e) { console.log('Request problem:', e.message); answer(500, {}); }
   });
 }
 function newInvite(req, res) {
@@ -128,6 +129,30 @@ function endInvite(req, res) {
     if (pool && code && !tooMany(req, 'end', 60)) await query('DELETE FROM invites WHERE id = $1', [idOf(code)]);
     answer(200, {});
   });
+}
+/* ---------- The box ----------
+   Somewhere for two phones to leave things for each other when they aren't both open: a yes
+   to an invite, or a fresh lamp. Each thing is stored under a long secret only those two phones
+   know, locked with that same secret, and thrown away if it isn't refreshed. */
+function boxes(req, res) {
+  readJson(req, res, async (d, answer) => {
+    if (!pool) return answer(501, {});
+    if (tooMany(req, 'box', 400)) return answer(429, {});
+    const okKey = k => typeof k === 'string' && k.length >= 26 && k.length <= 140;
+    const put = (Array.isArray(d.put) ? d.put : []).slice(0, 14).filter(p => p && okKey(p.k) && typeof p.v === 'string' && p.v.length <= 1500);
+    const get = (Array.isArray(d.get) ? d.get : []).slice(0, 20).filter(okKey), kept = [], got = {};
+    if (put.length) await query('DELETE FROM box WHERE expires_at < now()');
+    for (const p of put) {
+      const days = p.once ? 9 : 90;
+      const q = await query(`INSERT INTO box (id, sealed, expires_at) VALUES ($1, $2, now() + $3 * interval '1 day') ON CONFLICT (id) DO ${p.once ? 'NOTHING' : 'UPDATE SET sealed = excluded.sealed, expires_at = excluded.expires_at'}`, [idOf(p.k), seal(p.k, p.v), days]);
+      if (q.rowCount) kept.push(p.k);
+    }
+    if (get.length) {
+      const { rows } = await query('SELECT id, sealed FROM box WHERE id = ANY($1) AND expires_at > now()', [get.map(idOf)]);
+      for (const k of get) { const row = rows.find(x => x.id === idOf(k)); if (row) got[k] = unseal(k, row.sealed); }
+    }
+    answer(200, { kept, got });
+  }, 24000);
 }
 async function openInvite(req, res, raw) {
   const go = to => { res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }); res.end(); };
