@@ -13,7 +13,7 @@ const run = async (store, mode, fn) => {
   return new Promise((ok, no) => { const q = fn(d.transaction(store, mode).objectStore(store)); q.onsuccess = () => ok(q.result); q.onerror = e => { e.preventDefault(); no(q.error); }; });
 };
 const show = (title, body, room, extra) => self.registration.showNotification(title, {
-  body, icon: 'icon-192.png?v=2', tag: 'seven-' + room, vibrate: [12, 80, 12], data: { room }, ...extra
+  body, icon: 'icon-192.png?v=3', tag: 'seven-' + room, vibrate: [12, 80, 12], data: { room }, ...extra
 });
 
 async function arrived(d) {

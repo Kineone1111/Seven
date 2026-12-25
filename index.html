@@ -12,7 +12,7 @@
 <meta name="description" content="Seven people. One screen. Touch it together, from anywhere.">
 <meta property="og:title" content="Touch the screen together">
 <meta property="og:description" content="Open this to see what happens when we both touch it.">
-<meta property="og:image" content="https://seven-ophx.onrender.com/icon-512.png?v=2">
+<meta property="og:image" content="https://seven-ophx.onrender.com/icon-512.png?v=3">
 <link rel="manifest" id="manifest" href="manifest.json">
 <script>
   // The home-screen icon should open straight into this room
@@ -21,40 +21,47 @@
     if (i || r) document.getElementById('manifest').href = 'manifest.json?' + (i ? 'i=' + i : 'room=' + encodeURIComponent(r));
   })();
 </script>
-<link rel="icon" href="icon-192.png?v=2" type="image/png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+<link rel="icon" href="icon-192.png?v=3" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
+<link rel="preload" href="jost.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; font-family: system-ui, sans-serif;
+  @font-face { font-family: Jost; src: url(jost.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+  :root { --g1: 255,196,96; --g2: 228,123,18; --g3: 150,58,10; --cream: #f6e6d4; --soft: #c3a184; --umber: 57,44,35; }
+  /* Buttons are lit from below in your own colour, like something glowing under dark glass */
+  .btn.primary, #reach, #light, #install-yes { position: relative; border: 0; color: #fff5e8; font-weight: 400; letter-spacing: .01em; border-radius: 999px;
+    background: radial-gradient(75% 120% at 50% 122%, rgba(var(--g1),.62), rgba(var(--g2),.36) 38%, rgba(var(--g3),.16) 72%, transparent), rgba(var(--umber),.55);
+    box-shadow: inset 0 0 0 1px rgba(var(--g1),.2), 0 14px 46px -14px rgba(var(--g2),.75); transition: box-shadow .5s, transform .25s, filter .5s; }
+  .btn.primary:active, #reach:active, #light:active, #install-yes:active { transform: scale(.975); filter: brightness(1.35); box-shadow: inset 0 0 0 1px rgba(var(--g1),.45), 0 10px 60px -6px rgba(var(--g2),.95); }
+  .btn:disabled, #reach:disabled { filter: saturate(.6) brightness(.8); }
+  button:focus-visible, input:focus-visible { outline: 1.5px solid rgba(var(--g1),.8); outline-offset: 3px; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; font-family: Jost, system-ui, sans-serif;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   [hidden] { display: none !important; }
   #label { position: fixed; top: calc(60px + env(safe-area-inset-top)); left: 24px; right: 24px; text-align: center; z-index: 2;
     color: #c9a27c; font-size: 15px; pointer-events: none; opacity: 0; transition: opacity 1s; }
   #label.on { opacity: 1; }
-  .corner { position: fixed; top: calc(10px + env(safe-area-inset-top)); z-index: 2; background: none; border: 0; color: #a58365;
+  .corner { position: fixed; top: calc(10px + env(safe-area-inset-top)); z-index: 2; background: none; border: 0; color: var(--soft);
     padding: 12px; font: inherit; font-size: 14px; transition: opacity .6s; }
   #fs { right: 8px; } #leave { left: 8px; }
   #solo { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 2; text-align: center;
-    color: #a58365; font-size: 14px; transition: opacity .6s; pointer-events: none; }
-  #solo button { pointer-events: auto; width: 48px; height: 48px; margin: 0 4px; border-radius: 50%; border: 0; background: #392c23; color: #e9cfb4; font: inherit; font-size: 17px; }
-  #solo button.on { background: #e47b12; color: #000; }
+    color: var(--soft); font-size: 14px; transition: opacity .6s; pointer-events: none; }
+  #solo button { pointer-events: auto; width: 48px; height: 48px; margin: 0 4px; border-radius: 50%; border: 0; background: rgba(var(--umber),.5); color: var(--cream); font: inherit; font-size: 17px; }
+  #solo button.on { background: rgba(var(--g2),.45); box-shadow: 0 0 24px -4px rgba(var(--g2),.9), inset 0 0 0 1px rgba(var(--g1),.3); }
   .quiet .corner, .quiet #solo { opacity: 0; pointer-events: none; }
   .quiet #solo button { pointer-events: none; }
   #reachbar { position: fixed; bottom: calc(22px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 2; text-align: center; pointer-events: none; transition: opacity .6s; }
   #reachbar button { pointer-events: auto; font: inherit; border: 0; border-radius: 999px; }
-  #reach { background: #e47b12; color: #000; font-weight: 600; font-size: 17px; padding: 15px 28px; }
-  #reach:disabled { background: #392c23; color: #e9cfb4; font-weight: 400; }
-  #light { background: #392c23; color: #f3dfca; font-size: 16px; padding: 13px 24px; }
-  #lamp { display: block; margin: 8px auto 0; background: none; color: #a58365; font-size: 14px; padding: 10px 16px; }
+  #reach, #light { font-size: 18px; padding: 16px 32px; }
   .quiet #reachbar { opacity: 0; } .quiet #reachbar button { pointer-events: none; }
   #home { position: fixed; inset: 0; z-index: 3; pointer-events: none; transition: opacity .6s; }
   .quiet #home { opacity: 0; } .quiet #home button { pointer-events: none; }
-  .orb { position: absolute; width: 112px; margin: -56px 0 0 -56px; padding: 0; border: 0; background: none; color: #f3dfca; font: inherit; font-size: 17px; pointer-events: auto; }
+  .orb { position: absolute; width: 112px; margin: -56px 0 0 -56px; padding: 0; border: 0; background: none; color: var(--cream); font: inherit; font-size: 17px; pointer-events: auto; }
   .orb i { display: block; width: 84px; height: 84px; margin: 0 auto 6px; border-radius: 50%; background: radial-gradient(circle, #fff4de 0 9%, #ffc460 17%, rgba(228,123,18,.6) 34%, rgba(150,58,10,.26) 54%, rgba(57,44,35,0) 71%); animation: breathe 5s ease-in-out infinite; }
   .orb b { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .orb small { display: block; font-size: 13px; color: #b89474; }
+  .orb small { display: block; font-size: 14px; color: var(--soft); }
   .orb.dim i { background: radial-gradient(circle, #a56a35 0 7%, rgba(120,66,26,.5) 22%, rgba(57,44,35,.5) 45%, rgba(57,44,35,0) 70%); animation: none; }
-  .orb.add i { width: 60px; height: 60px; margin: 12px auto; line-height: 58px; font-style: normal; font-size: 30px; font-weight: 300; background: #392c23; animation: none; }
+  .orb.add i { width: 62px; height: 62px; margin: 11px auto; line-height: 58px; font-style: normal; font-size: 32px; font-weight: 200; color: var(--soft); background: radial-gradient(circle, transparent 48%, rgba(var(--g2),.13) 70%); box-shadow: inset 0 0 0 1px rgba(var(--g1),.3), 0 0 26px -6px rgba(var(--g2),.5); animation: none; } .orb.add b { color: var(--soft); }
   .orb.edit small { color: #ff9a76; }
   @keyframes breathe { 50% { transform: scale(1.09); } }
   @media (prefers-reduced-motion: reduce) { .orb i { animation: none; } }
@@ -63,41 +70,39 @@
   .orb.me.on i { background: radial-gradient(circle, #fff8ea 0 13%, #ffd48a 23%, rgba(228,123,18,.62) 41%, rgba(150,58,10,.26) 58%, rgba(57,44,35,0) 71%); animation: breathe 5s ease-in-out infinite; }
   .orb.here i { background: radial-gradient(circle, rgba(226,84,58,.3), rgba(57,30,18,0) 68%); animation: none; }
   .orb.here small { color: #ffb08c; }
-  #edit { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 8px; background: none; border: 0; color: #b89474; font: inherit; font-size: 15px; padding: 12px; pointer-events: auto; }
-  #install { position: absolute; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 6px 10px 14px; box-sizing: border-box; border-radius: 18px; background: #392c23; color: #f3dfca; font-size: 15px; line-height: 1.3; pointer-events: auto; }
+  #edit { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 8px; background: none; border: 0; color: var(--soft); font: inherit; font-size: 15px; padding: 12px; pointer-events: auto; }
+  #install { position: absolute; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 6px 10px 14px; box-sizing: border-box; border-radius: 22px; background: rgba(var(--umber),.5); box-shadow: inset 0 0 0 1px rgba(var(--g1),.1); color: var(--cream); font-size: 16px; line-height: 1.3; pointer-events: auto; }
   #install img { width: 38px; height: 38px; border-radius: 9px; } #install span { flex: 1; }
   #install button { border: 0; font: inherit; border-radius: 999px; }
-  #install-yes { background: #e47b12; color: #000; font-weight: 600; padding: 11px 18px; } #install-no { background: none; color: #c9a27c; font-size: 22px; padding: 8px 12px; }
-  .note { display: flex; align-items: center; gap: 12px; text-align: left; background: #392c23; border-radius: 18px; padding: 12px 14px; margin: 0 0 20px; }
+  #install #install-yes { padding: 11px 20px; } #install-no { background: none; color: #c9a27c; font-size: 22px; padding: 8px 12px; }
+  .note { display: flex; align-items: center; gap: 12px; text-align: left; background: rgba(var(--umber),.6); box-shadow: inset 0 0 0 1px rgba(var(--g1),.12), 0 18px 50px -20px rgba(var(--g2),.6); border-radius: 22px; padding: 12px 14px; margin: 0 0 20px; }
   .note img { width: 38px; height: 38px; border-radius: 9px; } .note b { display: block; font-size: 16px; } .note span { font-size: 14px; color: #d8b797; }
-  #me { position: fixed; inset: 0; z-index: 4; background: #000; overflow-y: auto; display: flex; }
+  #me { position: fixed; inset: 0; z-index: 4; animation: arrive .45s ease-out; background: radial-gradient(130% 46% at 50% 108%, rgba(var(--g3),.34), rgba(var(--umber),.2) 55%, transparent), #000; overflow-y: auto; display: flex; }
   #me .step { margin: auto; padding: 28px 0 calc(24px + env(safe-area-inset-bottom)); }
   #me-light { display: block; width: 128px; height: 128px; margin: 0 auto 4px; border-radius: 50%; animation: breathe 5s ease-in-out infinite; }
-  #me-name { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid #5a4637; background: none; color: #f3dfca; font: inherit; font-size: 24px; text-align: center; padding: 8px; outline: none; border-radius: 0; -webkit-user-select: text; user-select: text; } #me-name:focus { border-color: #e47b12; }
-  #me .head { margin: 24px 0 8px; font-size: 15px; color: #b89474; }
+  #me .head { margin: 24px 0 8px; font-size: 15px; color: var(--soft); }
   #me-colours { display: flex; justify-content: space-between; margin: 0 -6px 16px; }
-  #me-colours button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid transparent; background: none; padding: 4px; } #me-colours button[aria-pressed=true] { border-color: #f3dfca; }
+  #me-colours button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid transparent; background: none; padding: 4px; } #me-colours button[aria-pressed=true] { border-color: var(--cream); }
   #me-colours i { display: block; width: 100%; height: 100%; border-radius: 50%; }
-  .row { display: flex; align-items: center; width: 100%; box-sizing: border-box; text-align: left; border: 0; border-top: 1px solid #392c23; background: none; color: #f3dfca; font: inherit; padding: 14px 2px; }
-  .row span { flex: 1; } .row b { display: block; font-size: 17px; font-weight: 500; } .row small { display: block; font-size: 14px; color: #b89474; margin-top: 2px; line-height: 1.35; }
-  .row em { width: 50px; height: 30px; border-radius: 15px; background: #392c23; position: relative; flex: none; margin-left: 12px; transition: background .25s; } .row em::after { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #a58365; transition: .25s; }
-  .row[aria-checked=true] em { background: #e47b12; } .row[aria-checked=true] em::after { left: 23px; background: #fff4de; }
+  .row { display: flex; align-items: center; width: 100%; box-sizing: border-box; text-align: left; border: 0; border-top: 1px solid rgba(var(--umber),.9); background: none; color: var(--cream); font: inherit; padding: 14px 2px; }
+  .row span { flex: 1; } .row b { display: block; font-size: 17px; font-weight: 500; } .row small { display: block; font-size: 14px; color: var(--soft); margin-top: 2px; line-height: 1.35; }
+  .row em { width: 50px; height: 30px; border-radius: 15px; background: rgba(var(--umber),1); position: relative; flex: none; margin-left: 12px; transition: background .25s; } .row em::after { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--soft); transition: .25s; }
+  .row[aria-checked=true] em { background: rgba(var(--g2),.55); box-shadow: 0 0 22px -2px rgba(var(--g2),.8); } .row[aria-checked=true] em::after { left: 23px; background: #fff4de; box-shadow: 0 0 12px rgba(var(--g1),.9); }
   #ask.soft { background: linear-gradient(rgba(0,0,0,0) 48%, rgba(0,0,0,.85) 58%); align-items: flex-end; padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
-  #ask { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: #000; }
-  #ask input { width: 100%; box-sizing: border-box; padding: 14px; font: inherit; font-size: 20px; text-align: center; background: #143a33; color: #fff; border: 0; border-radius: 14px; -webkit-user-select: text; user-select: text; }
-  #ask input::placeholder { color: #8fb0a8; }
+  #ask { position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: radial-gradient(130% 46% at 50% 108%, rgba(var(--g3),.34), rgba(var(--umber),.2) 55%, transparent), #000; animation: arrive .45s ease-out; }
+  @keyframes arrive { from { opacity: 0; } }
   #ask .small { margin: 0 0 22px; line-height: 1.45; } #ask .lead { margin-bottom: 12px; }
-  #gate { position: fixed; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; }
-  .step { text-align: center; color: #f3dfca; width: min(320px, 86vw); }
-  .lead { font-size: 21px; line-height: 1.35; margin: 0 0 24px; }
-  .small { font-size: 14px; color: #b89474; margin: -12px 0 24px; }
-  .btn { display: block; width: 100%; margin: 12px 0; padding: 15px; border-radius: 999px; border: 0; background: #392c23; color: #f3dfca; font: inherit; font-size: 17px; }
-  .btn.primary { background: #e47b12; color: #000; font-weight: 600; }
-  .btn.text { background: none; color: #b89474; }
-  .code { font-size: 30px; letter-spacing: 3px; font-family: ui-monospace, monospace; margin: 0 0 24px; -webkit-user-select: text; user-select: text; }
-  #join-input { width: 100%; box-sizing: border-box; padding: 14px; font-size: 20px; text-align: center; background: #143a33; color: #fff;
-    border: 0; border-radius: 14px; text-transform: uppercase; letter-spacing: 2px; -webkit-user-select: text; user-select: text; }
-  #join-input::placeholder { color: #8fb0a8; }
+  #gate { position: fixed; inset: 0; z-index: 4; display: flex; align-items: flex-end; justify-content: center; padding-bottom: calc(7vh + env(safe-area-inset-bottom)); box-sizing: border-box; pointer-events: none; }
+  #gate button, #gate input { pointer-events: auto; }
+  #gate h1 { font-weight: 300; font-size: 54px; line-height: 1; margin: 0 0 12px; letter-spacing: .02em; } #gate h1 + .lead { font-size: 19px; color: var(--soft); margin-bottom: 30px; }
+  .step { text-align: center; color: var(--cream); width: min(320px, 84vw); }
+  .lead { font-size: 27px; font-weight: 300; line-height: 1.25; margin: 0 0 26px; text-wrap: balance; }
+  .small { font-size: 16px; color: var(--soft); margin: -12px 0 24px; text-wrap: pretty; }
+  .btn { display: block; width: 100%; margin: 14px 0; padding: 16px; border-radius: 999px; border: 0; background: rgba(var(--umber),.42); color: var(--cream); font: inherit; font-size: 18px; }
+  .btn.text { background: none; color: var(--soft); padding: 12px; margin: 4px 0; }
+  #join-input, #ask input, #me-name { width: 100%; box-sizing: border-box; padding: 10px 6px 12px; font: inherit; font-size: 25px; font-weight: 300; text-align: center; color: #fff5e8; border: 0; border-radius: 0; outline: 0; background: radial-gradient(50% 60% at 50% 100%, rgba(var(--g2),.2), transparent), linear-gradient(90deg, transparent, rgba(var(--g1),.65), transparent) bottom / 100% 1px no-repeat; -webkit-user-select: text; user-select: text; }
+  #join-input { text-transform: uppercase; letter-spacing: 2px; margin-bottom: 14px; } #ask input { margin-bottom: 14px; }
+  #join-input::placeholder, #ask input::placeholder, #me-name::placeholder { color: #8f745e; }
 </style>
 </head>
 <body>
@@ -115,7 +120,7 @@
 <div id="home" hidden>
   <button id="edit">Edit</button>
   <div id="orbs"></div>
-  <div id="install" hidden><img src="icon-192.png?v=2" alt=""><span>Keep Seven on your home screen</span><button id="install-yes">Add</button><button id="install-no" aria-label="Not now">×</button></div>
+  <div id="install" hidden><img src="icon-192.png?v=3" alt=""><span>Keep Seven on your home screen</span><button id="install-yes">Add</button><button id="install-no" aria-label="Not now">×</button></div>
 </div>
 <div id="me" hidden role="dialog" aria-label="Your profile"><div class="step">
   <i id="me-light"></i>
@@ -129,7 +134,7 @@
 </div></div>
 <div id="ask" hidden><div class="step">
   <p class="lead" id="ask-title"></p>
-  <div class="note" id="ask-note" hidden><img src="icon-192.png?v=2" alt=""><div><b id="note-who"></b><span>Touch the screen together</span></div></div>
+  <div class="note" id="ask-note" hidden><img src="icon-192.png?v=3" alt=""><div><b id="note-who"></b><span>Touch the screen together</span></div></div>
   <p class="small" id="ask-text"></p>
   <input id="ask-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
   <button class="btn primary" id="ask-yes"></button>
@@ -138,6 +143,7 @@
 </div></div>
 <div id="gate" hidden>
   <div id="step-start" class="step">
+    <h1>Seven</h1>
     <p class="lead">Touch the screen together, from anywhere.</p>
     <button class="btn primary" id="invite-first">Invite someone</button>
     <button class="btn" id="have-code">I have a code</button>
@@ -467,7 +473,7 @@ function updateComets(dt) {
       });
       m.path.length = 0;
       // Lay smoke along the whole path since the last frame, so fast strokes stay unbroken
-      const g = atHome && m.side ? 0 : (1.8 + Math.min(m.speed / 80, 10)) * m.size ** 2 * dt / Math.sqrt(Math.max(1, heads(m.side).length)), n = Math.min(6, 1 + Math.floor(Math.hypot(m.x - ox, m.y - oy) / 14));
+      const g = atHome && m.side && taken() ? 0 : (1.8 + Math.min(m.speed / 80, 10)) * m.size ** 2 * dt / Math.sqrt(Math.max(1, heads(m.side).length)), n = Math.min(6, 1 + Math.floor(Math.hypot(m.x - ox, m.y - oy) / 14));
       for (let i = 1; i <= n; i++) {
         const f = i / n;
         splat(ox + (m.x - ox) * f, oy + (m.y - oy) * f, vx * dt * 7 / n, vy * dt * 7 / n, m.side ? 0 : g, m.side ? g : 0, 24);
@@ -475,13 +481,13 @@ function updateComets(dt) {
       if (Math.random() < Math.min(m.speed / 400, 1) * dt * 14) ember(m.x + rand(-6, 6), m.y + rand(-6, 6), vx * 0.25 + rand(-25, 25), vy * 0.25 + rand(-25, 25), m.hue);
     }
     // The tail drifts with the smoke as it cools
-    for (const p of m.pts) {
+    if (!m.fixed) for (const p of m.pts) {
       flowAt(p.x, p.y); const fx = flowX, fy = flowY, k = Math.min(1, (T - p.t) * 0.5) * 0.45 * dt;
       p.x += fx * k; p.y += fy * k;
     }
     // Ease out kinks, so tails stay as flowing curves
     const ease = Math.min(0.4, dt * 7);
-    for (let i = 1; i < m.pts.length - 1; i++) {
+    if (!m.fixed) for (let i = 1; i < m.pts.length - 1; i++) {
       const p = m.pts[i], a = m.pts[i - 1], b = m.pts[i + 1];
       p.x += ((a.x + b.x) / 2 - p.x) * ease; p.y += ((a.y + b.y) / 2 - p.y) * ease;
     }
@@ -615,7 +621,7 @@ function weather(dt) {
   const r = chance(roomKey + slot), at = 5 + r() * 35, kind = Math.floor(r() * 5), x = 0.2 + r() * 0.6, y = 0.2 + r() * 0.6;
   if (clock - slot * 45 < at) return;
   lastSlot = slot;
-  if (T - lastTouch < 6 && clock - slot * 45 - at < 2) surprise(kind, x, y);
+  if (!atHome && T - lastTouch < 6 && clock - slot * 45 - at < 2) surprise(kind, x, y);
 }
 function surprise(kind, x, y) {
   if (kind === 0) { bloom(x * w, y * h, 50, 170); splat(x * w, y * h, 0, 0, 0.9, 0.9, 80); rings.push({ x: x * w, y: y * h, t: T }); }
@@ -978,12 +984,13 @@ $('edit').onclick = () => { editing = !editing; showHome(); };
 
 /* ---------- You: name, colour, lamp and plan ---------- */
 function openMe() { $('me-name').value = myName(); $('me').hidden = false; drawMe(); }
+function tint() { [1, 2, 3].forEach(i => document.documentElement.style.setProperty('--g' + i, RAMPS[myColour][i].join())); }
 function drawMe() {
   $('me-light').style.background = glow(myColour, !!lamp);
   $('me-colours').replaceChildren(...COLOURS.map((name, n) => {
     const b = document.createElement('button'), i = document.createElement('i');
     b.setAttribute('aria-label', name); b.setAttribute('aria-pressed', n === myColour); i.style.background = `radial-gradient(circle at 50% 45%, rgb(${RAMPS[n][1]}), rgb(${RAMPS[n][2]}) 62%, rgb(${RAMPS[n][3]}))`;
-    b.append(i); b.onclick = () => { myColour = n; store.set('ft-colour', String(n)); buzz(8); lookOut(); showHome(); };
+    b.append(i); b.onclick = () => { myColour = n; tint(); store.set('ft-colour', String(n)); buzz(8); lookOut(); showHome(); };
     return b;
   }));
   $('me-lamp').setAttribute('aria-checked', !!lamp);
@@ -1028,7 +1035,26 @@ function lookOut() {
   s.onclose = () => { if (s !== eye) return; eye = null; online.clear(); showHome(); eyeTimer = setTimeout(lookOut, 4000); };
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { const s = eye; eye = null; if (s) s.close(); online.clear(); showHome(); } else lookOut(); });
+/* The opening: two trails set off from each side, meet, and leave a 7 hanging in the dark */
+let logoRound = -1, lastDt = 0;
+function logoFingers() {
+  const size = Math.min(w * 0.52, h * 0.25, 230), cx = w / 2 - size * 0.03, cy = h * 0.27, at = T - 0.5, round = Math.floor(at / 7), t = at - round * 7;
+  if (!$('ask').hidden || at < 0) return;
+  const curve = (a, b, c, d, u) => { const v = 1 - u; return [0, 1].map(i => v * v * v * a[i] + 3 * v * v * u * b[i] + 3 * v * u * u * c[i] + u * u * u * d[i]); };
+  const P = (x, y) => [cx + x * size, cy + y * size], C = P(0.42, -0.42), u = Math.min(1, t / 1.7), e = u * u * (3 - 2 * u);
+  const arms = [['Llogo', 0, P(-0.5, -0.33), P(-0.2, -0.5), P(0.15, -0.5)], ['Rlogo', 1, P(-0.1, 0.66), P(0.02, 0.15), P(0.3, -0.17)]];
+  if (round !== logoRound && u < 1) { logoRound = round; for (const [k, hue, a] of arms) { touch(k, a[0], a[1], hue); comets.get(k).size = 0.8; } }
+  for (const [k, , a, b, c] of arms) {
+    const m = comets.get(k); if (!m) continue;
+    [m.tx, m.ty] = curve(a, b, c, C, e); if (k[0] === 'R') { m.x = m.tx; m.y = m.ty; }
+    m.fixed = true;
+    if (t > 1.7 && t < 3.6) for (const p of m.pts) p.t += lastDt;   // hold the 7 for a moment before it fades
+    if (t > 1.7 && !m.met) { m.met = true; if (k[0] === 'L') bloom(C[0], C[1], 14, 90); }
+    if (t > 3.6) release(k);
+  }
+}
 function homeFingers() {
+  release('Llogo');
   for (const key of [...comets.keys()]) if (key[0] === 'R' && !spots.has(key)) release(key);
   for (const [key, o] of spots) {
     const s = T * 0.95 + o.k * 1.9, reach = Math.min(64, Math.min(o.x, w - o.x) - 22), x = o.x + (Math.sin(s) * 0.8 + Math.sin(s * 0.43) * 0.2) * reach, y = o.y - 8 + Math.sin(s * 1.37 + 1) * 42 + Math.cos(s * 0.51) * 10;
@@ -1144,13 +1170,14 @@ for (const b of document.querySelectorAll('#solo button')) b.onclick = () => {
 let T = 0, lastTouch = 0, before = 0, owed = 0, quietUntil = 0, slow = 16, checked = 0;
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = clamp((now - before) / 1000, 0.001, 0.05); T += dt;
+  const dt = clamp((now - before) / 1000, 0.001, 0.05); T += dt; lastDt = dt;
   // If this phone can't keep up, trade a little sharpness for smoothness
   slow += (now - before - slow) * 0.03; before = now;
   if (T - checked > 3) { checked = T; if (slow > 23 && slow < 200 && dpr > 1.75) { sharpness = Math.max(1.75, dpr - 0.5); setSize(); } }
   for (const id of moved) { const m = comets.get('L' + id); if (m) send('move', id, m.tx, m.ty); }
   moved.clear();
   if (solo || invite) soloFingers();
+  else if (atHome && !taken()) logoFingers();
   else if (atHome) homeFingers();
   weather(dt);
   updateComets(dt);
@@ -1167,7 +1194,7 @@ function frame(now) {
   drawTrails(); drawSmoke(); drawLights();
 
   // Buttons get out of the way while you're touching
-  if (heads(0).length) quietUntil = T + 1.5;
+  if (heads(0).length && !comets.has('Llogo')) quietUntil = T + 1.5;
   document.body.classList.toggle('quiet', T < quietUntil);
 }
 
@@ -1181,7 +1208,7 @@ $('join-go').onclick = () => { const v = $('join-input').value.trim(); if (v) op
 $('join-input').onkeydown = e => { if (e.key === 'Enter') $('join-go').click(); };
 $('leave').onclick = () => { if (!solo) { store.del('ft-room'); store.set('ft-left', '1'); } location.href = location.pathname; };
 if (document.fullscreenEnabled && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) {
-  $('fs').hidden = false;
+  $('fs').hidden = !(room || solo);
   $('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
 }
 
@@ -1196,7 +1223,7 @@ if (solo) { $('solo').hidden = $('leave').hidden = false; $('leave').textContent
 else if (invite) openInvite();
 else if (room) { store.set('ft-room', room); store.del('ft-left'); $('manifest').href = 'manifest.json?room=' + encodeURIComponent(room); showReach(); $('leave').hidden = false; connect(); }
 else atHome = true;
-ready = true;
+ready = true; tint();
 if (gl) { collect(); lookOut(); addEventListener('resize', showHome); }
 // Phones sometimes drop notifications by themselves. Show the lamp as off rather than pretend
 if (lamp && canNotify()) navigator.serviceWorker.getRegistration().then(reg => reg && reg.pushManager.getSubscription()).then(sub => {

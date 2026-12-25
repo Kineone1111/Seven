@@ -14,6 +14,7 @@ const SITE = process.env.RENDER_EXTERNAL_URL || 'https://seven-ophx.onrender.com
 // Only these files are public. Anything else gets the game page.
 const FILES = {
   '/sw.js': 'text/javascript; charset=utf-8',
+  '/jost.woff2': 'font/woff2',
   '/icon-192.png': 'image/png',
   '/icon-512.png': 'image/png',
   '/apple-touch-icon.png': 'image/png',
@@ -37,7 +38,7 @@ const server = http.createServer((req, res) => {
       res.writeHead(500);
       return res.end('Could not load the page.');
     }
-    res.writeHead(200, { 'Content-Type': known ? FILES[url.pathname] : 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': known ? FILES[url.pathname] : 'text/html; charset=utf-8', 'Cache-Control': url.pathname === '/jost.woff2' ? 'public, max-age=31536000' : 'no-cache' });
     res.end(data);
   });
 });
