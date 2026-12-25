@@ -861,10 +861,18 @@ function addSomeone() {
   });
   $('ask-name').value = ''; $('ask-name').placeholder = 'Their name'; $('ask-name').autocomplete = 'off';
 }
-function makeInvite(name) {
+async function makeInvite(name) {
   const at = Date.now(), code = freshCode();
-  const link = location.origin + location.pathname + '#i=' + pack([1, myName(), me, code, at, lamp.sub.endpoint, lamp.sub.p256dh, lamp.sub.auth, lamp.key, myColour]);
-  invites.push({ code, at, link, name }); save(); showHome();
+  const payload = pack([1, myName(), me, code, at, lamp.sub.endpoint, lamp.sub.p256dh, lamp.sub.auth, lamp.key, myColour]);
+  $('ask-yes').disabled = true; $('ask-yes').textContent = 'Making it…';
+  // A short link if the server can make one, otherwise a long one that carries everything itself
+  let link = location.origin + location.pathname + '#i=' + payload, short;
+  try {
+    const stop = new AbortController(); setTimeout(() => stop.abort(), 9000);
+    const a = await fetch('invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload }), signal: stop.signal });
+    if (a.ok) { short = (await a.json()).code; link = location.origin + '/i/' + short; }
+  } catch (e) {}
+  invites.push({ code, at, link, name, short }); save(); showHome();
   offer(invites[invites.length - 1]);
 }
 function offer(inv) {
@@ -878,6 +886,7 @@ function offer(inv) {
   $('ask-no').textContent = 'Later';
 }
 
+const endInvite = i => { if (i && i.short) fetch('invite/done', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: i.short }), keepalive: true }).catch(() => {}); };
 function openInvite() {
   const [, name, who, code, at, endpoint, p256dh, auth, key, tint] = invite;
   theirColour = paint(tint) === null ? 1 : tint;
@@ -927,6 +936,7 @@ async function collect() {
   try {
     for (const j of await box('joins', 'readonly', s => s.getAll())) {
       if (!invites.some(i => i.code === j.code)) continue;
+      endInvite(invites.find(i => i.code === j.code));
       invites = invites.filter(i => i.code !== j.code);
       const p = { name: String(j.name || 'Someone').slice(0, 24), room: String(j.room), who: j.who, sub: j.sub, key: j.key, colour: paint(j.colour) };
       people = people.filter(x => x.who !== p.who); people.push(p); given[p.room] = p.who; save();
@@ -987,6 +997,7 @@ function remove(o) {
     $('ask').hidden = true; if (!taken()) editing = false;
     save(); showHome();
     if (o.p && o.p.room) box('blocked', 'readwrite', s => s.put(1, o.p.room)).catch(() => {});
+    endInvite(o.i);
     if (o.i && o.i.code) box('joins', 'readwrite', s => s.put({ code: o.i.code }, o.i.code)).catch(() => {});
   };
   if (o.p) ask(`Remove ${o.text}?`, 'You won’t be able to reach each other, and their place opens up. They won’t be told.', 'Remove', false, gone);
@@ -1289,6 +1300,11 @@ if (solo) { $('solo').hidden = $('leave').hidden = false; $('leave').textContent
 else if (invite) openInvite();
 else if (room) { store.set('ft-room', room); store.del('ft-left'); $('manifest').href = 'manifest.json?room=' + encodeURIComponent(room); showReach(); $('leave').hidden = false; connect(); }
 else atHome = true;
+if (params.has('invite')) {
+  const busy = params.get('invite') === 'busy';
+  history.replaceState(null, '', location.pathname);
+  ask(busy ? 'That didn’t open' : 'This invite has run out', busy ? 'Give it a minute, then tap the link again.' : 'It may have been used already. Ask them to send you a new one.', 'OK', false, null);
+}
 ready = true; tint(); if (gl) playIntro();
 if (gl) { collect(); lookOut(); addEventListener('resize', showHome); }
 // Phones sometimes drop notifications by themselves. Show the lamp as off rather than pretend

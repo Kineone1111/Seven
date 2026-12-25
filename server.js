@@ -37,6 +37,9 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/manifest+json' });
     return res.end(JSON.stringify({ ...manifest, start_url: start }));
   }
+  if (url.pathname === '/invite' && req.method === 'POST') return newInvite(req, res);
+  if (url.pathname === '/invite/done' && req.method === 'POST') return endInvite(req, res);
+  if (url.pathname.startsWith('/i/')) return openInvite(req, res, url.pathname.slice(3));
   if (url.pathname === '/version') {
     res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' });
     return res.end(VERSION);
@@ -55,6 +58,80 @@ const server = http.createServer((req, res) => {
     res.end(data);
   });
 });
+
+/* ---------- Short invite links ----------
+   Needs DATABASE_URL (set in Render, never in the code). Without it the app falls back to
+   long links. What's stored is locked with the invite's own code, so the database alone
+   can't be used to read it. Invites are deleted when used, cancelled, or after seven days. */
+let pool = null, ready = null;
+if (process.env.DATABASE_URL) {
+  const { Pool } = require('pg');
+  pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 4, connectionTimeoutMillis: 8000, idleTimeoutMillis: 20000 });
+  pool.on('error', e => console.log('Database connection dropped:', e.message));
+}
+async function query(sql, values) {
+  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL)').catch(e => { ready = null; throw e; });
+  await ready;
+  return pool.query(sql, values);
+}
+const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0, O, 1, I or L
+const cleanCode = c => { const v = String(c || '').toUpperCase(); return /^[A-HJKMNP-Z2-9]{10}$/.test(v) ? v : null; };
+const idOf = code => crypto.createHash('sha256').update('seven-id ' + code).digest('hex');
+const keyOf = code => crypto.createHash('sha256').update('seven-key ' + code).digest();
+function seal(code, text) {
+  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', keyOf(code), iv);
+  const body = Buffer.concat([c.update(text, 'utf8'), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), body]);
+}
+function unseal(code, b) {
+  const d = crypto.createDecipheriv('aes-256-gcm', keyOf(code), b.subarray(0, 12));
+  d.setAuthTag(b.subarray(12, 28));
+  return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
+}
+// Slow down anyone making invites in bulk or guessing codes
+const counts = new Map();
+setInterval(() => counts.clear(), 10 * 60 * 1000).unref();
+function tooMany(req, what, limit) {
+  const k = what + ' ' + (String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress);
+  counts.set(k, (counts.get(k) || 0) + 1);
+  return counts.get(k) > limit;
+}
+function readJson(req, res, then) {
+  let body = '';
+  const answer = (code, data) => { if (!res.writableEnded) { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); } };
+  req.on('data', d => { body += d; if (body.length > 4000) { answer(413, {}); req.destroy(); } });
+  req.on('end', async () => {
+    try { await then(JSON.parse(body), answer); } catch (e) { console.log('Invite problem:', e.message); answer(500, {}); }
+  });
+}
+function newInvite(req, res) {
+  readJson(req, res, async (d, answer) => {
+    if (!pool) return answer(501, {});
+    if (tooMany(req, 'make', 30)) return answer(429, {});
+    if (!/^[A-Za-z0-9_-]{20,1500}$/.test(d.payload)) return answer(400, {});
+    const code = Array.from({ length: 10 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
+    await query('DELETE FROM invites WHERE expires_at < now()');
+    await query("INSERT INTO invites (id, sealed, expires_at) VALUES ($1, $2, now() + interval '7 days')", [idOf(code), seal(code, d.payload)]);
+    answer(200, { code });
+  });
+}
+function endInvite(req, res) {
+  readJson(req, res, async (d, answer) => {
+    const code = cleanCode(d.code);
+    if (pool && code && !tooMany(req, 'end', 60)) await query('DELETE FROM invites WHERE id = $1', [idOf(code)]);
+    answer(200, {});
+  });
+}
+async function openInvite(req, res, raw) {
+  const go = to => { res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }); res.end(); };
+  const code = cleanCode(raw);
+  if (!code) return go('/?invite=gone');
+  if (!pool || tooMany(req, 'open', 60)) return go('/?invite=busy');
+  try {
+    const { rows } = await query('SELECT sealed FROM invites WHERE id = $1 AND expires_at > now()', [idOf(code)]);
+    go(rows.length ? '/#i=' + unseal(code, rows[0].sealed) : '/?invite=gone');
+  } catch (e) { console.log('Invite problem:', e.message); go('/?invite=busy'); }
+}
 
 /* ---------- Reaching someone ----------
    The sender's phone supplies the address and key its person gave it.
@@ -207,5 +284,7 @@ setInterval(() => {
 }, 15000);
 
 server.listen(PORT, () => {
-  console.log(`Finger Trails is running on port ${PORT}`);
+  console.log(`Seven is running on port ${PORT}`);
+  if (pool) query('SELECT 1').then(() => console.log('Short links: on'), e => console.log('Short links: database not reachable,', e.message));
+  else console.log('Short links: off, DATABASE_URL is not set');
 });
