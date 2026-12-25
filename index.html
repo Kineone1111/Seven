@@ -152,6 +152,7 @@
 </div>
 <script>
 'use strict';
+const VERSION = '__VERSION__';
 const $ = id => document.getElementById(id);
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -1068,10 +1069,10 @@ function homeFingers() {
 /* ---------- Staying up to date ----------
    Phones often wake the page they already had. When that happens, check for a newer one
    and load it, but never while you're with someone or in the middle of something. */
-const VERSION = '__VERSION__';
 let checkedAt = Date.now();
 async function freshen() {
-  if (document.hidden || together || heads(0).length || !$('ask').hidden || !$('me').hidden || Date.now() - checkedAt < 5000) return;
+  const touching = [...comets.keys()].some(k => /^L\d/.test(k));   // real fingers, not the 7 on the opening screen
+  if (document.hidden || together || touching || !$('ask').hidden || !$('me').hidden || Date.now() - checkedAt < 5000) return;
   checkedAt = Date.now();
   try {
     const v = (await (await fetch('version', { cache: 'no-store' })).text()).trim();
