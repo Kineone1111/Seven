@@ -87,7 +87,7 @@
   .orb.me { z-index: 1; }
   .orb.me i { background: radial-gradient(circle, #a56a35 0 7%, rgba(120,66,26,.4) 22%, rgba(57,44,35,.45) 45%, rgba(57,44,35,0) 70%); animation: none; }
   .orb.me.on i { background: radial-gradient(circle, #fff8ea 0 13%, #ffd48a 23%, rgba(228,123,18,.62) 41%, rgba(150,58,10,.26) 58%, rgba(57,44,35,0) 71%); animation: breathe 5s ease-in-out infinite; }
-  .orb.here i { background: radial-gradient(circle, rgba(226,84,58,.3), rgba(57,30,18,0) 68%); animation: none; }
+  .orb.here i { animation: breathe 2.4s ease-in-out infinite; } .orb.idle i { animation: none; }
   .orb.here small { color: #ffb08c; }
   body.nudge #gate { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   .quiet #install { opacity: 0; pointer-events: none; }
@@ -1667,7 +1667,7 @@ setInterval(() => { if (!document.hidden && atHome && invites.length) collect();
 let atHome = false;
 function glow(n, state) {
   const q = RAMPS[n], c = (i, a) => `rgba(${q[i]},${a})`;
-  if (state === 'here') return `radial-gradient(circle, ${c(2, 0.3)}, ${c(4, 0)} 68%)`;
+  if (state === 'here') return `radial-gradient(circle, ${c(0, 1)} 0 12%, ${c(1, 1)} 22%, ${c(2, 0.7)} 40%, ${c(3, 0.3)} 58%, ${c(4, 0)} 71%)`;
   if (!state) return `radial-gradient(circle, ${c(2, 0.65)} 0 7%, ${c(3, 0.45)} 22%, rgba(57,44,35,.45) 45%, rgba(57,44,35,0) 70%)`;
   return `radial-gradient(circle, ${c(0, 1)} 0 10%, ${c(1, 1)} 19%, ${c(2, 0.62)} 37%, ${c(3, 0.27)} 56%, ${c(4, 0)} 71%)`;
 }
@@ -1676,7 +1676,7 @@ function showHome() {
   showInstall();
   if (!atHome) return;
   $('fs').style.display = taken() ? 'none' : '';
-  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Left you a light' : online.has(p.room) ? 'So close' : p.left ? 'Light waiting' : p.sub ? '' : 'Not connected yet', cls: (online.has(p.room) ? 'here' : p.sub ? '' : 'dim') + (left.has(p.room) ? ' left' : '') })),
+  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Left you a light' : online.has(p.room) ? 'Here now' : p.left ? 'Light waiting' : p.sub ? '' : 'Not connected yet', cls: (online.has(p.room) ? 'here' : p.sub ? 'idle' : 'dim') + (left.has(p.room) ? ' left' : '') })),
     ...invites.map(i => ({ i, text: i.name || 'Invited', small: 'Signalling…', cls: 'dim' }))];
   if (list.length < PLACES) list.push({ text: 'Someone new', small: '', cls: 'add' });
   // You sit in the middle, with your people around you
@@ -1696,11 +1696,17 @@ function showHome() {
     light.style.animationDelay = -k * 0.8 + 's'; name.textContent = o.text; small.textContent = o.small;
     const words = document.createElement('span'); words.append(name, small);
     b.append(light, words);
-    if (o.p || o.i) b.oncontextmenu = e => { e.preventDefault(); about(o); };
-    b.onclick = e => {
+    // A plain tap always goes to them. Holding (or right-clicking) opens the rename and let-go sheet
+    let pressTimer = 0, held = false;
+    if (o.p || o.i) {
+      b.oncontextmenu = e => { e.preventDefault(); about(o); };
+      b.onpointerdown = () => { held = false; clearTimeout(pressTimer); pressTimer = setTimeout(() => { held = true; buzz(8); about(o); }, 550); };
+      b.onpointerup = b.onpointerleave = b.onpointercancel = () => clearTimeout(pressTimer);
+    }
+    b.onclick = () => {
+      if (held) { held = false; return; }
       if (o.me) return openMe();
       if (o.cls === 'add') return addSomeone();
-      if (words.contains(e.target)) return about(o);
       if (o.i) return offer(o.i);
       location.href = location.pathname + '?go&room=' + encodeURIComponent(o.p.room);
     };
