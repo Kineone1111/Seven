@@ -1671,7 +1671,7 @@ function showHome() {
   showInstall();
   if (!atHome) return;
   $('fs').style.display = taken() ? 'none' : '';
-  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Left you a light' : online.has(p.room) ? 'Here now' : p.left ? 'Light waiting' : p.sub ? '' : 'Not connected yet', cls: (online.has(p.room) ? 'here' : p.sub ? 'idle' : 'dim') + (left.has(p.room) ? ' left' : '') })),
+  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Left you a light' : online.has(p.room) ? 'Here now' : p.left ? 'Light waiting' : p.sub ? '' : 'Not connected yet', cls: (online.has(p.room) ? 'here' : 'idle') + (left.has(p.room) ? ' left' : '') })),
     ...invites.map(i => ({ i, text: i.name || 'Invited', small: 'Signalling…', cls: 'dim' }))];
   if (list.length < PLACES) list.push({ text: 'Someone new', small: '', cls: 'add' });
   // You sit in the middle, with your people around you
@@ -1687,7 +1687,7 @@ function showHome() {
     if (o.p && online.has(o.p.room)) spots.set('R' + o.p.room, { x, y: y - 14, k, hue: o.p.colour });
     const light = document.createElement('i'), name = document.createElement('b'), small = document.createElement('small');
     if (o.cls === 'add') light.textContent = '+';
-    if (o.p || o.me) light.style.background = glow(o.me ? myColour : paint(o.p.colour) === null ? 1 : o.p.colour, o.me ? !!lamp : online.has(o.p.room) ? 'here' : !!o.p.sub);
+    if (o.p || o.me) light.style.background = glow(o.me ? myColour : paint(o.p.colour) === null ? 1 : o.p.colour, o.me ? !!lamp : online.has(o.p.room) ? 'here' : true);   // everyone you're connected with has their lamp on
     light.style.animationDelay = -k * 0.8 + 's'; name.textContent = o.text; small.textContent = o.small;
     const words = document.createElement('span'); words.append(name, small);
     b.append(light, words);
