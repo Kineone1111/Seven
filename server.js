@@ -227,12 +227,17 @@ function boxes(req, res) {
     if (!pool) return answer(501, {});
     if (tooMany(req, 'box', 400)) return answer(429, {});
     const okKey = k => typeof k === 'string' && k.length >= 26 && k.length <= 140;
-    const put = (Array.isArray(d.put) ? d.put : []).slice(0, 14).filter(p => p && okKey(p.k) && typeof p.v === 'string' && p.v.length <= (p.k.startsWith('touch:') ? 6000 : 1500));
+    const sizeOf = k => k.startsWith('touch:') ? 6000 : k.startsWith('piece:') ? 20000 : 1500;
+    const put = (Array.isArray(d.put) ? d.put : []).slice(0, 14).filter(p => p && okKey(p.k) && typeof p.v === 'string' && p.v.length <= sizeOf(p.k));
     const get = (Array.isArray(d.get) ? d.get : []).slice(0, 40).filter(okKey), kept = [], got = {}, took = {};
     if (put.length) await query('DELETE FROM box WHERE expires_at < now()');
     for (const p of put) {
+      // A piece expires at a fixed time, the end of its seventh day from its first line, so re-saving never extends it
+      const piece = p.k.startsWith('piece:'), until = piece ? Number(p.until) : 0;
+      if (piece && !(until > Date.now() && until <= Date.now() + 8 * 864e5)) continue;
       const days = p.k.startsWith('touch:') ? 7 : p.once ? 9 : 90;
-      const q = await query(`INSERT INTO box (id, sealed, expires_at) VALUES ($1, $2, now() + $3 * interval '1 day') ON CONFLICT (id) DO ${p.once ? 'NOTHING' : 'UPDATE SET sealed = excluded.sealed, expires_at = excluded.expires_at'}`, [idOf(p.k), seal(p.k, p.v), days]);
+      const when = piece ? `$3::timestamptz` : `now() + $3 * interval '1 day'`;
+      const q = await query(`INSERT INTO box (id, sealed, expires_at) VALUES ($1, $2, ${when}) ON CONFLICT (id) DO ${p.once ? 'NOTHING' : 'UPDATE SET sealed = excluded.sealed, expires_at = excluded.expires_at'}`, [idOf(p.k), seal(p.k, p.v), piece ? new Date(until) : days]);
       if (q.rowCount) { kept.push(p.k); if (p.k.startsWith('touch:')) count('touch_left'); }
     }
     if (get.length) {
