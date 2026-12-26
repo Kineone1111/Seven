@@ -1244,7 +1244,7 @@ function drawAg() {
     for (let i = 0; i <= cols; i++) for (let j = 0; j <= rows; j++) {
       // Each corner has its own slow, uneven pulse: some dim right down, some bright, so the grid breathes with contrast
       const pulse = clamp(0.5 + 0.7 * agNoise(T * 0.9 + i * 0.4, i * 7.31 + j * 3.17), 0, 1);
-      stamp(rampAt(RAMPS[myColour], 0.55 + 0.4 * pulse), g.left + i * g.cell, g.top + j * g.cell, g.cell * (0.05 + 0.06 * pulse), 0.12 + 0.88 * pulse);
+      stamp(rampAt(RAMPS[myColour], 0.8 + 0.2 * pulse), g.left + i * g.cell, g.top + j * g.cell, g.cell * (0.06 + 0.06 * pulse), 0.4 + 0.6 * pulse);
     }
     // When a step begins for you, the ghosts turn once and then rest
     const key = ag.phase + ':' + ag.stones.length + ':' + ag.turn;
