@@ -1081,7 +1081,7 @@ async function saveAg(full) {
   const k = agKey(), cur = await boxed([], [k]);
   if (!cur) return 'failed';
   const seen = cur.got && cur.got[k] ? read(cur.got[k]) : null;
-  const live = seen && seen.began + AG_MS > Date.now() && seen.phase !== 'done';
+  const live = seen && seen.began + AG_MS > Date.now() && seen.phase !== 'done' && seen.stones.length > 1;
   if (seen && seen.began !== full.began && live) return 'stale';
   if (seen && seen.began === full.began && (seen.v || 0) > (full.v || 0)) return 'stale';
   const v = (seen && seen.began === full.began ? seen.v || 0 : 0) + 1;
@@ -1360,7 +1360,9 @@ async function loadAg() {
   agLoaded = true;
   if (!a) return say('Can’t reach the board right now', 3);   // keep what's on screen rather than clearing it
   const d = a.got && a.got[k] ? read(a.got[k]) : null;
-  ag = d && d.began + AG_MS > Date.now() ? d : null;
+  // Someone else's new board is only shown to you once its first light is down
+  const shown = d && d.began + AG_MS > Date.now() && (d.starter === me || d.stones.length > 1 || d.phase === 'done');
+  ag = shown ? d : null;
   // A new trail from the other person plays for seven seconds from when it arrives, not from their phone's clock
   if (ag && ag.shape && ag.shape.by !== me) { const sig = JSON.stringify(ag.shape); if (agShapeSig && sig !== agShapeSig) ag.shape.at = Date.now(); agShapeSig = sig; }
   agCheckWin();
@@ -1386,7 +1388,7 @@ function startBoard() {
   const open = agGeom(), oc = agCentre(open, 0, 0);
   bloom(oc.x, oc.y, 50, 180, theirColour);
   saveAg(ag).then(res => {
-    if (res === 'ok') return sendGame({ act: 'start' });
+    if (res === 'ok') return;   // nothing goes to them until the first light is placed
     if (res === 'stale') { say('There’s already a board going. Here it is.', 4); return loadAg(); }
     ag = null; agShowAll(); say('Couldn’t start the board. Check your connection and try again.', 4);
   });
