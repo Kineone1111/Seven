@@ -1206,11 +1206,11 @@ function agWisp(x1, y1, x2, y2, seed, amp, dim) {
   return { pts, up: 1, fixed: true, size: 1, hue: myColour, side: 0, dim };
 }
 // Yours swirl, two arms turning together. Theirs is a still ring, so the two read differently at a glance
-function agDrawStone(c, cell, colour, mine, last, k) {
+function agDrawStone(c, cell, colour, mine, last, k, neutral) {
   // A glowing orb, like the ones on the home screen. Yours is bigger. Theirs breathes like the home screen does when they're here
-  const here = !mine && person && online.has(person.room);
+  const here = !mine && !neutral && person && online.has(person.room);
   const breath = here ? 1 + 0.09 * (0.5 - 0.5 * Math.cos(T * TAU / 2.4)) : 1;
-  const z = (mine ? 1.35 : 1) * breath, a = mine || here ? 1 : 0.8;
+  const z = (mine ? 1.35 : 1) * breath, a = mine || here ? 1 : neutral ? 0.5 : 0.8;
   stamp(rampAt(RAMPS[colour], 0.5), c.x, c.y, cell * 0.95 * z, 0.22 * a);
   stamp(rampAt(RAMPS[colour], 0.6), c.x, c.y, cell * 0.62 * z, 0.4 * a);
   stamp(rampAt(RAMPS[colour], 0.35), c.x, c.y, cell * 0.4 * z, 0.85 * a);
@@ -1256,8 +1256,8 @@ function drawAg() {
     }
     ag.stones.forEach((s, k) => {
       const c = agCentre(g, s.x, s.y);
-      if (s.who == null) drawComet(agRing(c.x, c.y, g.cell * 0.3, s.c, 0.2));
-      else agDrawStone(c, g.cell, s.c, s.who === me, k === ag.stones.length - 1, k);
+      // Every light is an orb. The neutral centre is a dimmer one, and only the other person's orb breathes
+      agDrawStone(c, g.cell * (s.who == null ? 0.8 : 1), s.c, s.who === me, false, k, s.who == null);
     });
     // A ring that spreads from their first light for a few seconds, so it's clear whose move it is
     const since = T - agOpenAt;
