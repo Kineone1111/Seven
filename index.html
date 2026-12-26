@@ -1443,7 +1443,8 @@ function agCommit(sq) {
   if (won) return agAct({ stones, phase: 'done', winner: me }, false);
   if (stones.length >= AG_MAX_STONES) return agAct({ stones, phase: 'done', winner: null }, false);
   // While an invite's first light is being placed, there's no trail step: the turn just passes
-  if (inviteSetUp()) { agHome = !together; if (!together) agGoHome(); return agAct({ stones, phase: 'place', shape: null }, true); }
+  // It stays on screen until the save lands and the invite page takes over
+  if (inviteSetUp()) return agAct({ stones, phase: 'place', shape: null }, true);
   return agAct({ stones, phase: 'shape', shape: null }, false);
 }
 function agUp(e) {
