@@ -1157,31 +1157,40 @@ function agWisp(x1, y1, x2, y2, seed, amp, dim) {
 // Yours swirl, two arms turning together. Theirs is a still ring, so the two read differently at a glance
 function agDrawStone(c, cell, colour, mine, last, k) {
   if (mine) {
-    drawComet(agSwirl(c.x, c.y, cell * 0.27, colour, 1, k));
-    drawComet(agSwirl(c.x, c.y, cell * 0.27, colour, 0.7, k + Math.PI));
-    drawComet(agRing(c.x, c.y, cell * 0.06, colour, 0.9));
+    drawComet(agSwirl(c.x, c.y, cell * 0.36, colour, 1, k));
+    drawComet(agSwirl(c.x, c.y, cell * 0.36, colour, 0.6, k + Math.PI));
+    drawComet(agRing(c.x, c.y, cell * 0.05, colour, 1));
   } else {
-    drawComet(agRing(c.x, c.y, cell * 0.26, colour, 0.5));
+    drawComet(agRing(c.x, c.y, cell * 0.3, colour, 0.3));
   }
   if (last) drawComet(agRing(c.x, c.y, cell * 0.46, colour, 0.2));
+}
+// A sparse, slowly twinkling sky behind the board
+function agSky() {
+  for (let i = 0; i < 48; i++) {
+    const fx = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1, fy = Math.abs(Math.sin(i * 78.233) * 24634.6345) % 1;
+    const x = fx * w, y = fy * h, dim = 0.12 + 0.1 * Math.sin(T * 0.7 + i);
+    stamp(rampAt(RAMPS[myColour], 0.5), x, y, 2.2, dim);
+  }
 }
 // A trail: drawn with the finger, then it plays for seven seconds and fades
 function agTrailPts(p) { return p.map(q => ({ x: q[0] * w, y: q[1] * h, t: T, ramp: 0 })); }
 function drawAg() {
   if (!ag) return;
   const g = agGeom(), cols = g.x1 - g.x0 + 1, rows = g.y1 - g.y0 + 1;
-  const amp = g.cell * 0.05;
-  for (let i = 0; i <= cols; i++) { const x = g.left + i * g.cell; drawComet(agWisp(x, g.top, x, g.top + rows * g.cell, i * 1.3, amp, 0.2)); }
-  for (let j = 0; j <= rows; j++) { const y = g.top + j * g.cell; drawComet(agWisp(g.left, y, g.left + cols * g.cell, y, 20 + j * 1.1, amp, 0.2)); }
+  agSky();
+  // The grid is a dot at each corner, like stars, rather than lines that look like tiles
+  for (let i = 0; i <= cols; i++) for (let j = 0; j <= rows; j++) {
+    stamp(rampAt(RAMPS[myColour], 0.4), g.left + i * g.cell, g.top + j * g.cell, g.cell * 0.04, 0.5);
+  }
   // When a step begins for you, the ghosts turn once and then rest
   const key = ag.phase + ':' + ag.stones.length + ':' + ag.turn;
   if (key !== agTurnKey) { agTurnKey = key; agTurnAt = T; }
   if (ag.phase === 'place' && agMyTurn()) {
-    const rot = Math.min(1, (T - agTurnAt) / 1.6) * TAU;
     agGlowing().forEach(q => {
       if (agPending && q.x === agPending.x && q.y === agPending.y) return;
-      const c = agCentre(g, q.x, q.y);
-      drawComet(agGhost(c.x, c.y, g.cell * 0.2, myColour, 0.45, rot));
+      const c = agCentre(g, q.x, q.y), tw = 0.4 + 0.2 * Math.sin(T * 1.4 + q.x * 2 + q.y);
+      stamp(rampAt(RAMPS[myColour], 0.6), c.x, c.y, g.cell * 0.11, Math.min(1, tw + 0.25));
     });
   }
   ag.stones.forEach((s, k) => agDrawStone(agCentre(g, s.x, s.y), g.cell, s.c, s.who === me, k === ag.stones.length - 1, k));
@@ -1201,8 +1210,8 @@ function drawAg() {
     drawComet({ pts: pts.map(q => ({ x: q.x, y: q.y, t: T, ramp: myColour })), up: 1, fixed: true, size: 1, hue: myColour, side: 0, dim: 0.7 });
   }
   // Seven dots under the board: one goes dark for each day that has passed
-  const days = agDaysLeft(), dotY = g.top + rows * g.cell + 26, gapX = 16, startX = w / 2 - 3 * gapX;
-  for (let d = 0; d < 7; d++) drawComet(agRing(startX + d * gapX, dotY, 4, myColour, d < days ? 0.9 : 0.12));
+  const days = agDaysLeft(), dotY = g.top + rows * g.cell + 26, gapX = 14, startX = w / 2 - 3 * gapX;
+  for (let d = 0; d < 7; d++) stamp(rampAt(RAMPS[myColour], 0.5), startX + d * gapX, dotY, 3.5, d < days ? 0.9 : 0.12);
 }
 // Sends the move, passes the turn if it's finished, and saves
 function agAct(next, passTurn) {
