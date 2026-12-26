@@ -19,6 +19,8 @@ const FILES = {
   '/jost.woff2': 'font/woff2',
   '/icon-192.png': 'image/png',
   '/icon-432.png': 'image/png',
+  '/favicon-32.png': 'image/png',
+  '/favicon-64.png': 'image/png',
   '/splash.png': 'image/png',
   '/icon-512.png': 'image/png',
   '/badge-96.png': 'image/png',

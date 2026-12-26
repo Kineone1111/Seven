@@ -23,7 +23,7 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   const page = e.request.mode === 'navigate' && u.pathname === '/';
-  if (!page && !/^\/(jost\.woff2|icon-\d+\.png|badge-\d+\.png|apple-touch-icon\.png)$/.test(u.pathname)) return;
+  if (!page && !/^\/(jost\.woff2|icon-\d+\.png|favicon-\d+\.png|badge-\d+\.png|apple-touch-icon\.png)$/.test(u.pathname)) return;
   const key = page ? '/' : u.pathname + u.search;
   e.respondWith((async () => {
     const mine = await caches.match(key, { cacheName: 'seven' });
