@@ -2182,7 +2182,16 @@ function frame(now) {
 /* ---------- Start screen, before you have anyone ---------- */
 $('invite-first').onclick = addSomeone;
 $('go-solo').onclick = () => { location.href = location.pathname + '?solo'; };
+// Backing out of an invite's first light cancels the invite: its link stops working and its board goes
+function cancelInviteSetUp() {
+  const f = read(store.get('ft-first') || ''); if (!f) return;
+  const i = invites.find(x => x.code === f.code);
+  if (i) { invites = invites.filter(x => x !== i); save(); endInvite(i); if (i.code) boxed([{ k: `join:${i.code}`, v: 'cancelled', once: true }]); }
+  store.del('ft-first'); store.del('ft-room'); store.set('ft-left', '1');
+  boxed([], [], [agKey()]);
+}
 $('leave').onclick = () => {
+  if (inviteSetUp()) { cancelInviteSetUp(); location.href = location.pathname; return; }
   // On a board, Back drops any move in progress and returns to the contact list
   if (ag && !agHome && boardOn()) { agDrag = null; agPending = null; agSketch = null; agGoHome(); return; }
   if (!solo) { store.del('ft-room'); store.set('ft-left', '1'); } location.href = location.pathname;
