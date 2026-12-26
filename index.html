@@ -1133,7 +1133,7 @@ function agBounds() {
 // Squares shrink as the board grows, so it always fits the screen
 function agGeom() {
   const b = agBounds(), cols = b.x1 - b.x0 + 1, rows = b.y1 - b.y0 + 1;
-  const top = h * 0.2, areaH = h * 0.6, cell = Math.min(w * 0.86 / cols, areaH / rows, 66);
+  const top = h * 0.25, areaH = h * 0.6, cell = Math.min(w * 0.86 / cols, areaH / rows, 66);
   return { ...b, cell, left: (w - cols * cell) / 2, top: top + (areaH - rows * cell) / 2 };
 }
 const agCentre = (g, i, j) => ({ x: g.left + (i - g.x0 + 0.5) * g.cell, y: g.top + (j - g.y0 + 0.5) * g.cell });
@@ -1261,7 +1261,7 @@ function drawAg() {
       stamp(rampAt(RAMPS[pc], 0.1), c.x, c.y, g.cell * 0.28 * grow, grow);
     }
     // A clock above the board: seven segments, one per day, going dark as each day passes
-    const cx = w / 2, cy = g.top - 40, r = 17;
+    const cx = w / 2, cy = 92, r = 17;
     const remaining = Math.min(7, Math.max(0, (ag.began + AG_MS - Date.now()) / 864e5));
     for (let d = 0; d < 7; d++) {
       drawComet(agDayArc(cx, cy, r, d, 1, myColour, 0.2));
