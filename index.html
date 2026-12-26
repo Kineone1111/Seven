@@ -2187,7 +2187,7 @@ if (params.has('invite')) {
 }
 ready = true; tint(); if (!invite && !solo) looked = syncCards();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !invite && !solo) syncCards(); });
-if (gl) playIntro();
+// The opening 7 is no longer played when the app starts
 try {
   if (sessionStorage.getItem('ft-moved') && !invite && !room) {
     const tell = () => { if (intro) return setTimeout(tell, 200); sessionStorage.removeItem('ft-moved'); ask('Seven has a new home', 'It’s feelseven.com now, and your people came with you. Take the old Seven off your home screen, then add this one.', 'Lovely', false, null); };
