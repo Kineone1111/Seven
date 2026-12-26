@@ -55,7 +55,6 @@
   #stars.sym { width: auto !important; min-width: 96px; height: 42px; line-height: 42px; padding: 0 24px !important; border-radius: 999px !important; font-size: 16px; letter-spacing: .02em; bottom: calc(100px + env(safe-area-inset-bottom)); }
   #trail-note { position: fixed; top: calc(112px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 14px; letter-spacing: .04em; color: var(--cream); opacity: .6; pointer-events: none; }
   #skip.sym { top: calc(104px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
-  #reset.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: 16px; right: auto; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 16px; opacity: .6; }
   #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
@@ -156,7 +155,6 @@
   <button id="skip" class="btn primary sym" hidden aria-label="Skip the shape">↷</button>
   <button id="help" class="btn primary sym" hidden aria-label="How to play">?</button>
   <button id="retire" class="btn primary sym" hidden aria-label="Retire from this board">⚑</button>
-  <button id="reset" class="btn primary sym" hidden aria-label="Reset this board">↺</button>
 </div>
 <div id="home" hidden>
   <div id="orbs"></div>
@@ -1304,7 +1302,6 @@ function agShowAll() {
   $('help').hidden = idle || agHome;
   $('skip').hidden = !(ag && ag.phase === 'shape' && agMyTurn());
   $('retire').hidden = idle || agHome || !ag || ag.phase === 'done';
-  $('reset').hidden = idle || !ag;
   $('confirm').hidden = !(ag && agMyTurn() && ((ag.phase === 'place' && agPending) || (ag.phase === 'shape' && agSketch)));
   if (ag && $('linger')) $('linger').hidden = true;
   if (ag && $('reach')) $('reach').hidden = true;
@@ -1415,23 +1412,14 @@ $('stars').onclick = startBoard;
 $('skip').onclick = skipShape;
 $('confirm').onclick = confirmMove;
 $('help').onclick = agHelp;
-$('reset').onclick = () => {
+$('retire').onclick = () => {
   if (!ag) return;
-  ask('Reset this board?', 'The board is cleared for both of you, and either of you can start a new one.', 'Reset', false, () => {
+  ask('Retire from this board?', 'The board is cleared for both of you, and either of you can start a new one.', 'Retire', false, () => {
     $('ask').hidden = true;
     agDrag = null; agPending = null; agSketch = null;
     boxed([], [], [agKey()]);
     sendGame({ act: 'reset' });
-    ag = null; agHome = false; agShowAll();
-  });
-};
-$('retire').onclick = () => {
-  if (!ag || ag.phase === 'done') return;
-  ask('Retire from this board?', 'The other person wins this board. Your lights stay where they are.', 'Retire', false, () => {
-    $('ask').hidden = true;
-    agDrag = null; agPending = null; agSketch = null;
-    agGoHome();
-    agAct({ phase: 'done', winner: agOther() }, false);
+    ag = null; agGoHome();
   });
 };
 
