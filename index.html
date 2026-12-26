@@ -1209,37 +1209,53 @@ function lineFrame() {
 
 /* ---------- Games played turn by turn ----------
    Behind ?games=1. One game at a time for the two of you, kept for seven days. Every move is
-   saved, and each one sends one soft notification. Tag: one draws a line, the other crosses it.
-   Echo: the other draws its mirror image across the middle. Hot and cold: one hides a spot and
-   the other searches for it. Snake: you take turns drawing trails. Crossing any trail loses the
-   move, and the first to the distance wins. */
-var ag = null;        // the saved game: { g, began, c, drawer, last, players, stage, trails: [{c, p}], spot, dist, winner, cross }
+   saved, and each one sends one soft notification.
+   Tag: one draws a line, the other crosses it at a steep angle to score, then draws the next line.
+   Echo: the other draws the mirror image across the middle. Three misses end it as a draw.
+   Hot and cold: one hides a spot and the other searches. Two failed searches reveal a faint ring.
+   Snake: turns of two strokes each. Crossing any trail loses the move. First to the distance wins.
+   Any game can be ended with "End it", which picks the leader or ends as a draw. */
+var ag = null;        // the saved game (see agBuild* for fields)
 var agRec = null;     // a move being drawn now: { g, mode, rec, opened }
 var agHide = false;   // waiting for the hider to tap a spot
 var agPrev = null;    // last finger position, for crossings
 var agWarmAt = 0;     // when the warmth last glowed
-var agShown = [];     // trails drawn each frame
-const AG_MS = 7 * 864e5, AG_SNAKE_DIST = 1.6;   // snake: distance to win, in screen widths
+var agTry = null;     // a search in progress: { }
+var agShown = [];     // what's drawn each frame
+const AG_MS = 7 * 864e5, AG_SNAKE_DIST = 1.2, AG_STALE = 3 * 864e5, AG_FAILS = 3, AG_TOL = 0.16;
 const agKey = () => ('game:' + roomKey + ':play').padEnd(26, '.');
 const agNotify = () => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, touch: true }); }).catch(() => {});
 function agPts(p) { const out = []; for (let i = 0; i + 3 < p.length; i += 4) out.push({ x: untiny(p, i), y: untiny(p, i + 2) }); return out; }
+function agPx(pts, flip) { return pts.map(q => ({ x: (flip ? 1 - q.x : q.x) * w, y: q.y * h })); }
 function agBuildShown() {
-  agShown = ag && ag.trails ? ag.trails.map(t => { const pts = agPts(t.p).map(q => ({ x: q.x * w, y: q.y * h, t: T, ramp: t.c })); return { pts, up: 1, fixed: true, size: 1, hue: t.c, side: 0, dim: 1 }; }).filter(m => m.pts.length > 1) : [];
+  const out = [];
+  const add = (pts, colour, dim) => { if (pts.length > 1) out.push({ pts: pts.map(q => ({ x: q.x, y: q.y, t: T, ramp: colour })), up: 1, fixed: true, size: 1, hue: colour, side: 0, dim }); };
+  if (ag && ag.trails) for (const t of ag.trails) add(agPx(agPts(t.p)), t.c, 1);
+  // The one echoing sees a faint mirror to aim for
+  if (ag && ag.g === 'echo' && ag.stage === 'echo' && ag.drawer !== me && ag.trails && ag.trails[0]) add(agPx(agPts(ag.trails[0].p), true), ag.trails[0].c, 0.3);
+  // After two failed searches, the seeker sees a faint ring where the spot is
+  if (ag && ag.g === 'hot' && ag.stage === 'seek' && ag.hider !== me && ag.tries >= 2) {
+    const sp = agPts(ag.spot)[0], r = 0.05 * Math.min(w, h), ring = [];
+    for (let i = 0; i <= 24; i++) ring.push({ x: sp.x * w + Math.cos(i / 24 * TAU) * r, y: sp.y * h + Math.sin(i / 24 * TAU) * r });
+    add(ring, myColour, 0.3);
+  }
+  agShown = out;
 }
-function drawAg() { for (const m of agShown) { m.dim = 1; for (const p of m.pts) p.t = T; drawComet(m); } }
+function drawAg() { for (const m of agShown) { for (const p of m.pts) p.t = T; drawComet(m); } }
 function revealAt(x, y) { bloom(x, y, 60, 220, myColour); rings.push({ x, y, t: T }); buzz([10, 60, 10]); }
-function saveAg(next) { return boxed([{ k: agKey(), v: JSON.stringify(next), until: next.began + AG_MS }]); }
+function saveAg(next) { return boxed([{ k: agKey(), v: JSON.stringify({ ...next, lastAt: Date.now() }), until: next.began + AG_MS }]); }
 function agMyTurn() {
   if (!ag) return false;
-  if (ag.g === 'snake') return ag.last !== me;
+  if (ag.g === 'snake') return (ag.turns % 2 === 0) === (ag.starter === me);
   if (ag.g === 'hot') return ag.hider !== me && ag.stage === 'seek';
+  if (ag.g === 'tag' && ag.stage === 'draw') return ag.drawer === me;
   return ag.drawer !== me;
 }
 function pathPx(pts) { let d = 0; for (let i = 1; i < pts.length; i++) d += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); return d; }
-// Where a path first crosses any trail, or null
-function agCrossing(pts) {
-  for (const t of ag.trails) {
-    const line = agPts(t.p).map(q => ({ x: q.x * w, y: q.y * h }));
+// Where a path first crosses a trail, or null
+function agCrossing(pts, trails) {
+  for (const t of trails) {
+    const line = agPx(agPts(t.p));
     for (let i = 0; i < pts.length - 1; i++) for (let j = 0; j < line.length - 1; j++) {
       const hit = segmentHit(pts[i], pts[i + 1], line[j], line[j + 1]);
       if (hit) return hit;
@@ -1254,29 +1270,38 @@ function segmentHit(p1, p2, a, b) {
   if (d1 * d2 <= 0 && d3 * d4 <= 0 && !(d1 === 0 && d2 === 0)) return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
   return null;
 }
+// True when the finger crosses steeply enough (at least about 45 degrees), not just brushing past
+function steep(p1, p2, a, b) {
+  const fx = p2.x - p1.x, fy = p2.y - p1.y, lx = b.x - a.x, ly = b.y - a.y;
+  const f = Math.hypot(fx, fy), l = Math.hypot(lx, ly);
+  return f > 0 && l > 0 && Math.abs(fx * ly - fy * lx) / (f * l) >= 0.7;
+}
+function agResult(winner) { return winner === me ? 'You won this one' : winner ? `${shownName()} won this one` : 'It’s a draw'; }
 function agShowAll() {
   if (!$('snake')) return;
   const idle = !GAMES_ON || !room || solo || !!ag || !!agRec || agHide;
   $('tag').hidden = $('echo').hidden = $('play').hidden = $('snake').hidden = idle;
-  $('answer').hidden = !(GAMES_ON && !!ag && !agRec && agMyTurn() && (ag.g === 'echo' || ag.g === 'snake'));
-  $('answer').textContent = ag && ag.g === 'echo' ? 'Echo it' : 'Your move';
-  $('stop').hidden = true;
+  const stale = ag && ag.g === 'snake' && Date.now() - (ag.lastAt || 0) > AG_STALE;
+  const turn = GAMES_ON && !!ag && !agRec && agMyTurn();
+  $('answer').hidden = !(turn && (ag.g === 'echo' || ag.g === 'snake' || (ag.g === 'tag' && ag.stage === 'draw')));
+  $('answer').textContent = ag && ag.g === 'echo' ? 'Echo it' : ag && ag.g === 'tag' ? 'Draw the next line' : 'Your move';
+  $('stop').hidden = !(GAMES_ON && !!ag && !agRec && (ag.g !== 'snake' || stale));
+  $('stop').textContent = 'End it';
 }
 function agHint() {
   if (!ag) return;
   if (ag.g === 'hot') say(ag.hider === me ? 'Hidden. Waiting for them to find it.' : `${shownName()} hid something. Put a finger down and search.`, 5);
-  else if (ag.g === 'snake') say(agMyTurn() ? 'Your turn. Draw a stretch.' : 'Waiting for them to draw', 4);
-  else say(agMyTurn() ? (ag.g === 'tag' ? 'Cross their line' : 'Draw the mirror image') : 'Waiting for them', 4);
+  else if (ag.g === 'tag') say(ag.stage === 'draw' ? (agMyTurn() ? 'Draw the next line' : 'Waiting for them to draw') : (agMyTurn() ? 'Cross their line at a steep angle' : 'Waiting for them'), 4);
+  else say(agMyTurn() ? (ag.g === 'echo' ? 'Draw the mirror image' : 'Your turn. Draw a stretch.') : 'Waiting for them', 4);
 }
 async function loadAg() {
   if (!GAMES_ON || solo || !room) return;
   const k = agKey(), a = await boxed([], [k]);
   const d = a && a.got && a.got[k] ? read(a.got[k]) : null;
   if (d && d.stage === 'done') {
-    // The game is over: show where it ended, then clear it so the next one can start
     const at = d.cross ? { x: untiny(d.cross, 0) * w, y: untiny(d.cross, 2) * h } : { x: w / 2, y: h * 0.47 };
     revealAt(at.x, at.y);
-    say(d.winner === me ? 'You won this one' : `${shownName()} won this one`, 5);
+    say(agResult(d.winner), 5);
     ag = null;
     await boxed([], [], [k]);
     return agShowAll();
@@ -1295,13 +1320,14 @@ function startGame(g) {
 }
 function startAnswer() {
   if (!GAMES_ON || !agMyTurn() || agRec) return;
-  agRec = { g: ag.g, mode: ag.g, rec: null, opened: T };
-  say(ag.g === 'echo' ? 'Draw the mirror image' : 'Draw your stretch', 4);
+  const mode = ag.g === 'tag' ? 'tagdraw' : ag.g;
+  agRec = { g: ag.g, mode, rec: null, opened: T };
+  say(ag.g === 'echo' ? 'Draw the mirror image' : ag.g === 'tag' ? 'Draw the next line' : 'Draw your stretch', 4);
   agShowAll();
 }
 function placeAgSpot(x, y) {
   agHide = false;
-  ag = { g: 'hot', began: Date.now(), c: myColour, hider: me, stage: 'seek', spot: tiny(x / w) + tiny(y / h), trails: [], winner: null };
+  ag = { g: 'hot', began: Date.now(), c: myColour, hider: me, stage: 'seek', spot: tiny(x / w) + tiny(y / h), trails: [], tries: 0, winner: null };
   saveAg(ag).then(agNotify);
   agShowAll(); say('Hidden. Waiting for them to search.', 4);
 }
@@ -1310,9 +1336,17 @@ function agEnd(winner, at) {
   const next = { ...ag, stage: 'done', winner, cross: at ? tiny(at.x) + tiny(at.y) : undefined };
   saveAg(next).then(agNotify);
   if (at) revealAt(at.x * w, at.y * h); else revealAt(w / 2, h * 0.47);
-  say(winner === me ? 'You won this one' : `${shownName()} won this one`, 5);
-  ag = null; agRec = null; agPrev = null; agShown = [];
+  say(agResult(winner), 5);
+  ag = null; agRec = null; agPrev = null; agTry = null; agShown = [];
   agShowAll();
+}
+// The leader on points or distance, or null for a draw
+function agLeader() {
+  const scores = ag.g === 'snake' ? ag.dist || {} : ag.score || {};
+  const list = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+  if (!list.length) return null;
+  if (list.length > 1 && list[0][1] === list[1][1]) return null;
+  return list[0][0];
 }
 // Records a move while the finger is down; judges it when the finger lifts
 function agRecordFrame(mine) {
@@ -1327,45 +1361,97 @@ function agRecordFrame(mine) {
   if (T - agRec.opened > 20) { agRec = null; agShowAll(); }
 }
 function agFinishMove(r) {
-  const rec = r.rec, p = rec.map(q => tiny(q.x) + tiny(q.y)).join('');
+  const rec = r.rec, p = rec.map(q => tiny(q.x) + tiny(q.y)).join(''), pts = agPx(rec);
   if (r.mode === 'start') {
-    ag = { g: r.g, began: Date.now(), c: myColour, drawer: me, last: me, players: [me], stage: r.g === 'tag' ? 'cross' : r.g === 'echo' ? 'echo' : 'snake', trails: [{ c: myColour, p }], dist: { [me]: pathPx(rec.map(q => ({ x: q.x * w, y: q.y * h }))) / w }, winner: null };
+    if (r.g === 'snake') {
+      ag = { g: 'snake', began: Date.now(), c: myColour, starter: me, turns: 0, strokes: 1, stage: 'snake', players: [me], trails: [{ c: myColour, p }], dist: { [me]: pathPx(pts) / w }, winner: null };
+    } else {
+      ag = { g: r.g, began: Date.now(), c: myColour, drawer: me, stage: r.g === 'tag' ? 'cross' : 'echo', trails: [{ c: myColour, p }], score: {}, fails: 0, winner: null };
+    }
     agBuildShown(); saveAg(ag).then(agNotify); agShowAll();
     return say('Saved. They’ll see it when they open Seven.', 4);
   }
+  if (r.mode === 'tagdraw') {
+    ag = { ...ag, stage: 'cross', drawer: me, trails: [...ag.trails, { c: myColour, p }] };
+    agBuildShown(); saveAg(ag).then(agNotify); agShowAll();
+    return say('Saved. They’ll cross it when they open Seven.', 4);
+  }
   if (r.mode === 'echo') {
-    const ok = echoMatches(agPts(ag.trails[0].p), rec.map(q => ({ x: q.x * w, y: q.y * h })));
-    if (!ok) { agRec = null; agShowAll(); return say('Not quite. Try again', 3); }
-    return agEnd(me, rec[rec.length >> 1]);
+    const ok = echoMatches(agPts(ag.trails[0].p), pts);
+    if (ok) return agEnd(me, rec[rec.length >> 1]);
+    ag = { ...ag, fails: (ag.fails || 0) + 1 };
+    if (ag.fails >= AG_FAILS) return agEnd(null, null);
+    saveAg(ag); agShowAll();
+    return say('Not quite. Try again', 3);
   }
   if (r.mode === 'snake') {
-    const pts = rec.map(q => ({ x: q.x * w, y: q.y * h })), players = ag.players.includes(me) ? ag.players : [...ag.players, me];
-    const hit = agCrossing(pts);
+    const players = ag.players.includes(me) ? ag.players : [...ag.players, me];
+    const hit = agCrossing(pts, ag.trails);
     if (hit) return agEnd(players.find(q => q !== me), { x: hit.x / w, y: hit.y / h });   // crossing a trail loses the move
     const dist = { ...ag.dist, [me]: (ag.dist[me] || 0) + pathPx(pts) / w };
     if (dist[me] >= AG_SNAKE_DIST) return agEnd(me, null);
-    ag = { ...ag, last: me, players, trails: [...ag.trails, { c: myColour, p }], dist };
-    agBuildShown(); agRec = null; saveAg(ag).then(agNotify); agShowAll();
-    return say('Saved. Waiting for them', 4);
+    // Each turn is two strokes: the first keeps the turn, the second passes it on
+    const done = ag.strokes === 1;
+    ag = { ...ag, players, dist, strokes: done ? 0 : 1, turns: done ? ag.turns + 1 : ag.turns, trails: [...ag.trails, { c: myColour, p }] };
+    agBuildShown(); saveAg(ag).then(agNotify); agShowAll();
+    return say(done ? 'Saved. Waiting for them' : 'Saved. Your second stroke', 4);
   }
 }
-// The one who crosses the tag line: checks each finger step against it
+// The one drawing a mirror: checks the stroke against the echo
+function echoMatches(line, attempt) {
+  const a = resample(agPx(line, true), 20), b = resample(attempt, 20);
+  if (!a.length || !b.length) return false;
+  let sum = 0;
+  for (let i = 0; i < 20; i++) sum += Math.hypot(a[i].x - b[i].x, a[i].y - b[i].y);
+  return sum / 20 < AG_TOL * Math.min(w, h);
+}
+// Evenly spaced points along a path, so two strokes can be compared point by point
+function resample(pts, n) {
+  if (pts.length < 2) return [];
+  const d = [0];
+  for (let i = 1; i < pts.length; i++) d.push(d[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  const total = d[d.length - 1];
+  if (total <= 0) return [];
+  const out = [];
+  let j = 0;
+  for (let k = 0; k < n; k++) {
+    const t = total * k / (n - 1);
+    while (j < d.length - 2 && d[j + 1] < t) j++;
+    const seg = d[j + 1] - d[j] || 1, u = clamp((t - d[j]) / seg, 0, 1);
+    out.push({ x: pts[j].x + (pts[j + 1].x - pts[j].x) * u, y: pts[j].y + (pts[j + 1].y - pts[j].y) * u });
+  }
+  return out;
+}
+// The one crossing the tag line: a steep crossing scores, and they draw the next line
 function agCrossFrame(mine) {
   if (!mine) { agPrev = null; return; }
   const cur = { x: mine[1].x, y: mine[1].y }, prev = agPrev || cur;
   agPrev = cur;
-  const line = agPts(ag.trails[0].p).map(q => ({ x: q.x * w, y: q.y * h }));
+  const line = agPx(agPts(ag.trails[ag.trails.length - 1].p));
   for (let i = 0; i < line.length - 1; i++) {
     const hit = segmentHit(prev, cur, line[i], line[i + 1]);
-    if (hit) return agEnd(me, { x: hit.x / w, y: hit.y / h });
+    if (hit && steep(prev, cur, line[i], line[i + 1])) return agScored(hit);
   }
 }
-// The one searching for a hidden spot: warms as the finger gets closer
+function agScored(hit) {
+  const score = { ...(ag.score || {}), [me]: ((ag.score || {})[me] || 0) + 1 };
+  ag = { ...ag, stage: 'draw', drawer: me, score, cross: tiny(hit.x / w) + tiny(hit.y / h) };
+  agPrev = null;
+  saveAg(ag).then(agNotify);
+  revealAt(hit.x, hit.y); agBuildShown(); agShowAll();
+  say('Crossed it. Now draw the next line for them.', 4);
+}
+// The one searching for a hidden spot: warms as the finger gets closer, and counts failed searches
 function agHotFrame(mine) {
-  if (!mine || ag.stage !== 'seek' || ag.hider === me) return;
+  if (ag.stage !== 'seek' || ag.hider === me) return;
+  if (!mine) {
+    if (agTry) { agTry = null; ag = { ...ag, tries: (ag.tries || 0) + 1 }; saveAg(ag); agBuildShown(); }
+    return;
+  }
+  agTry = agTry || {};
   const m = mine[1], sp = agPts(ag.spot)[0], sx = sp.x * w, sy = sp.y * h, reach = 0.4 * Math.min(w, h);
   const d = Math.hypot(m.x - sx, m.y - sy), heat = clamp(1 - d / reach, 0, 1);
-  if (heat > 0.02 && T - agWarmAt >= 0.15) { agWarmAt = T; bloom(m.x, m.y, Math.round(3 + heat * 12), 25 + heat * 55, myColour); }
+  if (heat > 0.02 && T - agWarmAt >= 0.15) { agWarmAt = T; bloom(m.x, m.y, Math.round(3 + heat * 20), 30 + heat * 80, myColour); }
   if (d < 0.06 * Math.min(w, h)) agEnd(me, sp);
 }
 function agFrame() {
@@ -1374,13 +1460,14 @@ function agFrame() {
   if (agRec) return agRecordFrame(mine);
   if (!ag) return;
   if (ag.g === 'hot') return agHotFrame(mine);
-  if (ag.g === 'tag' && agMyTurn()) agCrossFrame(mine);
+  if (ag.g === 'tag' && ag.stage === 'cross' && ag.drawer !== me) agCrossFrame(mine);
 }
 $('tag').onclick = () => startGame('tag');
 $('echo').onclick = () => startGame('echo');
 $('play').onclick = () => startGame('hot');
 $('snake').onclick = () => startGame('snake');
 $('answer').onclick = startAnswer;
+$('stop').onclick = () => { if (ag) agEnd(agLeader(), null); };
 
 /* ---------- Leaving things for each other ----------
    Your lamp's details can change, for example if you reinstall. Each phone keeps its latest in
