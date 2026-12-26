@@ -1360,7 +1360,7 @@ function onGame(m) {
 // Boards end after seven days, whether or not anyone has moved
 setInterval(() => { if (ag && Date.now() >= ag.began + AG_MS) { ag = null; showReach(); } }, 60000);
 function agHelp() {
-  ask('How to play Seven', 'Take turns placing a move on a glowing square, directly beside a move already on the board. Not diagonally. Join seven of your moves side by side to win. After you confirm a move, leave a trail for seven seconds, or skip it. Yours swirl, theirs stay still. The board lasts seven days.', 'Got it', false, null);
+  ask('How to play Seven', 'Take turns placing a move directly beside a move already on the board. Not diagonally. Join seven of your moves side by side to win. The board lasts seven days.', 'Got it', false, null);
 }
 // Starts a board with the other person's light already in the middle, so your first light goes next to theirs
 function startBoard() {
