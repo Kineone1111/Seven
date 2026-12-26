@@ -140,6 +140,7 @@
   <button id="reach" hidden></button>
   <button id="light" hidden>Let them signal you</button>
   <button id="linger" hidden>Leave a light for later</button>
+  <button id="play" class="btn primary" hidden>Hot and cold</button>
 </div>
 <div id="home" hidden>
   <div id="orbs"></div>
@@ -746,6 +747,8 @@ const taken = () => people.length + invites.length;
 function showReach() {
   $('reachbar').hidden = solo || !room || !!leaving || !!playing || (!together && left.has(roomKey));
   $('linger').hidden = together || !person || !person.who || !mayShare(person);
+  if (!together || !GAMES_ON) hot = null;
+  $('play').hidden = !GAMES_ON || !together || !!hot;
   const alone = !together, busy = T < reaching;
   $('reach').hidden = !(alone && person && person.sub); $('reach').disabled = busy;
   $('reach').textContent = busy ? `Signalling ${shownName()}…` : `Signal ${shownName()}`;
@@ -1038,6 +1041,48 @@ function carryKeep() {
     if (s.length) addToPiece(s, myColour);
   }
 }
+
+/* ---------- Hot and cold ----------
+   Behind ?games=1 while it's being tested. One of you hides a spot by tapping the screen. The
+   other moves a finger to find it, and the light warms as they get closer. Found, the spot
+   blooms on both screens and the game ends. Live only: both phones need to be together. */
+var GAMES_ON = params.has('games');
+var hot = null;   // { role: 'hide'|'seek', await, spot: {x, y} (fractions of the screen), warmAt }
+function sendGame(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'game', g: 'hot', ...o })); }
+function startHot() {
+  if (!GAMES_ON || !together || hot) return;
+  hot = { role: 'hide', await: true, spot: null, warmAt: 0 };
+  sendGame({ act: 'start' });
+  showReach(); say('Tap where you want it hidden', 4);
+}
+function placeSpot(x, y) {
+  hot.spot = { x: x / w, y: y / h }; hot.await = false;
+  sendGame({ act: 'spot', x: hot.spot.x, y: hot.spot.y });
+  showReach(); say('Hidden. Go and find it. Warmer is closer.', 4);
+}
+function onGame(m) {
+  if (!GAMES_ON || m.g !== 'hot') return;
+  if (m.act === 'start') { hot = { role: 'seek', await: false, spot: null, warmAt: 0 }; showReach(); say('Waiting for it to be hidden…', 3); }
+  else if (m.act === 'spot' && hot && hot.role === 'seek') { hot.spot = { x: m.x, y: m.y }; say('Go and find it', 3); }
+  else if (m.act === 'found' && hot) { revealHot(hot.spot); hot = null; showReach(); }
+}
+function revealHot(spot) {
+  if (!spot) return;
+  const x = spot.x * w, y = spot.y * h;
+  bloom(x, y, 60, 220, myColour); rings.push({ x, y, t: T }); buzz([10, 60, 10]);
+  say('Found it', 4);
+}
+function hotWarmth() {
+  if (T - hot.warmAt < 0.15) return;
+  const mine = [...comets].find(([k, m]) => /^L\d/.test(k) && !m.up);
+  if (!mine) return;
+  const m = mine[1], sx = hot.spot.x * w, sy = hot.spot.y * h, reach = 0.4 * Math.min(w, h);
+  const d = Math.hypot(m.x - sx, m.y - sy), heat = clamp(1 - d / reach, 0, 1);
+  hot.warmAt = T;
+  if (heat > 0.02) bloom(m.x, m.y, Math.round(3 + heat * 12), 25 + heat * 55, myColour);
+  if (d < 0.06 * Math.min(w, h)) { sendGame({ act: 'found' }); revealHot(hot.spot); hot = null; showReach(); }
+}
+$('play').onclick = startHot;
 
 /* ---------- Leaving things for each other ----------
    Your lamp's details can change, for example if you reinstall. Each phone keeps its latest in
@@ -1596,6 +1641,7 @@ function connect() {
       showReach(); }
     else if (m.type === 'hello') onHello(m.who, paint(m.colour));
     else if (m.type === 'card') onCard(m.card);
+    else if (m.type === 'game') onGame(m);
     else if (m.type === 'full') { full = true; say('This room already has two people.'); }
     else if (m.type === 'left') { dropRemote(); together = false; here = ''; showReach(); say(person ? `${shownName()} has left` : 'They have left', 5.5); }
     else if (m.type === 'down') { touch(key, m.x * w, m.y * h); }
@@ -1627,6 +1673,7 @@ function send(type, id, x, y) {
 /* ---------- Touch ---------- */
 const moved = new Set();
 c.addEventListener('pointerdown', e => {
+  if (hot && hot.role === 'hide' && hot.await) return placeSpot(e.clientX, e.clientY);
   try { c.setPointerCapture(e.pointerId); } catch (err) {}
   touch('L' + e.pointerId, e.clientX, e.clientY);
   send('down', e.pointerId, e.clientX, e.clientY);
@@ -1680,6 +1727,7 @@ function frame(now) {
   else if (atHome) homeFingers();
   if (leaving) keepTouch();
   if (carrying) carryKeep();
+  if (hot && hot.role === 'seek' && hot.spot) hotWarmth();
   if (playing) playTouch();
   weather(dt);
   updateComets(dt);
