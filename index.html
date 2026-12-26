@@ -1397,14 +1397,14 @@ function confirmMove() {
   if (ag.phase === 'shape' && agSketch) {
     const shape = { c: myColour, p: agSketch.p, at: Date.now() };
     agSketch = null;
-    agHome = true;
+    agHome = !together;   // home, unless they're here now, in which case you stay and play
     agAct({ phase: 'place', shape }, true);
   }
 }
 function skipShape() {
   if (!ag || ag.phase !== 'shape' || !agMyTurn()) return;
   agSketch = null;
-  agHome = true;
+  agHome = !together;
   agAct({ phase: 'place', shape: null }, true);
 }
 $('stars').onclick = startBoard;
