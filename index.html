@@ -835,6 +835,11 @@ function ask(title, text, yes, withName, action) {
   onYes = action; $('ask').hidden = false; $('ask').classList.remove('soft');
 }
 $('ask-yes').onclick = () => { if (onYes) onYes(); else $('ask').hidden = true; };
+// When the keyboard opens, the dialog shrinks to the space above it, so its button stays on screen
+if (window.visualViewport) {
+  const fitAsk = () => { const a = $('ask'); a.style.top = visualViewport.offsetTop + 'px'; a.style.height = visualViewport.height + 'px'; };
+  visualViewport.addEventListener('resize', fitAsk); visualViewport.addEventListener('scroll', fitAsk);
+}
 $('light').onclick = () => {
   if (lamp) { giveLamp(); showReach(); say('Your lamp is on', 3); return; }
   askLamp('', '', '', () => { giveLamp(); showReach(); say('Your lamp is on', 5.5); }, person && nameOf(person));
@@ -1371,6 +1376,9 @@ async function loadAg() {
   // Someone else's new board is only shown to you once its first light is down
   const shown = d && d.began + AG_MS > Date.now() && (d.starter === me || d.stones.length > 1 || d.phase === 'done');
   ag = shown ? d : null;
+  // Creating an invite goes straight to placing the first light, without the empty Play screen
+  const f0 = read(store.get('ft-first') || '');
+  if (!ag && f0 && f0.room === room && !together) startBoard();
   // A new trail from the other person plays for seven seconds from when it arrives, not from their phone's clock
   if (ag && ag.shape && ag.shape.by !== me) { const sig = JSON.stringify(ag.shape); if (agShapeSig && sig !== agShapeSig) ag.shape.at = Date.now(); agShapeSig = sig; }
   agCheckWin();
