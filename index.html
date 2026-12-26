@@ -54,7 +54,6 @@
   .sym { position: fixed !important; left: 50%; transform: translateX(-50%); bottom: calc(34px + env(safe-area-inset-bottom)); width: 58px !important; height: 58px; border-radius: 50% !important; padding: 0 !important; font-size: 24px; line-height: 58px; text-align: center; z-index: 2; }
   #trail-note { position: fixed; top: calc(112px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 14px; letter-spacing: .04em; color: var(--cream); opacity: .6; pointer-events: none; }
   #skip.sym { top: calc(104px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
-  #swatch.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: 16px; right: auto; transform: none; width: 28px !important; height: 28px; border: 1px solid var(--border); padding: 0 !important; }
   #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
@@ -155,7 +154,6 @@
   <button id="skip" class="btn primary sym" hidden aria-label="Skip the shape">↷</button>
   <button id="help" class="btn primary sym" hidden aria-label="How to play">?</button>
   <button id="retire" class="btn primary sym" hidden aria-label="Retire from this board">⚑</button>
-  <button id="swatch" class="btn primary sym" hidden aria-label="Change your light colour"></button>
 </div>
 <div id="home" hidden>
   <div id="orbs"></div>
@@ -1084,7 +1082,7 @@ function agPalette() {
   for (let n = 0; n < COLOURS.length; n++) if (n !== myColour && n !== theirColour) list.push(n);
   return list.slice(0, 1 + gomokuWins());
 }
-function agColour() { const pal = agPalette(); return pal[Number(store.get('ft-gomoku-pick') || 0) % pal.length]; }
+function agColour() { const pal = agPalette(); return pal[pal.length - 1]; }
 // Winning on this device unlocks a colour once per board, and celebrates it
 function agCheckWin() {
   if (!ag || ag.phase !== 'done' || ag.winner !== me || store.get('ft-won-' + ag.began)) return;
@@ -1097,13 +1095,7 @@ function agCelebrate(c) {
   const g = agGeom(), x = w / 2, y = g.top + ((g.y1 - g.y0 + 1) * g.cell) / 2;
   for (let k = 0; k < 4; k++) setTimeout(() => bloom(x + rand(-40, 40), y + rand(-40, 40), 40, 260, c), k * 260);
   buzz([20, 60, 20, 60, 30]);
-  ask('A new colour', `You won, so ${COLOURS[c]} is now one of your lights. Tap the colour button on the board to choose it.`, 'Nice', false, null);
-}
-// Tapping the colour button moves to the next colour you've unlocked
-function agNextColour() {
-  const pal = agPalette();
-  if (pal.length < 2) return say('Win a board to unlock another colour', 3);
-  store.set('ft-gomoku-pick', String((Number(store.get('ft-gomoku-pick') || 0) + 1) % pal.length)); buzz(8); agShowAll();
+  ask('A new colour', `You won, so your lights are now ${COLOURS[c]}.`, 'Nice', false, null);
 }
 
 // The board as it is now: starts at five squares, grows to keep two empty squares around every light
@@ -1237,7 +1229,8 @@ function drawAg() {
       agGlowing().forEach(q => {
         if (agPending && q.x === agPending.x && q.y === agPending.y) return;
         const c = agCentre(g, q.x, q.y), tw = 0.4 + 0.2 * Math.sin(T * 1.4 + q.x * 2 + q.y);
-        stamp(rampAt(RAMPS[myColour], 0.6), c.x, c.y, g.cell * 0.11, Math.min(1, tw + 0.25));
+        const open = ag.stones.length === 1;
+        stamp(rampAt(RAMPS[myColour], open ? 0.9 : 0.6), c.x, c.y, g.cell * (open ? 0.16 : 0.11), open ? 1 : Math.min(1, tw + 0.25));
       });
     }
     ag.stones.forEach((s, k) => {
@@ -1307,8 +1300,6 @@ function agShowAll() {
   $('help').hidden = idle || agHome;
   $('skip').hidden = !(ag && ag.phase === 'shape' && agMyTurn());
   $('retire').hidden = idle || agHome || !ag || ag.phase === 'done';
-  $('swatch').hidden = idle || agHome || !ag;
-  if (ag) $('swatch').style.background = `rgb(${RAMPS[agColour()][2]})`;
   $('confirm').hidden = !(ag && agMyTurn() && ((ag.phase === 'place' && agPending) || (ag.phase === 'shape' && agSketch)));
   if (ag && $('linger')) $('linger').hidden = true;
   if (ag && $('reach')) $('reach').hidden = true;
@@ -1415,7 +1406,6 @@ $('stars').onclick = startBoard;
 $('skip').onclick = skipShape;
 $('confirm').onclick = confirmMove;
 $('help').onclick = agHelp;
-$('swatch').onclick = agNextColour;
 $('retire').onclick = () => {
   if (!ag || ag.phase === 'done') return;
   ask('Retire from this board?', 'The other person wins this board. Your lights stay where they are.', 'Retire', false, () => {
