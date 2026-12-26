@@ -21,6 +21,7 @@ const FILES = {
   '/icon-432.png': 'image/png',
   '/splash.png': 'image/png',
   '/icon-512.png': 'image/png',
+  '/badge-96.png': 'image/png',
   '/apple-touch-icon.png': 'image/png',
   '/solo-chords.html': 'text/html; charset=utf-8'
 };

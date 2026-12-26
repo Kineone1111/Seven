@@ -23,7 +23,7 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   const page = e.request.mode === 'navigate' && u.pathname === '/';
-  if (!page && !/^\/(jost\.woff2|icon-\d+\.png|apple-touch-icon\.png)$/.test(u.pathname)) return;
+  if (!page && !/^\/(jost\.woff2|icon-\d+\.png|badge-\d+\.png|apple-touch-icon\.png)$/.test(u.pathname)) return;
   const key = page ? '/' : u.pathname + u.search;
   e.respondWith((async () => {
     const mine = await caches.match(key, { cacheName: 'seven' });
@@ -44,7 +44,7 @@ const run = async (store, mode, fn) => {
   return new Promise((ok, no) => { const q = fn(d.transaction(store, mode).objectStore(store)); q.onsuccess = () => ok(q.result); q.onerror = e => { e.preventDefault(); no(q.error); }; });
 };
 const show = (title, body, room, extra) => self.registration.showNotification(title, {
-  body, icon: 'icon-192.png?v=3', tag: 'seven-' + room, vibrate: [12, 80, 12], data: { room }, ...extra
+  body, badge: 'badge-96.png?v=1', tag: 'seven-' + room, vibrate: [12, 80, 12], data: { room }, ...extra
 });
 
 async function arrived(d) {
