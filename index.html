@@ -1207,12 +1207,14 @@ function agWisp(x1, y1, x2, y2, seed, amp, dim) {
 }
 // Yours swirl, two arms turning together. Theirs is a still ring, so the two read differently at a glance
 function agDrawStone(c, cell, colour, mine, last, k) {
-  // A glowing orb, like the ones on the home screen. Yours is brighter than theirs.
-  const a = mine ? 1 : 0.8;
-  stamp(rampAt(RAMPS[colour], 0.5), c.x, c.y, cell * 0.95, 0.22 * a);
-  stamp(rampAt(RAMPS[colour], 0.6), c.x, c.y, cell * 0.62, 0.4 * a);
-  stamp(rampAt(RAMPS[colour], 0.35), c.x, c.y, cell * 0.4, 0.85 * a);
-  stamp(rampAt(RAMPS[colour], 0.1), c.x, c.y, cell * 0.2, a);
+  // A glowing orb, like the ones on the home screen. Yours is bigger. Theirs breathes like the home screen does when they're here
+  const here = !mine && person && online.has(person.room);
+  const breath = here ? 1 + 0.09 * (0.5 - 0.5 * Math.cos(T * TAU / 2.4)) : 1;
+  const z = (mine ? 1.35 : 1) * breath, a = mine || here ? 1 : 0.8;
+  stamp(rampAt(RAMPS[colour], 0.5), c.x, c.y, cell * 0.95 * z, 0.22 * a);
+  stamp(rampAt(RAMPS[colour], 0.6), c.x, c.y, cell * 0.62 * z, 0.4 * a);
+  stamp(rampAt(RAMPS[colour], 0.35), c.x, c.y, cell * 0.4 * z, 0.85 * a);
+  stamp(rampAt(RAMPS[colour], 0.1), c.x, c.y, cell * 0.2 * z, a);
   if (last) drawComet(agRing(c.x, c.y, cell * 0.46, colour, 0.2));
 }
 // A sparse, slowly twinkling sky behind the board
@@ -1239,7 +1241,7 @@ function drawAg() {
   if (agVis > 0.002) {
     // Grid corners, drawn as stars
     for (let i = 0; i <= cols; i++) for (let j = 0; j <= rows; j++) {
-      stamp(rampAt(RAMPS[myColour], 0.7), g.left + i * g.cell, g.top + j * g.cell, g.cell * 0.06, 1);
+      stamp(rampAt(RAMPS[myColour], 0.9), g.left + i * g.cell, g.top + j * g.cell, g.cell * 0.085, 1);
     }
     // When a step begins for you, the ghosts turn once and then rest
     const key = ag.phase + ':' + ag.stones.length + ':' + ag.turn;
