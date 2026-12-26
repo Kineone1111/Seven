@@ -143,8 +143,10 @@
   <button id="reach" hidden></button>
   <button id="light" hidden>Let them signal you</button>
   <button id="linger" hidden>Leave a light for later</button>
-  <button id="stars" class="btn primary" hidden>Constellation</button>
-  <button id="stop" class="btn primary" hidden>Stop</button>
+  <button id="stars" class="btn primary" hidden>Gomoku</button>
+  <button id="skip" class="btn primary" hidden>Skip the shape</button>
+  <button id="help" class="btn primary" hidden>How to play</button>
+  <button id="stop" class="btn primary" hidden>Clear the board</button>
 </div>
 <div id="home" hidden>
   <div id="orbs"></div>
@@ -1045,87 +1047,106 @@ function carryKeep() {
   }
 }
 
-/* ---------- Constellation ----------
-   One sky for the two of you, built a move at a time and kept for seven days. A tap places a star.
-   A drag from one star to another joins them, unless the new line would cross one already drawn.
-   Turns alternate, and nobody wins. Each move is saved and sends one soft notification. */
+/* ---------- Gomoku ----------
+   Take turns placing a light on the board. First to five in a row, across, down or diagonally, wins.
+   Each turn has two steps, shown one at a time: place a light, then draw a light shape (or skip it).
+   The board starts at nine squares across and grows as play reaches its edge. Saved for seven days. */
 var GAMES_ON = true;
-var ag = null;          // the saved sky: { g: 'stars', began, starter, turn, stars: [{ x, y, c, who }], lines: [[a, b, c]], lastAt }
-var agDrag = null;      // a finger that may be joining two stars: { id, x0, y0, x, y, from, moved }
-var agShown = [];       // what's drawn each frame
-const AG_MS = 7 * 864e5, AG_MAX_STARS = 40, AG_STAR_R = 0.05;
-const agKey = () => ('game:' + roomKey + ':stars').padEnd(26, '.');
+var ag = null;          // { g: 'gomoku', began, starter, turn, phase: 'place'|'shape'|'done', stones: [{ x, y, c, who }], shapes: [{ c, p }], winner, lastAt }
+var agDrag = null;      // a finger on the board: { id, x0, y0, x, y, moved, path }
+var agShown = [];       // the light shapes, rebuilt when they change
+const AG_MS = 7 * 864e5, AG_MIN = 4, AG_PAD = 2, AG_MAX_STONES = 169, AG_SHAPE_MAX = 240;
+const agKey = () => ('game:' + roomKey + ':gomoku').padEnd(26, '.');
 const agNotify = () => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, touch: true }); }).catch(() => {});
 function saveAg(next) { return boxed([{ k: agKey(), v: JSON.stringify({ ...next, lastAt: Date.now() }), until: next.began + AG_MS }]); }
-function sendGame(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'game', g: 'stars', ...o })); }
-const agMyTurn = () => !!ag && ag.turn === me;
-const agPt = s => ({ x: s.x * w, y: s.y * h });
-// The star under a point, or -1
-function agStarAt(p) {
-  const r = AG_STAR_R * Math.min(w, h);
-  if (!ag) return -1;
-  for (let i = 0; i < ag.stars.length; i++) if (Math.hypot(agPt(ag.stars[i]).x - p.x, agPt(ag.stars[i]).y - p.y) < r) return i;
-  return -1;
+function sendGame(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'game', g: 'gomoku', ...o })); }
+const agMyTurn = () => !!ag && ag.phase !== 'done' && ag.turn === me;
+const agOther = () => person && person.who;
+
+// The board as it is now: its squares, and where each one sits on the screen
+function agBounds() {
+  const xs = ag ? ag.stones.map(s => s.x) : [], ys = ag ? ag.stones.map(s => s.y) : [];
+  return {
+    x0: Math.min(-AG_MIN, ...xs.map(x => x - AG_PAD)), x1: Math.max(AG_MIN, ...xs.map(x => x + AG_PAD)),
+    y0: Math.min(-AG_MIN, ...ys.map(y => y - AG_PAD)), y1: Math.max(AG_MIN, ...ys.map(y => y + AG_PAD))
+  };
 }
-// True when a new line between two stars would cross a line already drawn (lines that share a star don't count)
-function agCrosses(a, b) {
-  const pa = agPt(ag.stars[a]), pb = agPt(ag.stars[b]);
-  return ag.lines.some(([i, j]) => {
-    if (i === a || i === b || j === a || j === b) return false;
-    return !!segmentHit(pa, pb, agPt(ag.stars[i]), agPt(ag.stars[j]));
+function agGeom() {
+  const b = agBounds(), cols = b.x1 - b.x0 + 1, rows = b.y1 - b.y0 + 1;
+  const top = h * 0.2, areaH = h * 0.6, cell = Math.min(w * 0.9 / cols, areaH / rows, 64);
+  return { ...b, cell, left: (w - cols * cell) / 2, top: top + (areaH - rows * cell) / 2 };
+}
+const agCentre = (g, i, j) => ({ x: g.left + (i - g.x0 + 0.5) * g.cell, y: g.top + (j - g.y0 + 0.5) * g.cell });
+// The square under a point, or null if it's off the board
+function agSquareAt(px, py) {
+  const g = agGeom(), i = Math.floor((px - g.left) / g.cell) + g.x0, j = Math.floor((py - g.top) / g.cell) + g.y0;
+  return i >= g.x0 && i <= g.x1 && j >= g.y0 && j <= g.y1 ? { x: i, y: j } : null;
+}
+function agStoneAt(x, y) { return ag ? ag.stones.find(s => s.x === x && s.y === y) || null : null; }
+// True if the newest light makes five in a row for whoever placed it
+function agWins(x, y, who) {
+  return [[1, 0], [0, 1], [1, 1], [1, -1]].some(([dx, dy]) => {
+    let n = 1;
+    for (const sign of [1, -1]) for (let k = 1; k < 5; k++) {
+      const s = ag.stones.find(q => q.x === x + sign * dx * k && q.y === y + sign * dy * k);
+      if (!s || s.who !== who) break;
+      n++;
+    }
+    return n >= 5;
   });
-}
-// Where two segments meet, or null
-function segmentHit(p1, p2, a, b) {
-  const d = (s, e, c) => (c.y - s.y) * (e.x - s.x) - (e.y - s.y) * (c.x - s.x);
-  const d1 = d(a, b, p1), d2 = d(a, b, p2), d3 = d(p1, p2, a), d4 = d(p1, p2, b);
-  if (d1 * d2 <= 0 && d3 * d4 <= 0 && !(d1 === 0 && d2 === 0)) return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
-  return null;
 }
 function agBuildShown() {
   const out = [];
-  const add = (pts, colour, dim) => { if (pts.length > 1) out.push({ pts: pts.map(q => ({ x: q.x, y: q.y, t: T, ramp: colour })), up: 1, fixed: true, size: 1, hue: colour, side: 0, dim }); };
-  if (ag) {
-    for (const [a, b, c] of ag.lines) if (ag.stars[a] && ag.stars[b]) add([agPt(ag.stars[a]), agPt(ag.stars[b])], c, 0.6);
-    for (const s of ag.stars) { const p = agPt(s); add([p, { x: p.x + 0.6, y: p.y + 0.6 }], s.c, 1); }
+  if (ag) for (const sh of ag.shapes) {
+    const pts = sh.p.map(q => ({ x: q[0] * w, y: q[1] * h, t: T, ramp: sh.c }));
+    if (pts.length > 1) out.push({ pts, up: 1, fixed: true, size: 1, hue: sh.c, side: 0, dim: 0.8 });
   }
   agShown = out;
 }
+function agRing(cx, cy, r, colour, dim) {
+  const pts = [];
+  for (let i = 0; i <= 28; i++) pts.push({ x: cx + Math.cos(i / 28 * TAU) * r, y: cy + Math.sin(i / 28 * TAU) * r, t: T, ramp: colour });
+  return { pts, up: 1, fixed: true, size: 1, hue: colour, side: 0, dim };
+}
 function drawAg() {
+  if (!ag) return;
+  const g = agGeom();
+  // The grid: faint lines between the squares, redrawn each frame so it follows the board's size
+  for (let i = g.x0; i <= g.x1 + 1; i++) drawComet({ pts: [{ x: g.left + (i - g.x0) * g.cell, y: g.top, t: T, ramp: myColour }, { x: g.left + (i - g.x0) * g.cell, y: g.top + (g.y1 - g.y0 + 1) * g.cell, t: T, ramp: myColour }], up: 1, fixed: true, size: 1, hue: myColour, side: 0, dim: 0.22 });
+  for (let j = g.y0; j <= g.y1 + 1; j++) drawComet({ pts: [{ x: g.left, y: g.top + (j - g.y0) * g.cell, t: T, ramp: myColour }, { x: g.left + (g.x1 - g.x0 + 1) * g.cell, y: g.top + (j - g.y0) * g.cell, t: T, ramp: myColour }], up: 1, fixed: true, size: 1, hue: myColour, side: 0, dim: 0.22 });
+  // Lights
+  for (const s of ag.stones) { const c = agCentre(g, s.x, s.y); drawComet(agRing(c.x, c.y, g.cell * 0.28, s.c, 1)); }
   for (const m of agShown) { for (const p of m.pts) p.t = T; drawComet(m); }
-  // While joining, a faint line follows the finger from the star it started on
-  if (agDrag && agDrag.moved && agDrag.from >= 0 && ag && ag.stars[agDrag.from]) {
-    const from = agPt(ag.stars[agDrag.from]);
-    drawComet({ pts: [{ x: from.x, y: from.y, t: T, ramp: myColour }, { x: agDrag.x, y: agDrag.y, t: T, ramp: myColour }], up: 1, fixed: true, size: 1, hue: myColour, side: 0, dim: 0.5 });
+  // The shape being drawn right now
+  if (agDrag && agDrag.moved && ag.phase === 'shape' && agMyTurn() && agDrag.path.length > 1) {
+    drawComet({ pts: agDrag.path.map(q => ({ x: q.x, y: q.y, t: T, ramp: myColour })), up: 1, fixed: true, size: 1, hue: myColour, side: 0, dim: 0.6 });
   }
 }
-// Sends a move, passes the turn to them, and saves the sky
-function agAct(next) {
-  ag = { ...ag, ...next, turn: person && person.who };
-  agBuildShown(); saveAg(ag).then(agNotify); sendGame({ act: 'move' }); agShowAll();
+// Sends the move, passes the turn if it's finished, and saves
+function agAct(next, passTurn) {
+  ag = { ...ag, ...next, turn: passTurn ? agOther() : ag.turn };
+  agBuildShown(); saveAg(ag).then(() => { if (passTurn || ag.phase === 'done') agNotify(); }); sendGame({ act: 'move' }); agShowAll();
 }
-function agHint() {
-  if (!ag) return;
-  agPrompt();
-}
-function agShowAll() {
-  if (!$('stars')) return;
-  $('stars').hidden = !GAMES_ON || !room || solo || !!ag;
-  $('stop').hidden = !ag;
-  $('stop').textContent = 'Clear the sky';
-  agPrompt();
-}
-// A line that stays on screen while a sky is open, saying whose move it is and what to do
 function agPrompt() {
   const el = $('sky-hint');
   if (!el) return;
   if (!ag) { el.hidden = true; return; }
-  const none = !ag.stars.length;
-  el.textContent = agMyTurn()
-    ? (none ? 'Your move. Tap anywhere to place the first star.'
-            : 'Your move. Tap for a new star, or drag from one star to another to join them.')
-    : `Waiting for ${shownName()} to add to the sky.`;
+  let text;
+  if (ag.phase === 'done') text = ag.winner === me ? 'Five in a row. You win. Clear the board to play again.' : `Five in a row. ${shownName()} wins. Clear the board to play again.`;
+  else if (ag.phase === 'place') text = agMyTurn() ? (ag.stones.length ? 'Your move. Tap a square to place a light.' : 'Your move. Tap a square to place the first light.') : `Waiting for ${shownName()} to place a light.`;
+  else text = agMyTurn() ? 'Now draw a light shape on the board, or tap Skip.' : `Waiting for ${shownName()} to draw a light shape.`;
+  el.textContent = text;
   el.hidden = false;
+}
+function agShowAll() {
+  if (!$('stars')) return;
+  const idle = !GAMES_ON || !room || solo;
+  $('stars').hidden = idle || !!ag;
+  $('help').hidden = idle;
+  $('stop').hidden = !ag;
+  $('stop').textContent = 'Clear the board';
+  $('skip').hidden = !(ag && ag.phase === 'shape' && agMyTurn());
+  agPrompt();
 }
 async function loadAg() {
   if (!GAMES_ON || solo || !room) return;
@@ -1134,60 +1155,78 @@ async function loadAg() {
   ag = d && d.began + AG_MS > Date.now() ? d : null;
   agDrag = null;
   agBuildShown();
-  if (ag) agHint();
   agShowAll();
 }
 function onGame(m) {
-  if (!GAMES_ON || m.g !== 'stars') return;
+  if (!GAMES_ON || m.g !== 'gomoku') return;
   loadAg();
 }
-function startSky() {
-  if (!GAMES_ON || ag || !room || solo) return;
-  ag = { g: 'stars', began: Date.now(), starter: me, turn: me, stars: [], lines: [] };
-  agBuildShown(); saveAg(ag).then(agNotify); sendGame({ act: 'start' }); agShowAll();
+function agHelp() {
+  ask('How to play Gomoku', 'Take turns placing a light on the board. Five in a row, across, down or diagonally, wins. Each turn has two steps, one at a time: place a light, then draw a light shape on the board, or skip it. The board grows as play reaches its edge.', 'Got it', false, null);
 }
-// Clears the sky for both of you
-function clearSky() {
+function startBoard() {
+  if (!GAMES_ON || ag || !room || solo) return;
+  ag = { g: 'gomoku', began: Date.now(), starter: me, turn: me, phase: 'place', stones: [], shapes: [] };
+  agBuildShown(); saveAg(ag); sendGame({ act: 'start' }); agShowAll();
+  if (!store.get('ft-gomoku-seen')) { store.set('ft-gomoku-seen', '1'); agHelp(); }
+}
+// Clears the board for both of you
+function clearBoard() {
   if (!ag) return;
   sendGame({ act: 'stop' });
   boxed([], [], [agKey()]);
   ag = null; agDrag = null; agShown = [];
   agShowAll();
-  say('The sky is cleared. Start a new one whenever you like', 4);
 }
-// Finger down: remember where it started, in case it becomes a join
 function agDown(e) {
-  if (!ag) return;
-  if (!agMyTurn()) return say('Waiting for them to add to the sky', 2);
+  if (!ag || !agMyTurn()) return;
   const p = { x: e.clientX, y: e.clientY };
-  agDrag = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, from: agStarAt(p), moved: false };
+  agDrag = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, moved: false, path: [p] };
 }
 function agMove(e) {
   if (!agDrag || e.pointerId !== agDrag.id) return;
   agDrag.x = e.clientX; agDrag.y = e.clientY;
   if (Math.hypot(agDrag.x - agDrag.x0, agDrag.y - agDrag.y0) > 10) agDrag.moved = true;
+  if (ag && ag.phase === 'shape' && agDrag.moved) {
+    const last = agDrag.path[agDrag.path.length - 1];
+    if (agDrag.path.length < AG_SHAPE_MAX && Math.hypot(agDrag.x - last.x, agDrag.y - last.y) > 4) agDrag.path.push({ x: agDrag.x, y: agDrag.y });
+  }
 }
-// Finger up: a tap places a star, and a drag between two stars joins them
 function agUp(e) {
   const d = agDrag;
   if (!d || e.pointerId !== d.id) return;
   agDrag = null;
   if (!ag || !agMyTurn()) return;
-  const p = { x: e.clientX, y: e.clientY };
-  if (!d.moved) {
-    if (d.from >= 0) return say('Drag from one star to another to join them', 3);
-    if (ag.stars.length >= AG_MAX_STARS) return say('The sky is full. Clear it to start again', 3);
-    return agAct({ stars: [...ag.stars, { x: Math.round(p.x / w * 1e4) / 1e4, y: Math.round(p.y / h * 1e4) / 1e4, c: myColour, who: me }] });
+  if (ag.phase === 'place') {
+    if (d.moved) return say('Tap a square to place a light', 2);
+    const sq = agSquareAt(e.clientX, e.clientY);
+    if (!sq) return say('Tap inside the board', 2);
+    if (agStoneAt(sq.x, sq.y)) return say('That square is taken', 2);
+    const stone = { x: sq.x, y: sq.y, c: myColour, who: me };
+    const stones = [...ag.stones, stone];
+    const cur = ag;
+    ag = { ...ag, stones };
+    const g = agGeom(), c = agCentre(g, sq.x, sq.y);
+    bloom(c.x, c.y, 60, 220, myColour); buzz([10, 60, 10]);
+    if (agWins(sq.x, sq.y, me)) return agAct({ phase: 'done', winner: me }, false);
+    if (stones.length >= AG_MAX_STONES) return agAct({ phase: 'done', winner: null }, false);
+    ag = cur;
+    return agAct({ stones, phase: 'shape' }, false);
   }
-  if (d.from < 0) return;
-  const to = agStarAt(p);
-  if (to < 0 || to === d.from) return say('Drag to another star to join them', 2);
-  if (ag.lines.some(([a, b]) => (a === d.from && b === to) || (a === to && b === d.from))) return say('Already joined', 2);
-  if (agCrosses(d.from, to)) return say('That would cross a line. Join another pair', 3);
-  agAct({ lines: [...ag.lines, [d.from, to, myColour]] });
+  if (ag.phase === 'shape') {
+    if (!d.moved || d.path.length < 4) return say('Draw a shape, or tap Skip', 2);
+    const p = d.path.map(q => [Math.round(q.x / w * 1e3) / 1e3, Math.round(q.y / h * 1e3) / 1e3]);
+    return agAct({ phase: 'place', shapes: [...ag.shapes, { c: myColour, p }] }, true);
+  }
 }
-$('stars').onclick = startSky;
-$('stop').onclick = clearSky;
+function skipShape() {
+  if (!ag || ag.phase !== 'shape' || !agMyTurn()) return;
+  agAct({ phase: 'place' }, true);
+}
+$('stars').onclick = startBoard;
+$('stop').onclick = clearBoard;
+$('skip').onclick = skipShape;
+$('help').onclick = agHelp;
 
 /* ---------- Leaving things for each other ----------
    Your lamp's details can change, for example if you reinstall. Each phone keeps its latest in
