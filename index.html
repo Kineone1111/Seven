@@ -313,6 +313,7 @@ function vert(x, y, u, v, crisp, col, a) {
 }
 // A round light. crisp 0 = pure glow, 1 = a clean bright disc with a halo
 function stamp(col, x, y, r, a, crisp = 0) {
+  a *= fadeMul;
   if (a < 0.004 || vn + 6 > MAX_VERTS) return;
   for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]]) vert(x + u * r, y + v * r, u, v, crisp, col, a);
 }
@@ -540,7 +541,7 @@ function drawComet(m) {
     if (seg < 0.5 && i > 1) continue;
     for (let j = 0; j < cuts; j++) {
       const f = j / cuts, age = clamp((T - (b.t + (a.t - b.t) * f)) / TAIL_SECONDS, 0, 1), left = 1 - age;
-      q.push({ x: spline(n.x, b.x, a.x, z.x, f), y: spline(n.y, b.y, a.y, z.y, f), a: left ** 1.25 * (m.dim ?? 1),
+      q.push({ x: spline(n.x, b.x, a.x, z.x, f), y: spline(n.y, b.y, a.y, z.y, f), a: left ** 1.25 * (m.dim ?? 1) * fadeMul,
         r: HEAD_SIZE * m.size * (0.12 + 0.88 * left ** 2.1) * 2, col: rampAt(RAMPS[b.ramp], 0.06 + age * 1.05) });
     }
   }
@@ -1064,7 +1065,8 @@ var ag = null;          // { g: 'gomoku', began, starter, turn, phase: 'place'|'
 var agDrag = null;      // a finger on the board: { id, x0, y0, x, y, moved, path, t0 }
 var agPending = null;   // a square chosen but not yet confirmed: { x, y }
 var agSketch = null;    // a trail drawn but not yet submitted: { p, at }
-var agTurnKey = '', agTurnAt = 0;   // when the current step began, so the ghosts can turn once
+var agTurnKey = '', agTurnAt = 0;
+var agVis = 0, agPendingAt = 0, fadeMul = 1;   // board fade (0 to 1), when the pending light started, and the fade multiplier used by stamp and drawComet   // when the current step began, so the ghosts can turn once
 const AG_MS = 7 * 864e5, AG_TRAIL_MS = 7000, AG_LO = -2, AG_HI = 2, AG_PAD = 2, AG_MAX_STONES = 169, AG_TRAIL_MAX = 120;
 const agKey = () => ('game:' + roomKey + ':gomoku').padEnd(26, '.');
 const agNotify = () => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, touch: true }); }).catch(() => {});
@@ -1178,27 +1180,38 @@ function agTrailPts(p) { return p.map(q => ({ x: q[0] * w, y: q[1] * h, t: T, ra
 function drawAg() {
   if (!ag) return;
   const g = agGeom(), cols = g.x1 - g.x0 + 1, rows = g.y1 - g.y0 + 1;
+  // The board is shown on your turn and after the game ends. It fades out while you draw a trail, and when it's theirs.
+  const target = ag.phase === 'done' || (ag.phase === 'place' && agMyTurn()) ? 1 : 0;
+  agVis += (target - agVis) * 0.08;
+  if (Math.abs(target - agVis) < 0.002) agVis = target;
   agSky();
-  // The grid is a dot at each corner, like stars, rather than lines that look like tiles
-  for (let i = 0; i <= cols; i++) for (let j = 0; j <= rows; j++) {
-    stamp(rampAt(RAMPS[myColour], 0.4), g.left + i * g.cell, g.top + j * g.cell, g.cell * 0.04, 0.5);
+  fadeMul = agVis;
+  if (agVis > 0.002) {
+    // Grid corners, drawn as stars
+    for (let i = 0; i <= cols; i++) for (let j = 0; j <= rows; j++) {
+      stamp(rampAt(RAMPS[myColour], 0.5), g.left + i * g.cell, g.top + j * g.cell, g.cell * 0.05, 0.75);
+    }
+    // When a step begins for you, the ghosts turn once and then rest
+    const key = ag.phase + ':' + ag.stones.length + ':' + ag.turn;
+    if (key !== agTurnKey) { agTurnKey = key; agTurnAt = T; }
+    if (ag.phase === 'place' && agMyTurn()) {
+      agGlowing().forEach(q => {
+        if (agPending && q.x === agPending.x && q.y === agPending.y) return;
+        const c = agCentre(g, q.x, q.y), tw = 0.4 + 0.2 * Math.sin(T * 1.4 + q.x * 2 + q.y);
+        stamp(rampAt(RAMPS[myColour], 0.6), c.x, c.y, g.cell * 0.11, Math.min(1, tw + 0.25));
+      });
+    }
+    ag.stones.forEach((s, k) => agDrawStone(agCentre(g, s.x, s.y), g.cell, s.c, s.who === me, k === ag.stones.length - 1, k));
+    if (agPending && ag.phase === 'place' && agMyTurn()) {
+      const c = agCentre(g, agPending.x, agPending.y), grow = Math.min(1, (T - agPendingAt) / 0.45);
+      drawComet(agSwirl(c.x, c.y, g.cell * 0.36 * grow, myColour, 0.6, 7));
+    }
+    // Seven stars under the board: one goes dark for each day that has passed
+    const days = agDaysLeft(), dotY = g.top + rows * g.cell + 26, gapX = 14, startX = w / 2 - 3 * gapX;
+    for (let d = 0; d < 7; d++) stamp(rampAt(RAMPS[myColour], 0.5), startX + d * gapX, dotY, 3.5, d < days ? 0.9 : 0.12);
   }
-  // When a step begins for you, the ghosts turn once and then rest
-  const key = ag.phase + ':' + ag.stones.length + ':' + ag.turn;
-  if (key !== agTurnKey) { agTurnKey = key; agTurnAt = T; }
-  if (ag.phase === 'place' && agMyTurn()) {
-    agGlowing().forEach(q => {
-      if (agPending && q.x === agPending.x && q.y === agPending.y) return;
-      const c = agCentre(g, q.x, q.y), tw = 0.4 + 0.2 * Math.sin(T * 1.4 + q.x * 2 + q.y);
-      stamp(rampAt(RAMPS[myColour], 0.6), c.x, c.y, g.cell * 0.11, Math.min(1, tw + 0.25));
-    });
-  }
-  ag.stones.forEach((s, k) => agDrawStone(agCentre(g, s.x, s.y), g.cell, s.c, s.who === me, k === ag.stones.length - 1, k));
-  if (agPending && ag.phase === 'place' && agMyTurn()) {
-    const c = agCentre(g, agPending.x, agPending.y);
-    drawComet(agSwirl(c.x, c.y, g.cell * 0.3, myColour, 0.6, 7));
-  }
-  // The trail that was just left, for seven seconds
+  fadeMul = 1;
+  // The trail that was just left plays for seven seconds over the sky
   if (ag.shape && Date.now() - ag.shape.at < AG_TRAIL_MS) {
     const dim = 1 - (Date.now() - ag.shape.at) / AG_TRAIL_MS;
     drawComet({ pts: agTrailPts(ag.shape.p).map(q => ({ ...q, ramp: ag.shape.c })), up: 1, fixed: true, size: 1, hue: ag.shape.c, side: 0, dim });
@@ -1209,9 +1222,6 @@ function drawAg() {
     const pts = Array.isArray(live[0]) ? live.map(q => ({ x: q[0], y: q[1] })) : live;
     drawComet({ pts: pts.map(q => ({ x: q.x, y: q.y, t: T, ramp: myColour })), up: 1, fixed: true, size: 1, hue: myColour, side: 0, dim: 0.7 });
   }
-  // Seven dots under the board: one goes dark for each day that has passed
-  const days = agDaysLeft(), dotY = g.top + rows * g.cell + 26, gapX = 14, startX = w / 2 - 3 * gapX;
-  for (let d = 0; d < 7; d++) stamp(rampAt(RAMPS[myColour], 0.5), startX + d * gapX, dotY, 3.5, d < days ? 0.9 : 0.12);
 }
 // Sends the move, passes the turn if it's finished, and saves
 function agAct(next, passTurn) {
@@ -1267,7 +1277,9 @@ function agHelp() {
 function startBoard() {
   if (!GAMES_ON || !room || solo || (ag && ag.phase !== 'done')) return;
   ag = { g: 'gomoku', began: Date.now(), starter: me, turn: me, phase: 'place', stones: [{ x: 0, y: 0, c: theirColour, who: agOther() }], shape: null };
-  agPending = null; agSketch = null;
+  agPending = null; agSketch = null; agVis = 0;
+  const open = agGeom(), oc = agCentre(open, 0, 0);
+  bloom(oc.x, oc.y, 50, 180, theirColour);
   saveAg(ag); sendGame({ act: 'start' }); agShowAll();
   if (!store.get('ft-gomoku-seen')) { store.set('ft-gomoku-seen', '1'); agHelp(); }
 }
@@ -1311,7 +1323,7 @@ function agUp(e) {
     const sq = agSquareAt(e.clientX, e.clientY);
     if (!sq) return say('Tap inside the board', 2);
     if (!agCanChoose(sq)) return say('Pick a glowing square next to a light', 2);
-    agPending = sq;
+    agPending = sq; agPendingAt = T;
     agShowAll();
     return;
   }
@@ -1904,7 +1916,7 @@ function connect() {
       if (together) { say(person && nameOf(person) ? `There you are, ${nameOf(person)}` : 'There you are', 3); s.send(JSON.stringify({ type: 'hello', who: me, colour: myColour })); }
       else {
         const fresh = params.has('new');
-        say(fresh ? params.get('new') === 'later' ? `You’re connected. ${shownName()} will see your light when they open Seven.` : `You’re connected. ${shownName()} will see your light any moment.` : person ? `Can’t feel ${shownName()} yet` : 'Nobody here yet. Trace something while you wait.', 5);
+        say(fresh ? params.get('new') === 'later' ? `You’re connected. ${shownName()} will see your light when they open Seven.` : `You’re connected. ${shownName()} will see your light any moment.` : person ? '' : 'Nobody here yet. Trace something while you wait.', 5);
         // Tapping someone's light reaches for them, unless they're already here
         if (params.has('go') && !went) { went = true; setTimeout(async () => { await Promise.race([looked, new Promise(ok => setTimeout(ok, 3000))]); if (!left.has(roomKey) && !leaving && !playing) reachOut(); }, 900); }
         offerTouch();
