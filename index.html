@@ -141,12 +141,8 @@
   <button id="reach" hidden></button>
   <button id="light" hidden>Let them signal you</button>
   <button id="linger" hidden>Leave a light for later</button>
-  <button id="play" class="btn primary" hidden>Hot and cold</button>
-  <button id="tag" class="btn primary" hidden>Tag</button>
-  <button id="echo" class="btn primary" hidden>Echo</button>
+  <button id="stars" class="btn primary" hidden>Constellation</button>
   <button id="stop" class="btn primary" hidden>Stop</button>
-  <button id="snake" class="btn primary" hidden>Snake</button>
-  <button id="answer" class="btn primary" hidden>Your move</button>
 </div>
 <div id="home" hidden>
   <div id="orbs"></div>
@@ -753,7 +749,6 @@ const taken = () => people.length + invites.length;
 function showReach() {
   $('reachbar').hidden = solo || !room || !!leaving || !!playing || (!together && left.has(roomKey));
   $('linger').hidden = together || !person || !person.who || !mayShare(person);
-  if (!together || !GAMES_ON) { hot = null; lg = null; }
   agShowAll();
   const alone = !together, busy = T < reaching;
   $('reach').hidden = !(alone && person && person.sub); $('reach').disabled = busy;
@@ -1048,427 +1043,137 @@ function carryKeep() {
   }
 }
 
-/* ---------- Hot and cold ----------
-   Shown to everyone while it's being tested. One of you hides a spot by tapping the screen. The
-   other moves a finger to find it, and the light warms as they get closer. Found, the spot
-   blooms on both screens and the game ends. Live only: both phones need to be together. */
+/* ---------- Constellation ----------
+   One sky for the two of you, built a move at a time and kept for seven days. A tap places a star.
+   A drag from one star to another joins them, unless the new line would cross one already drawn.
+   Turns alternate, and nobody wins. Each move is saved and sends one soft notification. */
 var GAMES_ON = true;
-var hot = null;   // { role: 'hide'|'seek', await, spot: {x, y} (fractions of the screen), warmAt }
-function sendGame(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'game', g: 'hot', ...o })); }
-function startHot() {
-  if (!GAMES_ON || !together || hot) return;
-  hot = { role: 'hide', await: true, spot: null, warmAt: 0 };
-  sendGame({ act: 'start' });
-  showReach(); say('Tap where you want it hidden', 4);
-}
-function placeSpot(x, y) {
-  hot.spot = { x: x / w, y: y / h }; hot.await = false;
-  sendGame({ act: 'spot', x: hot.spot.x, y: hot.spot.y });
-  showReach(); say('Hidden. Go and find it. Warmer is closer.', 4);
-}
-function onGame(m) {
-  if (!GAMES_ON) return;
-  if (m.act === 'stop') { hot = null; lg = null; showReach(); return; }
-  if (m.g === 'hot') return onHotGame(m);
-  if (m.g === 'tag' || m.g === 'echo') onLineGame(m);
-}
-function onHotGame(m) {
-  if (m.act === 'start') { hot = { role: 'seek', await: false, spot: null, warmAt: 0 }; showReach(); say('Waiting for it to be hidden…', 3); }
-  else if (m.act === 'spot' && hot && hot.role === 'seek') { hot.spot = { x: m.x, y: m.y }; say('Go and find it', 3); }
-  else if (m.act === 'found' && hot) { revealHot(hot.spot); hot = null; showReach(); }
-}
-function revealHot(spot) {
-  if (!spot) return;
-  const x = spot.x * w, y = spot.y * h;
-  bloom(x, y, 60, 220, myColour); rings.push({ x, y, t: T }); buzz([10, 60, 10]);
-  say('Found it', 4);
-}
-function hotWarmth() {
-  if (T - hot.warmAt < 0.15) return;
-  const mine = [...comets].find(([k, m]) => /^L\d/.test(k) && !m.up);
-  if (!mine) return;
-  const m = mine[1], sx = hot.spot.x * w, sy = hot.spot.y * h, reach = 0.4 * Math.min(w, h);
-  const d = Math.hypot(m.x - sx, m.y - sy), heat = clamp(1 - d / reach, 0, 1);
-  hot.warmAt = T;
-  if (heat > 0.02) bloom(m.x, m.y, Math.round(3 + heat * 12), 25 + heat * 55, myColour);
-  if (d < 0.06 * Math.min(w, h)) { sendGame({ act: 'found' }); revealHot(hot.spot); hot = null; showReach(); }
-}
-$('stop').onclick = () => { const g = hot ? 'hot' : lg ? lg.g : null; if (g) sendGame({ g, act: 'stop' }); hot = null; lg = null; showReach(); };
-
-/* ---------- Tag and echo ----------
-   Shown to everyone. The first drawer draws one line. In tag, the other person has to cross it, and
-   the round bloom on both screens. In echo, the other person draws its mirror image across the
-   middle of the screen. Each round swaps who draws. Both phones need to be together. */
-var lg = null;   // { g: 'tag'|'echo', role: 'draw'|'answer', rec, line, pending, shown, prev, attempt }
-function startLine(g) {
-  if (!GAMES_ON || !together || lg || hot) return;
-  lg = { g, role: 'draw', rec: null, line: null, pending: null, shown: [], prev: new Map(), attempt: null };
-  sendGame({ g, act: 'start' });
-  showReach(); say(g === 'tag' ? 'Draw a line. They have to cross it.' : 'Draw a line. They have to echo it, mirrored.', 5);
-}
-function buildShown() {
-  if (!lg || !lg.line) return;
-  const col = lg.role === 'draw' ? myColour : theirColour;
-  lg.shown = [{ pts: lg.line.map(p => ({ x: p.x * w, y: p.y * h, t: T, ramp: col })), up: 1, fixed: true, size: 1, hue: col, side: 0, dim: 1 }];
-}
-function drawLineGame() { if (lg) for (const m of lg.shown) { m.dim = 1; for (const p of m.pts) p.t = T; drawComet(m); } }
-function onLineGame(m) {
-  if (m.act === 'start') {
-    lg = { g: m.g, role: 'answer', rec: null, line: null, pending: null, shown: [], prev: new Map(), attempt: null };
-    showReach(); say(m.g === 'tag' ? 'Cross the line they draw' : 'Echo the line, mirrored', 4); return;
-  }
-  if (!lg || lg.g !== m.g) return;
-  if (m.act === 'pt') (lg.pending = lg.pending || []).push({ x: m.x, y: m.y });
-  else if (m.act === 'lift') { lg.line = lg.pending || []; lg.pending = null; if (lg.line.length > 1) buildShown(); }
-  else if (m.act === 'cross') roundWon(m.x, m.y);
-  else if (m.act === 'echo') { if (m.n) roundWon(); else say('Not quite. Try again', 3); }
-}
-function roundWon(x, y) {
-  if (!lg) return;
-  let at = null;
-  if (x != null) at = { x: x * w, y: y * h };
-  else if (lg.line && lg.line.length) { const p = lg.line[lg.line.length >> 1]; at = { x: p.x * w, y: p.y * h }; }
-  if (at) { bloom(at.x, at.y, 60, 220, myColour); rings.push({ x: at.x, y: at.y, t: T }); }
-  buzz([10, 60, 10]);
-  lg.role = lg.role === 'draw' ? 'answer' : 'draw';
-  lg.line = null; lg.rec = null; lg.pending = null; lg.attempt = null; lg.shown = []; lg.prev.clear();
-  say(lg.role === 'draw' ? 'Your turn to draw' : 'Their turn to draw', 3);
-  showReach();
-}
-// Where the segment p1 to p2 crosses the drawn line, or null
-function crossPoint(p1, p2) {
-  const d = (a, b, c) => (c.y - a.y) * (b.x - a.x) - (b.y - a.y) * (c.x - a.x);
-  for (let i = 0; i < lg.line.length - 1; i++) {
-    const a = { x: lg.line[i].x * w, y: lg.line[i].y * h }, b = { x: lg.line[i + 1].x * w, y: lg.line[i + 1].y * h };
-    const d1 = d(a, b, p1), d2 = d(a, b, p2), d3 = d(p1, p2, a), d4 = d(p1, p2, b);
-    // A point exactly on the line counts as touching it, so a finger that lands on the line still crosses
-    if (d1 * d2 <= 0 && d3 * d4 <= 0 && !(d1 === 0 && d2 === 0)) return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
-  }
-  return null;
-}
-// Evenly spaced points along a path, so two strokes can be compared point by point
-function resample(pts, n) {
-  if (pts.length < 2) return [];
-  const d = [0];
-  for (let i = 1; i < pts.length; i++) d.push(d[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
-  const total = d[d.length - 1];
-  if (total <= 0) return [];
-  const out = [];
-  let j = 0;
-  for (let k = 0; k < n; k++) {
-    const t = total * k / (n - 1);
-    while (j < d.length - 2 && d[j + 1] < t) j++;
-    const seg = d[j + 1] - d[j] || 1, u = clamp((t - d[j]) / seg, 0, 1);
-    out.push({ x: pts[j].x + (pts[j + 1].x - pts[j].x) * u, y: pts[j].y + (pts[j + 1].y - pts[j].y) * u });
-  }
-  return out;
-}
-// Mirror the line across the middle of the screen, then check the echo stays close to it
-function echoMatches(line, attempt) {
-  const a = resample(line.map(p => ({ x: (1 - p.x) * w, y: p.y * h })), 20), b = resample(attempt, 20);
-  if (!a.length || !b.length) return false;
-  let sum = 0;
-  for (let i = 0; i < 20; i++) sum += Math.hypot(a[i].x - b[i].x, a[i].y - b[i].y);
-  return sum / 20 < 0.12 * Math.min(w, h);
-}
-// Runs each frame: records the drawer's line, or checks the answerer's crossing or echo
-function lineFrame() {
-  if (!lg) return;
-  const mine = [...comets].find(([k, m]) => /^L\d/.test(k) && !m.up);
-  if (lg.role === 'draw') {
-    if (lg.line) return;
-    if (mine) {
-      const x = mine[1].x / w, y = mine[1].y / h, last = lg.rec && lg.rec[lg.rec.length - 1];
-      if (!lg.rec) lg.rec = [];
-      if (!last || (Math.hypot((x - last.x) * w, (y - last.y) * h) > 6 && lg.rec.length < 300)) { lg.rec.push({ x, y }); sendGame({ g: lg.g, act: 'pt', x, y }); }
-    } else if (lg.rec && lg.rec.length > 1) { lg.line = lg.rec; lg.rec = null; sendGame({ g: lg.g, act: 'lift' }); buildShown(); }
-    else lg.rec = null;
-    return;
-  }
-  if (!lg.line) return;
-  if (mine) {
-    const m = mine[1], cur = { x: m.x, y: m.y }, prev = lg.prev.get(mine[0]) || cur;
-    lg.prev.set(mine[0], cur);
-    if (lg.g === 'tag') {
-      const hit = crossPoint(prev, cur);
-      if (hit) { sendGame({ g: 'tag', act: 'cross', x: hit.x / w, y: hit.y / h }); roundWon(hit.x / w, hit.y / h); }
-    } else {
-      if (!lg.attempt) lg.attempt = [];
-      const last = lg.attempt[lg.attempt.length - 1];
-      if (!last || Math.hypot(cur.x - last.x, cur.y - last.y) > 6) lg.attempt.push(cur);
-    }
-  } else {
-    lg.prev.clear();
-    if (lg.g === 'echo' && lg.attempt && lg.attempt.length > 2) {
-      const ok = echoMatches(lg.line, lg.attempt);
-      sendGame({ g: 'echo', act: 'echo', n: ok ? 1 : 0 });
-      if (ok) roundWon(); else say('Not quite. Try again', 3);
-    }
-    lg.attempt = null;
-  }
-}
-
-/* ---------- Games played turn by turn ----------
-   Shown to everyone. One game at a time for the two of you, kept for seven days. Every move is
-   saved, and each one sends one soft notification.
-   Tag: one draws a line, the other crosses it at a steep angle to score, then draws the next line.
-   Echo: the other draws the mirror image across the middle. Three misses end it as a draw.
-   Hot and cold: one hides a spot and the other searches. Two failed searches reveal a faint ring.
-   Snake: turns of two strokes each. Crossing any trail loses the move. First to the distance wins.
-   Any game can be ended with "End it", which picks the leader or ends as a draw. */
-var ag = null;        // the saved game (see agBuild* for fields)
-var agRec = null;     // a move being drawn now: { g, mode, rec, opened }
-var agHide = false;   // waiting for the hider to tap a spot
-var agPrev = null;    // last finger position, for crossings
-var agWarmAt = 0;     // when the warmth last glowed
-var agTry = null;     // a search in progress: { }
-var agShown = [];     // what's drawn each frame
-const AG_MS = 7 * 864e5, AG_SNAKE_DIST = 1.2, AG_STALE = 3 * 864e5, AG_FAILS = 3, AG_TOL = 0.16;
-const agKey = () => ('game:' + roomKey + ':play').padEnd(26, '.');
+var ag = null;          // the saved sky: { g: 'stars', began, starter, turn, stars: [{ x, y, c, who }], lines: [[a, b, c]], lastAt }
+var agDrag = null;      // a finger that may be joining two stars: { id, x0, y0, x, y, from, moved }
+var agShown = [];       // what's drawn each frame
+const AG_MS = 7 * 864e5, AG_MAX_STARS = 40, AG_STAR_R = 0.05;
+const agKey = () => ('game:' + roomKey + ':stars').padEnd(26, '.');
 const agNotify = () => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, touch: true }); }).catch(() => {});
-function agPts(p) { const out = []; for (let i = 0; i + 3 < p.length; i += 4) out.push({ x: untiny(p, i), y: untiny(p, i + 2) }); return out; }
-function agPx(pts, flip) { return pts.map(q => ({ x: (flip ? 1 - q.x : q.x) * w, y: q.y * h })); }
-function agBuildShown() {
-  const out = [];
-  const add = (pts, colour, dim) => { if (pts.length > 1) out.push({ pts: pts.map(q => ({ x: q.x, y: q.y, t: T, ramp: colour })), up: 1, fixed: true, size: 1, hue: colour, side: 0, dim }); };
-  if (ag && ag.trails) for (const t of ag.trails) add(agPx(agPts(t.p)), t.c, 1);
-  // The one echoing sees a faint mirror to aim for
-  if (ag && ag.g === 'echo' && ag.stage === 'echo' && ag.drawer !== me && ag.trails && ag.trails[0]) add(agPx(agPts(ag.trails[0].p), true), ag.trails[0].c, 0.3);
-  // After two failed searches, the seeker sees a faint ring where the spot is
-  if (ag && ag.g === 'hot' && ag.stage === 'seek' && ag.hider !== me && ag.tries >= 2) {
-    const sp = agPts(ag.spot)[0], r = 0.05 * Math.min(w, h), ring = [];
-    for (let i = 0; i <= 24; i++) ring.push({ x: sp.x * w + Math.cos(i / 24 * TAU) * r, y: sp.y * h + Math.sin(i / 24 * TAU) * r });
-    add(ring, myColour, 0.3);
-  }
-  agShown = out;
-}
-function drawAg() { for (const m of agShown) { for (const p of m.pts) p.t = T; drawComet(m); } }
-function revealAt(x, y) { bloom(x, y, 60, 220, myColour); rings.push({ x, y, t: T }); buzz([10, 60, 10]); }
 function saveAg(next) { return boxed([{ k: agKey(), v: JSON.stringify({ ...next, lastAt: Date.now() }), until: next.began + AG_MS }]); }
-function agMyTurn() {
-  if (!ag) return false;
-  if (ag.g === 'snake') return (ag.turns % 2 === 0) === (ag.starter === me);
-  if (ag.g === 'hot') return ag.hider !== me && ag.stage === 'seek';
-  if (ag.g === 'tag' && ag.stage === 'draw') return ag.drawer === me;
-  return ag.drawer !== me;
+function sendGame(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'game', g: 'stars', ...o })); }
+const agMyTurn = () => !!ag && ag.turn === me;
+const agPt = s => ({ x: s.x * w, y: s.y * h });
+// The star under a point, or -1
+function agStarAt(p) {
+  const r = AG_STAR_R * Math.min(w, h);
+  if (!ag) return -1;
+  for (let i = 0; i < ag.stars.length; i++) if (Math.hypot(agPt(ag.stars[i]).x - p.x, agPt(ag.stars[i]).y - p.y) < r) return i;
+  return -1;
 }
-function pathPx(pts) { let d = 0; for (let i = 1; i < pts.length; i++) d += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); return d; }
-// Where a path first crosses a trail, or null
-function agCrossing(pts, trails) {
-  for (const t of trails) {
-    const line = agPx(agPts(t.p));
-    for (let i = 0; i < pts.length - 1; i++) for (let j = 0; j < line.length - 1; j++) {
-      const hit = segmentHit(pts[i], pts[i + 1], line[j], line[j + 1]);
-      if (hit) return hit;
-    }
-  }
-  return null;
+// True when a new line between two stars would cross a line already drawn (lines that share a star don't count)
+function agCrosses(a, b) {
+  const pa = agPt(ag.stars[a]), pb = agPt(ag.stars[b]);
+  return ag.lines.some(([i, j]) => {
+    if (i === a || i === b || j === a || j === b) return false;
+    return !!segmentHit(pa, pb, agPt(ag.stars[i]), agPt(ag.stars[j]));
+  });
 }
-// Where two segments meet, or null. A point exactly on the line counts as a cross
+// Where two segments meet, or null
 function segmentHit(p1, p2, a, b) {
   const d = (s, e, c) => (c.y - s.y) * (e.x - s.x) - (e.y - s.y) * (c.x - s.x);
   const d1 = d(a, b, p1), d2 = d(a, b, p2), d3 = d(p1, p2, a), d4 = d(p1, p2, b);
   if (d1 * d2 <= 0 && d3 * d4 <= 0 && !(d1 === 0 && d2 === 0)) return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
   return null;
 }
-// True when the finger crosses steeply enough (at least about 45 degrees), not just brushing past
-function steep(p1, p2, a, b) {
-  const fx = p2.x - p1.x, fy = p2.y - p1.y, lx = b.x - a.x, ly = b.y - a.y;
-  const f = Math.hypot(fx, fy), l = Math.hypot(lx, ly);
-  return f > 0 && l > 0 && Math.abs(fx * ly - fy * lx) / (f * l) >= 0.7;
+function agBuildShown() {
+  const out = [];
+  const add = (pts, colour, dim) => { if (pts.length > 1) out.push({ pts: pts.map(q => ({ x: q.x, y: q.y, t: T, ramp: colour })), up: 1, fixed: true, size: 1, hue: colour, side: 0, dim }); };
+  if (ag) {
+    for (const [a, b, c] of ag.lines) if (ag.stars[a] && ag.stars[b]) add([agPt(ag.stars[a]), agPt(ag.stars[b])], c, 0.6);
+    for (const s of ag.stars) { const p = agPt(s); add([p, { x: p.x + 0.6, y: p.y + 0.6 }], s.c, 1); }
+  }
+  agShown = out;
 }
-function agResult(winner) { return winner === me ? 'You won this one' : winner ? `${shownName()} won this one` : 'It’s a draw'; }
-function agShowAll() {
-  if (!$('snake')) return;
-  const idle = !GAMES_ON || !room || solo || !!ag || !!agRec || agHide;
-  $('tag').hidden = $('echo').hidden = $('play').hidden = $('snake').hidden = idle;
-  const stale = ag && ag.g === 'snake' && Date.now() - (ag.lastAt || 0) > AG_STALE;
-  const turn = GAMES_ON && !!ag && !agRec && agMyTurn();
-  $('answer').hidden = !(turn && (ag.g === 'echo' || ag.g === 'snake' || (ag.g === 'tag' && ag.stage === 'draw')));
-  $('answer').textContent = ag && ag.g === 'echo' ? 'Echo it' : ag && ag.g === 'tag' ? 'Draw the next line' : 'Your move';
-  $('stop').hidden = !(GAMES_ON && !!ag && !agRec && (ag.g !== 'snake' || stale));
-  $('stop').textContent = 'End it';
+function drawAg() {
+  for (const m of agShown) { for (const p of m.pts) p.t = T; drawComet(m); }
+  // While joining, a faint line follows the finger from the star it started on
+  if (agDrag && agDrag.moved && agDrag.from >= 0 && ag && ag.stars[agDrag.from]) {
+    const from = agPt(ag.stars[agDrag.from]);
+    drawComet({ pts: [{ x: from.x, y: from.y, t: T, ramp: myColour }, { x: agDrag.x, y: agDrag.y, t: T, ramp: myColour }], up: 1, fixed: true, size: 1, hue: myColour, side: 0, dim: 0.5 });
+  }
+}
+// Sends a move, passes the turn to them, and saves the sky
+function agAct(next) {
+  ag = { ...ag, ...next, turn: person && person.who };
+  agBuildShown(); saveAg(ag).then(agNotify); sendGame({ act: 'move' }); agShowAll();
 }
 function agHint() {
   if (!ag) return;
-  if (ag.g === 'hot') say(ag.hider === me ? 'Hidden. Waiting for them to find it.' : `${shownName()} hid something. Put a finger down and search.`, 5);
-  else if (ag.g === 'tag') say(ag.stage === 'draw' ? (agMyTurn() ? 'Draw the next line' : 'Waiting for them to draw') : (agMyTurn() ? 'Cross their line at a steep angle' : 'Waiting for them'), 4);
-  else say(agMyTurn() ? (ag.g === 'echo' ? 'Draw the mirror image' : 'Your turn. Draw a stretch.') : 'Waiting for them', 4);
+  say(agMyTurn() ? 'Your turn. Tap to place a star, or drag from one to another' : 'Waiting for them to add to the sky', 4);
+}
+function agShowAll() {
+  if (!$('stars')) return;
+  $('stars').hidden = !GAMES_ON || !room || solo || !!ag;
+  $('stop').hidden = !ag;
+  $('stop').textContent = 'Clear the sky';
 }
 async function loadAg() {
   if (!GAMES_ON || solo || !room) return;
   const k = agKey(), a = await boxed([], [k]);
   const d = a && a.got && a.got[k] ? read(a.got[k]) : null;
-  if (d && d.stage === 'done') {
-    const at = d.cross ? { x: untiny(d.cross, 0) * w, y: untiny(d.cross, 2) * h } : { x: w / 2, y: h * 0.47 };
-    revealAt(at.x, at.y);
-    say(agResult(d.winner), 5);
-    ag = null;
-    await boxed([], [], [k]);
-    return agShowAll();
-  }
   ag = d && d.began + AG_MS > Date.now() ? d : null;
+  agDrag = null;
   agBuildShown();
   if (ag) agHint();
   agShowAll();
 }
-function startGame(g) {
-  if (!GAMES_ON || ag || agRec || agHide || !room || solo) return;
-  if (g === 'hot') { agHide = true; say('Tap where you want it hidden', 4); return agShowAll(); }
-  agRec = { g, mode: 'start', rec: null, opened: T };
-  say(g === 'tag' ? 'Draw one line. It waits for them.' : g === 'echo' ? 'Draw one line. They’ll echo it.' : 'Draw your first stretch.', 4);
-  agShowAll();
+function onGame(m) {
+  if (!GAMES_ON || m.g !== 'stars') return;
+  loadAg();
 }
-function startAnswer() {
-  if (!GAMES_ON || !agMyTurn() || agRec) return;
-  const mode = ag.g === 'tag' ? 'tagdraw' : ag.g;
-  agRec = { g: ag.g, mode, rec: null, opened: T };
-  say(ag.g === 'echo' ? 'Draw the mirror image' : ag.g === 'tag' ? 'Draw the next line' : 'Draw your stretch', 4);
-  agShowAll();
+function startSky() {
+  if (!GAMES_ON || ag || !room || solo) return;
+  ag = { g: 'stars', began: Date.now(), starter: me, turn: me, stars: [], lines: [] };
+  agBuildShown(); saveAg(ag).then(agNotify); sendGame({ act: 'start' }); agShowAll();
+  say('Tap to place the first star', 4);
 }
-function placeAgSpot(x, y) {
-  agHide = false;
-  ag = { g: 'hot', began: Date.now(), c: myColour, hider: me, stage: 'seek', spot: tiny(x / w) + tiny(y / h), trails: [], tries: 0, winner: null };
-  saveAg(ag).then(agNotify);
-  agShowAll(); say('Hidden. Waiting for them to search.', 4);
-}
-// Ends the game: saves the result, shows it, and clears the local game
-function agEnd(winner, at) {
-  const next = { ...ag, stage: 'done', winner, cross: at ? tiny(at.x) + tiny(at.y) : undefined };
-  saveAg(next).then(agNotify);
-  if (at) revealAt(at.x * w, at.y * h); else revealAt(w / 2, h * 0.47);
-  say(agResult(winner), 5);
-  ag = null; agRec = null; agPrev = null; agTry = null; agShown = [];
-  agShowAll();
-}
-// The leader on points or distance, or null for a draw
-function agLeader() {
-  const scores = ag.g === 'snake' ? ag.dist || {} : ag.score || {};
-  const list = Object.entries(scores).sort((a, b) => b[1] - a[1]);
-  if (!list.length) return null;
-  if (list.length > 1 && list[0][1] === list[1][1]) return null;
-  return list[0][0];
-}
-// Records a move while the finger is down; judges it when the finger lifts
-function agRecordFrame(mine) {
-  if (mine) {
-    const x = mine[1].x / w, y = mine[1].y / h;
-    if (!agRec.rec) agRec.rec = [];
-    const last = agRec.rec[agRec.rec.length - 1];
-    if (!last || (Math.hypot((x - last.x) * w, (y - last.y) * h) > 6 && agRec.rec.length < 300)) agRec.rec.push({ x, y });
-    return;
-  }
-  if (agRec.rec && agRec.rec.length > 1) { const r = agRec; agRec = null; return agFinishMove(r); }
-  if (T - agRec.opened > 20) { agRec = null; agShowAll(); }
-}
-function agFinishMove(r) {
-  const rec = r.rec, p = rec.map(q => tiny(q.x) + tiny(q.y)).join(''), pts = agPx(rec);
-  if (r.mode === 'start') {
-    if (r.g === 'snake') {
-      ag = { g: 'snake', began: Date.now(), c: myColour, starter: me, turns: 0, strokes: 1, stage: 'snake', players: [me], trails: [{ c: myColour, p }], dist: { [me]: pathPx(pts) / w }, winner: null };
-    } else {
-      ag = { g: r.g, began: Date.now(), c: myColour, drawer: me, stage: r.g === 'tag' ? 'cross' : 'echo', trails: [{ c: myColour, p }], score: {}, fails: 0, winner: null };
-    }
-    agBuildShown(); saveAg(ag).then(agNotify); agShowAll();
-    return say('Saved. They’ll see it when they open Seven.', 4);
-  }
-  if (r.mode === 'tagdraw') {
-    ag = { ...ag, stage: 'cross', drawer: me, trails: [...ag.trails, { c: myColour, p }] };
-    agBuildShown(); saveAg(ag).then(agNotify); agShowAll();
-    return say('Saved. They’ll cross it when they open Seven.', 4);
-  }
-  if (r.mode === 'echo') {
-    const ok = echoMatches(agPts(ag.trails[0].p), pts);
-    if (ok) return agEnd(me, rec[rec.length >> 1]);
-    ag = { ...ag, fails: (ag.fails || 0) + 1 };
-    if (ag.fails >= AG_FAILS) return agEnd(null, null);
-    saveAg(ag); agShowAll();
-    return say('Not quite. Try again', 3);
-  }
-  if (r.mode === 'snake') {
-    const players = ag.players.includes(me) ? ag.players : [...ag.players, me];
-    const hit = agCrossing(pts, ag.trails);
-    if (hit) return agEnd(players.find(q => q !== me), { x: hit.x / w, y: hit.y / h });   // crossing a trail loses the move
-    const dist = { ...ag.dist, [me]: (ag.dist[me] || 0) + pathPx(pts) / w };
-    if (dist[me] >= AG_SNAKE_DIST) return agEnd(me, null);
-    // Each turn is two strokes: the first keeps the turn, the second passes it on
-    const done = ag.strokes === 1;
-    ag = { ...ag, players, dist, strokes: done ? 0 : 1, turns: done ? ag.turns + 1 : ag.turns, trails: [...ag.trails, { c: myColour, p }] };
-    agBuildShown(); saveAg(ag).then(agNotify); agShowAll();
-    return say(done ? 'Saved. Waiting for them' : 'Saved. Your second stroke', 4);
-  }
-}
-// The one drawing a mirror: checks the stroke against the echo
-function echoMatches(line, attempt) {
-  const a = resample(agPx(line, true), 20), b = resample(attempt, 20);
-  if (!a.length || !b.length) return false;
-  let sum = 0;
-  for (let i = 0; i < 20; i++) sum += Math.hypot(a[i].x - b[i].x, a[i].y - b[i].y);
-  return sum / 20 < AG_TOL * Math.min(w, h);
-}
-// Evenly spaced points along a path, so two strokes can be compared point by point
-function resample(pts, n) {
-  if (pts.length < 2) return [];
-  const d = [0];
-  for (let i = 1; i < pts.length; i++) d.push(d[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
-  const total = d[d.length - 1];
-  if (total <= 0) return [];
-  const out = [];
-  let j = 0;
-  for (let k = 0; k < n; k++) {
-    const t = total * k / (n - 1);
-    while (j < d.length - 2 && d[j + 1] < t) j++;
-    const seg = d[j + 1] - d[j] || 1, u = clamp((t - d[j]) / seg, 0, 1);
-    out.push({ x: pts[j].x + (pts[j + 1].x - pts[j].x) * u, y: pts[j].y + (pts[j + 1].y - pts[j].y) * u });
-  }
-  return out;
-}
-// The one crossing the tag line: a steep crossing scores, and they draw the next line
-function agCrossFrame(mine) {
-  if (!mine) { agPrev = null; return; }
-  const cur = { x: mine[1].x, y: mine[1].y }, prev = agPrev || cur;
-  agPrev = cur;
-  const line = agPx(agPts(ag.trails[ag.trails.length - 1].p));
-  for (let i = 0; i < line.length - 1; i++) {
-    const hit = segmentHit(prev, cur, line[i], line[i + 1]);
-    if (hit && steep(prev, cur, line[i], line[i + 1])) return agScored(hit);
-  }
-}
-function agScored(hit) {
-  const score = { ...(ag.score || {}), [me]: ((ag.score || {})[me] || 0) + 1 };
-  ag = { ...ag, stage: 'draw', drawer: me, score, cross: tiny(hit.x / w) + tiny(hit.y / h) };
-  agPrev = null;
-  saveAg(ag).then(agNotify);
-  revealAt(hit.x, hit.y); agBuildShown(); agShowAll();
-  say('Crossed it. Now draw the next line for them.', 4);
-}
-// The one searching for a hidden spot: warms as the finger gets closer, and counts failed searches
-function agHotFrame(mine) {
-  if (ag.stage !== 'seek' || ag.hider === me) return;
-  if (!mine) {
-    if (agTry) { agTry = null; ag = { ...ag, tries: (ag.tries || 0) + 1 }; saveAg(ag); agBuildShown(); }
-    return;
-  }
-  agTry = agTry || {};
-  const m = mine[1], sp = agPts(ag.spot)[0], sx = sp.x * w, sy = sp.y * h, reach = 0.4 * Math.min(w, h);
-  const d = Math.hypot(m.x - sx, m.y - sy), heat = clamp(1 - d / reach, 0, 1);
-  if (heat > 0.02 && T - agWarmAt >= 0.15) { agWarmAt = T; bloom(m.x, m.y, Math.round(3 + heat * 20), 30 + heat * 80, myColour); }
-  if (d < 0.06 * Math.min(w, h)) agEnd(me, sp);
-}
-function agFrame() {
-  if (!GAMES_ON) return;
-  const mine = [...comets].find(([k, m]) => /^L\d/.test(k) && !m.up);
-  if (agRec) return agRecordFrame(mine);
+// Clears the sky for both of you
+function clearSky() {
   if (!ag) return;
-  if (ag.g === 'hot') return agHotFrame(mine);
-  if (ag.g === 'tag' && ag.stage === 'cross' && ag.drawer !== me) agCrossFrame(mine);
+  sendGame({ act: 'stop' });
+  boxed([], [], [agKey()]);
+  ag = null; agDrag = null; agShown = [];
+  agShowAll();
+  say('The sky is cleared. Start a new one whenever you like', 4);
 }
-$('tag').onclick = () => startGame('tag');
-$('echo').onclick = () => startGame('echo');
-$('play').onclick = () => startGame('hot');
-$('snake').onclick = () => startGame('snake');
-$('answer').onclick = startAnswer;
-$('stop').onclick = () => { if (ag) agEnd(agLeader(), null); };
+// Finger down: remember where it started, in case it becomes a join
+function agDown(e) {
+  if (!ag) return;
+  if (!agMyTurn()) return say('Waiting for them to add to the sky', 2);
+  const p = { x: e.clientX, y: e.clientY };
+  agDrag = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, from: agStarAt(p), moved: false };
+}
+function agMove(e) {
+  if (!agDrag || e.pointerId !== agDrag.id) return;
+  agDrag.x = e.clientX; agDrag.y = e.clientY;
+  if (Math.hypot(agDrag.x - agDrag.x0, agDrag.y - agDrag.y0) > 10) agDrag.moved = true;
+}
+// Finger up: a tap places a star, and a drag between two stars joins them
+function agUp(e) {
+  const d = agDrag;
+  if (!d || e.pointerId !== d.id) return;
+  agDrag = null;
+  if (!ag || !agMyTurn()) return;
+  const p = { x: e.clientX, y: e.clientY };
+  if (!d.moved) {
+    if (d.from >= 0) return say('Drag from one star to another to join them', 3);
+    if (ag.stars.length >= AG_MAX_STARS) return say('The sky is full. Clear it to start again', 3);
+    return agAct({ stars: [...ag.stars, { x: Math.round(p.x / w * 1e4) / 1e4, y: Math.round(p.y / h * 1e4) / 1e4, c: myColour, who: me }] });
+  }
+  if (d.from < 0) return;
+  const to = agStarAt(p);
+  if (to < 0 || to === d.from) return say('Drag to another star to join them', 2);
+  if (ag.lines.some(([a, b]) => (a === d.from && b === to) || (a === to && b === d.from))) return say('Already joined', 2);
+  if (agCrosses(d.from, to)) return say('That would cross a line. Join another pair', 3);
+  agAct({ lines: [...ag.lines, [d.from, to, myColour]] });
+}
+$('stars').onclick = startSky;
+$('stop').onclick = clearSky;
 
 /* ---------- Leaving things for each other ----------
    Your lamp's details can change, for example if you reinstall. Each phone keeps its latest in
@@ -2065,8 +1770,7 @@ function send(type, id, x, y) {
 /* ---------- Touch ---------- */
 const moved = new Set();
 c.addEventListener('pointerdown', e => {
-  if (agHide) return placeAgSpot(e.clientX, e.clientY);
-  if (hot && hot.role === 'hide' && hot.await) return placeSpot(e.clientX, e.clientY);
+  agDown(e);
   try { c.setPointerCapture(e.pointerId); } catch (err) {}
   touch('L' + e.pointerId, e.clientX, e.clientY);
   send('down', e.pointerId, e.clientX, e.clientY);
@@ -2078,8 +1782,11 @@ c.addEventListener('pointermove', e => {
   if (!m) return;
   for (const q of e.getCoalescedEvents ? e.getCoalescedEvents() : []) m.path.push({ x: q.clientX, y: q.clientY });
   m.tx = e.clientX; m.ty = e.clientY; moved.add(e.pointerId);
+  agMove(e);
 });
 function lift(e) {
+  if (e.type === 'pointerup') agUp(e);
+  else agDrag = null;
   if (!comets.has('L' + e.pointerId)) return;
   release('L' + e.pointerId); moved.delete(e.pointerId);
   send('up', e.pointerId, e.clientX, e.clientY);
@@ -2120,9 +1827,6 @@ function frame(now) {
   else if (atHome) homeFingers();
   if (leaving) keepTouch();
   if (carrying) carryKeep();
-  if (hot && hot.role === 'seek' && hot.spot) hotWarmth();
-  lineFrame();
-  agFrame();
   if (playing) playTouch();
   weather(dt);
   updateComets(dt);
@@ -2132,7 +1836,6 @@ function frame(now) {
   vn = tn = 0;
   for (const m of comets.values()) drawComet(m);
   drawPiece();
-  drawLineGame();
   drawAg();
   if (!atHome) updateChords(dt); else drawKin();
   drawThreads(); drawEmbers(T);
