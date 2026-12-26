@@ -1409,7 +1409,7 @@ function startBoard() {
     ag = null; agShowAll(); say('Couldn’t start the board. Check your connection and try again.', 4);
   });
   agShowAll();
-  say('Put your light beside the centre to start', 6);
+  if (!inviteSetUp()) say('Put your light beside the centre to start', 6);
   if (!store.get('ft-gomoku-seen')) { store.set('ft-gomoku-seen', '1'); agHelp(); }
 }
 // Back to the contact list, with the board hidden
