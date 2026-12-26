@@ -1851,8 +1851,17 @@ function lookOut() {
 document.addEventListener('visibilitychange', () => { if (document.hidden) { const s = eye; eye = null; if (s) s.close(); online.clear(); showHome(); } else lookOut(); });
 /* The opening: two trails set off from each side and meet. It plays once, then the 7 stays, softly glowing */
 let logoStart = 0, lastDt = 0;
-// Always off now: the opening 7 no longer plays
+// Each time the app is started, the 7 comes first, then gives way to your people. A tap skips it
 let intro = false;
+function playIntro() {
+  if (!atHome || !taken() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  try { if (sessionStorage.getItem('ft-intro')) return; sessionStorage.setItem('ft-intro', '1'); } catch (e) { return; }
+  intro = true; showInstall(); $('home').classList.add('intro');
+  const end = () => { if (!intro) return; intro = false; showInstall(); $('home').classList.remove('intro'); removeEventListener('pointerdown', end); };
+  addEventListener('pointerdown', end);
+  const wait = () => { if (!intro) return; if (logoStart && T - logoStart > 2.6) end(); else setTimeout(wait, 60); };
+  wait();
+}
 function logoFingers() {
   // Sits in whatever space there is above the name
   const top = intro ? h * 0.86 : document.querySelector('#gate h1').getBoundingClientRect().top || h * 0.5;
@@ -2178,6 +2187,7 @@ if (params.has('invite')) {
 }
 ready = true; tint(); if (!invite && !solo) looked = syncCards();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !invite && !solo) syncCards(); });
+if (gl) playIntro();
 try {
   if (sessionStorage.getItem('ft-moved') && !invite && !room) {
     const tell = () => { if (intro) return setTimeout(tell, 200); sessionStorage.removeItem('ft-moved'); ask('Seven has a new home', 'It’s feelseven.com now, and your people came with you. Take the old Seven off your home screen, then add this one.', 'Lovely', false, null); };
