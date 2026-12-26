@@ -1191,13 +1191,11 @@ function agWisp(x1, y1, x2, y2, seed, amp, dim) {
 }
 // Yours swirl, two arms turning together. Theirs is a still ring, so the two read differently at a glance
 function agDrawStone(c, cell, colour, mine, last, k) {
-  if (mine) {
-    drawComet(agSwirl(c.x, c.y, cell * 0.36, colour, 1, k));
-    drawComet(agSwirl(c.x, c.y, cell * 0.36, colour, 0.6, k + Math.PI));
-    drawComet(agRing(c.x, c.y, cell * 0.05, colour, 1));
-  } else {
-    drawComet(agRing(c.x, c.y, cell * 0.3, colour, 0.3));
-  }
+  // A glowing orb, like the ones on the home screen. Yours is brighter than theirs.
+  const a = mine ? 1 : 0.55;
+  stamp(rampAt(RAMPS[colour], 0.6), c.x, c.y, cell * 0.42, 0.18 * a);
+  stamp(rampAt(RAMPS[colour], 0.35), c.x, c.y, cell * 0.26, 0.55 * a);
+  stamp(rampAt(RAMPS[colour], 0.1), c.x, c.y, cell * 0.13, a);
   if (last) drawComet(agRing(c.x, c.y, cell * 0.46, colour, 0.2));
 }
 // A sparse, slowly twinkling sky behind the board
@@ -1249,7 +1247,10 @@ function drawAg() {
     }
     if (agPending && ag.phase === 'place' && agMyTurn()) {
       const c = agCentre(g, agPending.x, agPending.y), grow = Math.min(1, (T - agPendingAt) / 0.45);
-      drawComet(agSwirl(c.x, c.y, g.cell * 0.36 * grow, agColour(), 0.6, 7));
+      const pc = agColour();
+      stamp(rampAt(RAMPS[pc], 0.6), c.x, c.y, g.cell * 0.42 * grow, 0.2);
+      stamp(rampAt(RAMPS[pc], 0.35), c.x, c.y, g.cell * 0.26 * grow, 0.6);
+      stamp(rampAt(RAMPS[pc], 0.1), c.x, c.y, g.cell * 0.13 * grow, 1);
     }
     // A clock above the board: seven segments, one per day, going dark as each day passes
     const cx = w / 2, cy = g.top - 40, r = 17;
