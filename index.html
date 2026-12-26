@@ -1384,7 +1384,7 @@ function agGoHome() { atHome = true; agHome = true; agPlaying = false; agHomeAt 
 function agDown(e) {
   if (!ag || !agMyTurn()) return;
   const p = { x: e.clientX, y: e.clientY };
-  if (ag.phase === 'shape') agSketch = null;
+  // A touch doesn't wipe the trail you've drawn; only a new trail replaces it
   agDrag = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, moved: false, path: [p], t0: Date.now() };
 }
 function agMove(e) {
