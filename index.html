@@ -52,6 +52,7 @@
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   #sky-hint { position: fixed; top: calc(70px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 22px; color: var(--cream); opacity: .7; pointer-events: none; }
   .sym { position: fixed !important; left: 50%; transform: translateX(-50%); bottom: calc(34px + env(safe-area-inset-bottom)); width: 58px !important; height: 58px; border-radius: 50% !important; padding: 0 !important; font-size: 24px; line-height: 58px; text-align: center; z-index: 2; }
+  #stars.sym { width: auto !important; min-width: 96px; height: 42px; line-height: 42px; padding: 0 24px !important; border-radius: 999px !important; font-size: 16px; letter-spacing: .02em; bottom: calc(100px + env(safe-area-inset-bottom)); }
   #trail-note { position: fixed; top: calc(112px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 14px; letter-spacing: .04em; color: var(--cream); opacity: .6; pointer-events: none; }
   #skip.sym { top: calc(104px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
@@ -149,7 +150,7 @@
   <button id="reach" hidden></button>
   <button id="light" hidden>Let them signal you</button>
   <button id="linger" hidden>Leave a light for later</button>
-  <button id="stars" class="btn primary sym" hidden aria-label="Start a board">+</button>
+  <button id="stars" class="btn primary sym" hidden aria-label="Play a board">Play</button>
   <button id="confirm" class="btn primary sym" hidden aria-label="Confirm move">✓</button>
   <button id="skip" class="btn primary sym" hidden aria-label="Skip the shape">↷</button>
   <button id="help" class="btn primary sym" hidden aria-label="How to play">?</button>
