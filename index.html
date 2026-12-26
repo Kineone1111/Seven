@@ -1069,7 +1069,7 @@ var agTurnKey = '', agTurnAt = 0;
 var agVis = 0, agPendingAt = 0, fadeMul = 1, agHome = false, agOpenAt = -10;   // agHome: a board was just submitted, retired or skipped, so show the home sky   // board fade (0 to 1), when the pending light started, and the fade multiplier used by stamp and drawComet   // when the current step began, so the ghosts can turn once
 const AG_MS = 7 * 864e5, AG_TRAIL_MS = 7000, AG_LO = -2, AG_HI = 2, AG_PAD = 2, AG_MAX_STONES = 169, AG_TRAIL_MAX = 120;
 const agKey = () => ('game:' + roomKey + ':gomoku').padEnd(26, '.');
-const agNotify = () => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, touch: true }); }).catch(() => {});
+const agNotify = () => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, game: 'gomoku' }); }).catch(() => {});
 function saveAg(next) { return boxed([{ k: agKey(), v: JSON.stringify({ ...next, lastAt: Date.now() }), until: next.began + AG_MS }]); }
 function sendGame(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'game', g: 'gomoku', ...o })); }
 const agMyTurn = () => !!ag && ag.phase !== 'done' && ag.turn === me;
@@ -1232,7 +1232,7 @@ function drawAg() {
 // Sends the move, passes the turn if it's finished, and saves
 function agAct(next, passTurn) {
   ag = { ...ag, ...next, turn: passTurn ? agOther() : ag.turn };
-  saveAg(ag).then(() => { if (passTurn || ag.phase === 'done') agNotify(); }); sendGame({ act: 'move' }); agShowAll();
+  saveAg(ag).then(() => agNotify()); sendGame({ act: 'move' }); agShowAll();
 }
 // One symbol says whose move it is: ● yours, ○ theirs, ∿ a trail, ★ a win
 function agPrompt() {

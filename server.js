@@ -287,18 +287,19 @@ function reach(req, res) {
   });
   req.on('end', async () => {
     try {
-      const { card, name, room, join, touch } = JSON.parse(body);
+      const { card, name, room, join, touch, game } = JSON.parse(body);
       const to = new URL(card.sub.endpoint);
       if (to.protocol !== 'https:' || to.port || !PUSH_HOSTS.test(to.hostname)) return done(400, 'bad');
       const now = Date.now();
       for (const [k, t] of recent) if (now - t > 15000) recent.delete(k);
       // One notification per connection every 15 seconds, so nobody can be pestered
-      const once = to.href + ' ' + String(join ? join.code : room).slice(0, 40) + (touch ? ' touch' : '');
+      const once = to.href + ' ' + String(join ? join.code : room).slice(0, 40) + (touch ? ' touch' : '') + (game ? ' game' : '');
       if (recent.has(once)) return done(429, 'wait');
       recent.set(once, now);
       const text = (v, n) => String(v || '').slice(0, n);
       const out = { name: text(name, 24), room: text(room, 32) };
       if (touch) out.touch = true;
+      if (game) out.game = text(game, 12);
       // Accepting an invite carries the new person's own details to the inviter's phone
       if (join) out.join = { colour: colourOf(join.colour), code: text(join.code, 40), who: text(join.who, 64), key: text(join.key, 60),
         sub: join.sub ? { endpoint: text(join.sub.endpoint, 1000), p256dh: text(join.sub.p256dh, 100), auth: text(join.sub.auth, 40) } : undefined };
@@ -308,7 +309,7 @@ function reach(req, res) {
         { endpoint: to.href, keys: { p256dh: String(card.sub.p256dh), auth: String(card.sub.auth) } },
         JSON.stringify(out),
         { vapidDetails: { subject: SITE, publicKey: ecdh.getPublicKey().toString('base64url'), privateKey: String(card.key) },
-          TTL: join || touch ? 7 * 86400 : 120, urgency: 'high', timeout: 8000, ...(join ? {} : { topic: touch ? 'touch' : 'reach' }) }
+          TTL: join || touch ? 7 * 86400 : game ? 86400 : 120, urgency: 'high', timeout: 8000, ...(join ? {} : { topic: touch ? 'touch' : game ? 'game' : 'reach' }) }
       );
       if (touch) count('touch_notified');
       if (join) count('invite_accepted');
