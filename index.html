@@ -52,6 +52,8 @@
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   #sky-hint { position: fixed; top: calc(70px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 22px; color: var(--cream); opacity: .7; pointer-events: none; }
   .sym { position: fixed !important; left: 50%; transform: translateX(-50%); bottom: calc(34px + env(safe-area-inset-bottom)); width: 58px !important; height: 58px; border-radius: 50% !important; padding: 0 !important; font-size: 24px; line-height: 58px; text-align: center; z-index: 2; }
+  #trail-note { position: fixed; top: calc(112px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 14px; letter-spacing: .04em; color: var(--cream); opacity: .6; pointer-events: none; }
+  #skip.sym { top: calc(104px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
   [hidden] { display: none !important; }
@@ -135,6 +137,7 @@
 <canvas id="c"></canvas>
 <div id="piece-day" hidden></div>
 <div id="sky-hint" hidden aria-live="polite"></div>
+<div id="trail-note" hidden></div>
 <div id="label" role="status"></div>
 <button id="leave" class="corner" hidden>Back</button>
 <button id="fs" class="corner" hidden>Full screen</button>
@@ -1050,26 +1053,26 @@ function carryKeep() {
 }
 
 /* ---------- Gomoku ----------
-   Take turns placing a light on the board. First to five in a row, across, down or diagonally, wins.
-   The other person's first light is already on the board, and your first light goes next to it.
-   Each light must go on a glowing square, next to a light already there. Each turn has two steps,
-   one at a time: place a light and confirm it, then draw a light shape (or skip it).
-   A board lasts seven days from when it's started. Your lights are solid, theirs are rings. */
+   Take turns placing a light on a glowing square, next to a light already on the board. First to five in a row
+   wins. The other person's first light is already there, and yours goes next to it. Each turn has two steps:
+   place and confirm a light, then optionally leave a light trail, which plays for seven seconds. A board lasts
+   seven days. Your lights swirl. Theirs are still rings. */
 var GAMES_ON = true;
-var ag = null;          // { g: 'gomoku', began, starter, turn, phase: 'place'|'shape'|'done', stones: [{ x, y, c, who }], shapes: [{ c, p }], winner, lastAt }
-var agDrag = null;      // a finger on the board: { id, x0, y0, x, y, moved, path }
+var ag = null;          // { g: 'gomoku', began, starter, turn, phase: 'place'|'shape'|'done', stones: [{ x, y, c, who }], shape: { c, p, at } | null, winner, lastAt }
+var agDrag = null;      // a finger on the board: { id, x0, y0, x, y, moved, path, t0 }
 var agPending = null;   // a square chosen but not yet confirmed: { x, y }
-var agShown = [];       // the light shapes, rebuilt when they change
+var agSketch = null;    // a trail drawn but not yet submitted: { p, at }
 var agTurnKey = '', agTurnAt = 0;   // when the current step began, so the ghosts can turn once
-const AG_MS = 7 * 864e5, AG_LO = -2, AG_HI = 2, AG_PAD = 2, AG_MAX_STONES = 169, AG_SHAPE_MAX = 240;
+const AG_MS = 7 * 864e5, AG_TRAIL_MS = 7000, AG_LO = -2, AG_HI = 2, AG_PAD = 2, AG_MAX_STONES = 169, AG_TRAIL_MAX = 120;
 const agKey = () => ('game:' + roomKey + ':gomoku').padEnd(26, '.');
 const agNotify = () => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, touch: true }); }).catch(() => {});
 function saveAg(next) { return boxed([{ k: agKey(), v: JSON.stringify({ ...next, lastAt: Date.now() }), until: next.began + AG_MS }]); }
 function sendGame(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'game', g: 'gomoku', ...o })); }
 const agMyTurn = () => !!ag && ag.phase !== 'done' && ag.turn === me;
 const agOther = () => person && person.who;
+const agDaysLeft = () => Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5));
 
-// The board as it is now: starts at six squares, grows to keep two empty squares around every light
+// The board as it is now: starts at five squares, grows to keep two empty squares around every light
 function agBounds() {
   const xs = ag ? ag.stones.map(s => s.x) : [], ys = ag ? ag.stones.map(s => s.y) : [];
   return {
@@ -1113,25 +1116,25 @@ function agWins(x, y, who) {
     return n >= 5;
   });
 }
-function agBuildShown() {
-  const out = [];
-  if (ag) for (const sh of ag.shapes) {
-    const pts = sh.p.map(q => ({ x: q[0] * w, y: q[1] * h, t: T, ramp: sh.c }));
-    if (pts.length > 1) out.push({ pts, up: 1, fixed: true, size: 1, hue: sh.c, side: 0, dim: 0.8 });
-  }
-  agShown = out;
-}
-// A ring, gently alive unless it's still
-function agLight(cx, cy, r, colour, dim, phase, still) {
+// Noise that never repeats on a schedule, so the motion feels unpredictable
+const agNoise = (t, seed) => 0.6 * Math.sin(t * 1.3 + seed) + 0.3 * Math.sin(t * 2.7 + seed * 1.7) + 0.12 * Math.sin(t * 5.1 + seed * 0.3);
+// A ring that stays where it is, for theirs
+function agRing(cx, cy, r, colour, dim) {
   const pts = [], n = 28;
-  for (let i = 0; i <= n; i++) {
-    const a = i / n * TAU;
-    const wob = still ? 1 : 1 + 0.025 * Math.sin(a * 3 + T * 0.7 + phase) + 0.015 * Math.sin(a * 5 - T * 0.5 + phase * 2);
-    pts.push({ x: cx + Math.cos(a) * r * wob, y: cy + Math.sin(a) * r * wob, t: T, ramp: colour });
-  }
+  for (let i = 0; i <= n; i++) { const a = i / n * TAU; pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, t: T, ramp: colour }); }
   return { pts, up: 1, fixed: true, size: 1, hue: colour, side: 0, dim };
 }
-// A ring with a small gap, turned by rot: used for the ghosts, which turn once and then stay
+// A swirl: a spiral that turns at an uneven pace and wanders in radius, so each light moves differently
+function agSwirl(cx, cy, r, colour, dim, seed) {
+  const pts = [], N = 48, turn = 0.9 * T + 0.8 * Math.sin(1.7 * T + seed) + seed;
+  for (let k = 0; k <= N; k++) {
+    const f = k / N, a = turn + f * TAU * 1.3;
+    const rr = r * (0.3 + 0.7 * f) * (1 + 0.2 * agNoise(f * 4 + T * 0.8, seed));
+    pts.push({ x: cx + Math.cos(a) * rr, y: cy + Math.sin(a) * rr, t: T, ramp: colour });
+  }
+  return { pts, up: 1, fixed: true, size: 1, hue: colour, side: 0, dim: dim * (0.7 + 0.3 * agNoise(T * 0.5, seed)) };
+}
+// A ring with a small gap, turned by rot: the ghosts, which turn once and then rest
 function agGhost(cx, cy, r, colour, dim, rot) {
   const pts = [], n = 24, gap = 0.9;
   for (let i = 0; i <= n; i++) {
@@ -1140,24 +1143,28 @@ function agGhost(cx, cy, r, colour, dim, rot) {
   }
   return { pts, up: 1, fixed: true, size: 1, hue: colour, side: 0, dim };
 }
-// A grid line that drifts like smoke: a polyline whose middle wanders as time passes
+// A grid line that drifts like smoke, with its own rhythm per line
 function agWisp(x1, y1, x2, y2, seed, amp, dim) {
   const pts = [], n = 10, len = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
   for (let k = 0; k <= n; k++) {
-    const f = k / n, edge = Math.sin(Math.PI * f), off = edge * amp * Math.sin(T * 0.35 + seed + f * 4.1) + edge * amp * 0.5 * Math.sin(T * 0.6 - seed * 2 + f * 9);
+    const f = k / n, edge = Math.sin(Math.PI * f), off = edge * amp * agNoise(T * 0.4 + f * 3, seed);
     pts.push({ x: x1 + (x2 - x1) * f + nx * off, y: y1 + (y2 - y1) * f + ny * off, t: T, ramp: myColour });
   }
   return { pts, up: 1, fixed: true, size: 1, hue: myColour, side: 0, dim };
 }
-// Yours is solid and gently alive. Theirs is a still ring, so the two read differently at a glance
+// Yours swirl, two arms turning together. Theirs is a still ring, so the two read differently at a glance
 function agDrawStone(c, cell, colour, mine, last, k) {
   if (mine) {
-    for (let r = 1; r <= 6; r++) drawComet(agLight(c.x, c.y, cell * 0.05 * r * (1 + 0.02 * Math.sin(T * 0.8 + k + r)), colour, 1 - r * 0.12, k + r));
+    drawComet(agSwirl(c.x, c.y, cell * 0.27, colour, 1, k));
+    drawComet(agSwirl(c.x, c.y, cell * 0.27, colour, 0.7, k + Math.PI));
+    drawComet(agRing(c.x, c.y, cell * 0.06, colour, 0.9));
   } else {
-    drawComet(agLight(c.x, c.y, cell * 0.26, colour, 0.55, k, true));
+    drawComet(agRing(c.x, c.y, cell * 0.26, colour, 0.5));
   }
-  if (last) drawComet(agLight(c.x, c.y, cell * 0.46, colour, 0.25, k, true));
+  if (last) drawComet(agRing(c.x, c.y, cell * 0.46, colour, 0.2));
 }
+// A trail: drawn with the finger, then it plays for seven seconds and fades
+function agTrailPts(p) { return p.map(q => ({ x: q[0] * w, y: q[1] * h, t: T, ramp: 0 })); }
 function drawAg() {
   if (!ag) return;
   const g = agGeom(), cols = g.x1 - g.x0 + 1, rows = g.y1 - g.y0 + 1;
@@ -1178,35 +1185,42 @@ function drawAg() {
   ag.stones.forEach((s, k) => agDrawStone(agCentre(g, s.x, s.y), g.cell, s.c, s.who === me, k === ag.stones.length - 1, k));
   if (agPending && ag.phase === 'place' && agMyTurn()) {
     const c = agCentre(g, agPending.x, agPending.y);
-    drawComet(agLight(c.x, c.y, g.cell * 0.3, myColour, 0.7, 0, true));
+    drawComet(agSwirl(c.x, c.y, g.cell * 0.3, myColour, 0.6, 7));
   }
-  for (const m of agShown) { for (const p of m.pts) p.t = T; drawComet(m); }
-  if (agDrag && agDrag.moved && ag.phase === 'shape' && agMyTurn() && agDrag.path.length > 1) {
-    drawComet({ pts: agDrag.path.map(q => ({ x: q.x, y: q.y, t: T, ramp: myColour })), up: 1, fixed: true, size: 1, hue: myColour, side: 0, dim: 0.6 });
+  // The trail that was just left, for seven seconds
+  if (ag.shape && Date.now() - ag.shape.at < AG_TRAIL_MS) {
+    const dim = 1 - (Date.now() - ag.shape.at) / AG_TRAIL_MS;
+    drawComet({ pts: agTrailPts(ag.shape.p).map(q => ({ ...q, ramp: ag.shape.c })), up: 1, fixed: true, size: 1, hue: ag.shape.c, side: 0, dim });
+  }
+  // The trail being drawn, or waiting to be sent
+  const live = agDrag && agDrag.moved && ag.phase === 'shape' && agMyTurn() ? agDrag.path : agSketch ? agSketch.p.map(q => [q[0] * w, q[1] * h]) : null;
+  if (live && live.length > 1) {
+    const pts = Array.isArray(live[0]) ? live.map(q => ({ x: q[0], y: q[1] })) : live;
+    drawComet({ pts: pts.map(q => ({ x: q.x, y: q.y, t: T, ramp: myColour })), up: 1, fixed: true, size: 1, hue: myColour, side: 0, dim: 0.7 });
   }
   // Seven dots under the board: one goes dark for each day that has passed
   const days = agDaysLeft(), dotY = g.top + rows * g.cell + 26, gapX = 16, startX = w / 2 - 3 * gapX;
-  for (let d = 0; d < 7; d++) drawComet(agLight(startX + d * gapX, dotY, 4, myColour, d < days ? 0.9 : 0.12, d, true));
+  for (let d = 0; d < 7; d++) drawComet(agRing(startX + d * gapX, dotY, 4, myColour, d < days ? 0.9 : 0.12));
 }
 // Sends the move, passes the turn if it's finished, and saves
 function agAct(next, passTurn) {
   ag = { ...ag, ...next, turn: passTurn ? agOther() : ag.turn };
-  agBuildShown(); saveAg(ag).then(() => { if (passTurn || ag.phase === 'done') agNotify(); }); sendGame({ act: 'move' }); agShowAll();
+  saveAg(ag).then(() => { if (passTurn || ag.phase === 'done') agNotify(); }); sendGame({ act: 'move' }); agShowAll();
 }
-// How long the board has left, in whole days, rounded up
-const agDaysLeft = () => Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5));
-// One symbol says whose move it is: ● yours, ○ theirs, ∿ a shape, ★ a win
+// One symbol says whose move it is: ● yours, ○ theirs, ∿ a trail, ★ a win
 function agPrompt() {
   const el = $('sky-hint');
   if (!el) return;
   if (!ag) { el.hidden = true; return; }
-  let sym;
+  let sym, small = '';
   if (ag.phase === 'done') sym = ag.winner === me ? '★' : ag.winner ? '☆' : '–';
   else if (ag.phase === 'place') sym = agMyTurn() ? '●' : '○';
-  else sym = '∿';
+  else { sym = '∿'; if (agMyTurn()) small = 'leave a trail · 7 seconds'; }
   el.textContent = sym;
   el.style.opacity = agMyTurn() ? '.8' : '.4';
   el.hidden = false;
+  $('trail-note').textContent = small;
+  $('trail-note').hidden = !small;
 }
 function agShowAll() {
   if (!$('stars')) return;
@@ -1215,7 +1229,7 @@ function agShowAll() {
   $('stars').hidden = idle || (!!ag && ag.phase !== 'done');
   $('help').hidden = idle;
   $('skip').hidden = !(ag && ag.phase === 'shape' && agMyTurn());
-  $('confirm').hidden = !(ag && ag.phase === 'place' && agMyTurn() && agPending);
+  $('confirm').hidden = !(ag && agMyTurn() && ((ag.phase === 'place' && agPending) || (ag.phase === 'shape' && agSketch)));
   if (ag && $('linger')) $('linger').hidden = true;
   if (ag && $('reach')) $('reach').hidden = true;
   agPrompt();
@@ -1225,8 +1239,7 @@ async function loadAg() {
   const k = agKey(), a = await boxed([], [k]);
   const d = a && a.got && a.got[k] ? read(a.got[k]) : null;
   ag = d && d.began + AG_MS > Date.now() ? d : null;
-  agDrag = null; agPending = null;
-  agBuildShown();
+  agDrag = null; agPending = null; agSketch = null;
   agShowAll();
 }
 function onGame(m) {
@@ -1234,33 +1247,34 @@ function onGame(m) {
   loadAg();
 }
 // Boards end after seven days, whether or not anyone has moved
-setInterval(() => { if (ag && Date.now() >= ag.began + AG_MS) { ag = null; agBuildShown(); showReach(); } }, 60000);
+setInterval(() => { if (ag && Date.now() >= ag.began + AG_MS) { ag = null; showReach(); } }, 60000);
 function agHelp() {
-  ask('How to play Gomoku', 'Take turns placing a light on a glowing square, next to a light already on the board. Five in a row, across, down or diagonally, wins. Each turn has two steps, one at a time: place a light and confirm it, then draw a light shape on the board, or skip it. Your lights are solid. Theirs are rings. The board lasts seven days.', 'Got it', false, null);
+  ask('How to play Gomoku', 'Take turns placing a light on a glowing square, next to a light already on the board. Five in a row, across, down or diagonally, wins. After you confirm your light, you can leave a light trail for seven seconds, or skip it. Your lights swirl. Theirs are still. The board lasts seven days.', 'Got it', false, null);
 }
 // Starts a board with the other person's light already in the middle, so your first light goes next to theirs
 function startBoard() {
   if (!GAMES_ON || !room || solo || (ag && ag.phase !== 'done')) return;
-  ag = { g: 'gomoku', began: Date.now(), starter: me, turn: me, phase: 'place', stones: [{ x: 0, y: 0, c: theirColour, who: agOther() }], shapes: [] };
-  agPending = null;
-  agBuildShown(); saveAg(ag); sendGame({ act: 'start' }); agShowAll();
+  ag = { g: 'gomoku', began: Date.now(), starter: me, turn: me, phase: 'place', stones: [{ x: 0, y: 0, c: theirColour, who: agOther() }], shape: null };
+  agPending = null; agSketch = null;
+  saveAg(ag); sendGame({ act: 'start' }); agShowAll();
   if (!store.get('ft-gomoku-seen')) { store.set('ft-gomoku-seen', '1'); agHelp(); }
 }
 function agDown(e) {
   if (!ag || !agMyTurn()) return;
   const p = { x: e.clientX, y: e.clientY };
-  agDrag = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, moved: false, path: [p] };
+  if (ag.phase === 'shape') agSketch = null;
+  agDrag = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, moved: false, path: [p], t0: Date.now() };
 }
 function agMove(e) {
   if (!agDrag || e.pointerId !== agDrag.id) return;
   agDrag.x = e.clientX; agDrag.y = e.clientY;
   if (Math.hypot(agDrag.x - agDrag.x0, agDrag.y - agDrag.y0) > 10) agDrag.moved = true;
-  if (ag && ag.phase === 'shape' && agDrag.moved) {
+  if (ag && ag.phase === 'shape' && agDrag.moved && Date.now() - agDrag.t0 < AG_TRAIL_MS) {
     const last = agDrag.path[agDrag.path.length - 1];
-    if (agDrag.path.length < AG_SHAPE_MAX && Math.hypot(agDrag.x - last.x, agDrag.y - last.y) > 4) agDrag.path.push({ x: agDrag.x, y: agDrag.y });
+    if (agDrag.path.length < AG_TRAIL_MAX && Math.hypot(agDrag.x - last.x, agDrag.y - last.y) > 4) agDrag.path.push({ x: agDrag.x, y: agDrag.y });
   }
 }
-// Places a confirmed light and moves on to the shape step, or ends the game
+// Places a confirmed light and moves on to the trail step, or ends the game
 function agCommit(sq) {
   if (agStoneAt(sq.x, sq.y) || !agCanChoose(sq)) { agPending = null; agShowAll(); return say('Pick a glowing square', 2); }
   const stones = [...ag.stones, { x: sq.x, y: sq.y, c: myColour, who: me }];
@@ -1273,7 +1287,7 @@ function agCommit(sq) {
   ag = keep;
   if (won) return agAct({ stones, phase: 'done', winner: me }, false);
   if (stones.length >= AG_MAX_STONES) return agAct({ stones, phase: 'done', winner: null }, false);
-  return agAct({ stones, phase: 'shape' }, false);
+  return agAct({ stones, phase: 'shape', shape: null }, false);
 }
 function agUp(e) {
   const d = agDrag;
@@ -1290,18 +1304,25 @@ function agUp(e) {
     return;
   }
   if (ag.phase === 'shape') {
-    if (!d.moved || d.path.length < 4) return say('Draw a shape, or tap Skip', 2);
+    if (!d.moved || d.path.length < 4) return;
     const p = d.path.map(q => [Math.round(q.x / w * 1e3) / 1e3, Math.round(q.y / h * 1e3) / 1e3]);
-    return agAct({ phase: 'place', shapes: [...ag.shapes, { c: myColour, p }] }, true);
+    agSketch = { p };
+    agShowAll();
   }
 }
 function confirmMove() {
-  if (!ag || ag.phase !== 'place' || !agMyTurn() || !agPending) return;
-  agCommit(agPending);
+  if (!ag || !agMyTurn()) return;
+  if (ag.phase === 'place' && agPending) return agCommit(agPending);
+  if (ag.phase === 'shape' && agSketch) {
+    const shape = { c: myColour, p: agSketch.p, at: Date.now() };
+    agSketch = null;
+    agAct({ phase: 'place', shape }, true);
+  }
 }
 function skipShape() {
   if (!ag || ag.phase !== 'shape' || !agMyTurn()) return;
-  agAct({ phase: 'place' }, true);
+  agSketch = null;
+  agAct({ phase: 'place', shape: null }, true);
 }
 $('stars').onclick = startBoard;
 $('skip').onclick = skipShape;
