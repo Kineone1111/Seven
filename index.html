@@ -1442,6 +1442,8 @@ function agCommit(sq) {
   ag = keep;
   if (won) return agAct({ stones, phase: 'done', winner: me }, false);
   if (stones.length >= AG_MAX_STONES) return agAct({ stones, phase: 'done', winner: null }, false);
+  // While an invite's first light is being placed, there's no trail step: the turn just passes
+  if (inviteSetUp()) { agHome = !together; if (!together) agGoHome(); return agAct({ stones, phase: 'place', shape: null }, true); }
   return agAct({ stones, phase: 'shape', shape: null }, false);
 }
 function agUp(e) {
@@ -2093,8 +2095,9 @@ function send(type, id, x, y) {
 
 /* ---------- Touch ---------- */
 const moved = new Set();
-// While someone's invite is being set up, the free drawing is off: only their board takes a touch
-const inviteSetUp = () => { const f = read(store.get('ft-first') || ''); return !!f && f.room === room && !together; };
+// While someone's invite is being set up, the free drawing is off and there's no trail step
+function inviteSetUp() { const f = read(store.get('ft-first') || ''); return !!f && f.room === room && !together; }
+
 c.addEventListener('pointerdown', e => {
   agDown(e);
   if (inviteSetUp()) return;
@@ -2198,7 +2201,7 @@ if (gl) {
 } else say('This phone’s browser is too old to show the trails. Try updating it.');
 if (solo) { $('solo').hidden = $('leave').hidden = false; $('leave').textContent = 'Back'; }
 else if (invite) openInvite();
-else if (room) { const f = read(store.get('ft-first') || ''); if (f && f.room === room) say('Start with your first light, then your invite goes out', 6); store.set('ft-room', room); store.del('ft-left'); $('manifest').href = 'manifest.json?room=' + encodeURIComponent(room); showReach(); $('leave').hidden = false; connect(); if (FINISH_ON) loadPiece(); if (GAMES_ON) loadAg(); }
+else if (room) { const f = read(store.get('ft-first') || ''); store.set('ft-room', room); store.del('ft-left'); $('manifest').href = 'manifest.json?room=' + encodeURIComponent(room); showReach(); $('leave').hidden = false; connect(); if (FINISH_ON) loadPiece(); if (GAMES_ON) loadAg(); }
 else atHome = true;
 if (params.has('invite')) {
   const busy = params.get('invite') === 'busy';
