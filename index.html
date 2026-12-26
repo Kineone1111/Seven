@@ -1056,7 +1056,7 @@ function carryKeep() {
 }
 
 /* ---------- Seven (the board game) ----------
-   Take turns placing a light on a glowing square, next to a light already on the board. First to join seven touching lights
+   Take turns placing a light on a glowing square, directly beside a light already on the board. First to join seven touching lights
    wins. A neutral light sits in the centre and counts for neither player, so the starter places first. Each turn has two steps:
    place and confirm a light, then optionally leave a light trail, which plays for seven seconds. A board lasts
    seven days. Your lights swirl. Theirs are still rings. */
@@ -1123,7 +1123,7 @@ function agStoneAt(x, y) { return ag ? ag.stones.find(s => s.x === x && s.y === 
 function agGlowing() {
   if (!ag) return [];
   const seen = new Map();
-  for (const s of ag.stones) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+  for (const s of ag.stones) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const x = s.x + dx, y = s.y + dy;
     if (!agStoneAt(x, y)) seen.set(x + ',' + y, { x, y });
   }
@@ -1144,14 +1144,15 @@ function agWins(x, y, who) {
 }
 // Noise that never repeats on a schedule, so the motion feels unpredictable
 const agNoise = (t, seed) => 0.6 * Math.sin(t * 1.3 + seed) + 0.3 * Math.sin(t * 2.7 + seed * 1.7) + 0.12 * Math.sin(t * 5.1 + seed * 0.3);
-// A sweep that starts at twelve o'clock and covers a fraction of the circle
-function agArc(cx, cy, r, f, colour, dim) {
-  const pts = [], n = Math.max(2, Math.ceil(f * 40));
+// One day's segment of the seven-day clock. f is how much of it is still lit
+function agDayArc(cx, cy, r, d, f, colour, dim) {
+  const gap = 0.2, seg = TAU / 7, a0 = -Math.PI / 2 + d * seg + gap / 2, len = (seg - gap) * f;
+  const n = Math.max(2, Math.ceil(len * 14)), pts = [];
   for (let i = 0; i <= n; i++) {
-    const a = -Math.PI / 2 + f * TAU * i / n;
+    const a = a0 + len * i / n;
     pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, t: T, ramp: colour });
   }
-  return { pts, up: 1, fixed: true, size: 2, hue: colour, side: 0, dim };
+  return { pts, up: 1, fixed: true, size: 1.5, hue: colour, side: 0, dim };
 }
 // A ring that stays where it is, for theirs
 function agRing(cx, cy, r, colour, dim) {
@@ -1248,14 +1249,13 @@ function drawAg() {
       const c = agCentre(g, agPending.x, agPending.y), grow = Math.min(1, (T - agPendingAt) / 0.45);
       drawComet(agSwirl(c.x, c.y, g.cell * 0.36 * grow, agColour(), 0.6, 7));
     }
-    // A clock under the board. The filled part is the time left, and seven ticks go dark as each day passes
-    const days = agDaysLeft(), dotY = g.top + rows * g.cell + 26, cx = w / 2, r = 14;
-    const left = Math.min(1, Math.max(0, (ag.began + AG_MS - Date.now()) / AG_MS));
-    drawComet(agRing(cx, dotY, r, myColour, 0.5));
-    if (left > 0.01) drawComet(agArc(cx, dotY, r * 0.55, left, myColour, 0.9));
+    // A clock above the board: seven segments, one per day, going dark as each day passes
+    const cx = w / 2, cy = g.top - 40, r = 17;
+    const remaining = Math.min(7, Math.max(0, (ag.began + AG_MS - Date.now()) / 864e5));
     for (let d = 0; d < 7; d++) {
-      const a = -Math.PI / 2 + d * TAU / 7;
-      stamp(rampAt(RAMPS[myColour], 0.5), cx + Math.cos(a) * (r + 8), dotY + Math.sin(a) * (r + 8), 2, d < days ? 0.9 : 0.12);
+      drawComet(agDayArc(cx, cy, r, d, 1, myColour, 0.2));
+      const f = Math.min(1, Math.max(0, remaining - d));
+      if (f > 0.01) drawComet(agDayArc(cx, cy, r, d, f, myColour, 1));
     }
   }
   fadeMul = 1;
@@ -1322,7 +1322,7 @@ function onGame(m) {
 // Boards end after seven days, whether or not anyone has moved
 setInterval(() => { if (ag && Date.now() >= ag.began + AG_MS) { ag = null; showReach(); } }, 60000);
 function agHelp() {
-  ask('How to play Seven', 'Take turns placing a light on a glowing square, next to a light already on the board. Join seven of your lights that touch side by side, not diagonally, to win. After you confirm your light, you can leave a light trail for seven seconds, or skip it. Your lights swirl. Theirs are still. The board lasts seven days.', 'Got it', false, null);
+  ask('How to play Seven', 'Take turns placing a light on a glowing square, directly beside a light already on the board, not diagonally. Join seven of your lights that touch side by side, not diagonally, to win. After you confirm your light, you can leave a light trail for seven seconds, or skip it. Your lights swirl. Theirs are still. The board lasts seven days.', 'Got it', false, null);
 }
 // Starts a board with the other person's light already in the middle, so your first light goes next to theirs
 function startBoard() {
