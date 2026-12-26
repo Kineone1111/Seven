@@ -1057,9 +1057,9 @@ function carryKeep() {
   }
 }
 
-/* ---------- Gomoku ----------
-   Take turns placing a light on a glowing square, next to a light already on the board. First to five in a row
-   wins. The other person's first light is already there, and yours goes next to it. Each turn has two steps:
+/* ---------- Seven (the board game) ----------
+   Take turns placing a light on a glowing square, next to a light already on the board. First to join seven touching lights
+   wins. A neutral light sits in the centre and counts for neither player, so the starter places first. Each turn has two steps:
    place and confirm a light, then optionally leave a light trail, which plays for seven seconds. A board lasts
    seven days. Your lights swirl. Theirs are still rings. */
 var GAMES_ON = true;
@@ -1069,7 +1069,7 @@ var agPending = null;   // a square chosen but not yet confirmed: { x, y }
 var agSketch = null;    // a trail drawn but not yet submitted: { p, at }
 var agTurnKey = '', agTurnAt = 0;
 var agVis = 0, agPendingAt = 0, fadeMul = 1, agHome = false, agOpenAt = -10;   // agHome: a board was just submitted, retired or skipped, so show the home sky   // board fade (0 to 1), when the pending light started, and the fade multiplier used by stamp and drawComet   // when the current step began, so the ghosts can turn once
-const AG_MS = 7 * 864e5, AG_TRAIL_MS = 7000, AG_LO = -2, AG_HI = 2, AG_PAD = 2, AG_MAX_STONES = 169, AG_TRAIL_MAX = 120;
+const AG_MS = 7 * 864e5, AG_TRAIL_MS = 7000, AG_LO = -2, AG_HI = 2, AG_PAD = 2, AG_MAX_STONES = 169, AG_TRAIL_MAX = 120, AG_WIN = 7;
 const agKey = () => ('game:' + roomKey + ':gomoku').padEnd(26, '.');
 const agNotify = () => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, game: 'gomoku' }); }).catch(() => {});
 function saveAg(next) { return boxed([{ k: agKey(), v: JSON.stringify({ ...next, lastAt: Date.now() }), until: next.began + AG_MS }]); }
@@ -1077,7 +1077,7 @@ function sendGame(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t
 const agMyTurn = () => !!ag && ag.phase !== 'done' && ag.turn === me;
 const agOther = () => person && person.who;
 const agDaysLeft = () => Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5));
-// Your Gomoku colours: you start with your own colour, and each win on this device unlocks another. Theirs is never in your list.
+// Your Seven colours: you start with your own colour, and each win on this device unlocks another. Theirs is never in your list.
 const gomokuWins = () => Number(store.get('ft-gomoku-wins') || 0);
 function agPalette() {
   const list = [myColour];
@@ -1138,17 +1138,17 @@ function agGlowing() {
   return [...seen.values()];
 }
 const agCanChoose = sq => agGlowing().some(q => q.x === sq.x && q.y === sq.y);
-// True if the newest light makes five in a row for whoever placed it
+// True if the newest light joins seven of its owner's lights that touch side by side (no diagonals)
 function agWins(x, y, who) {
-  return [[1, 0], [0, 1], [1, 1], [1, -1]].some(([dx, dy]) => {
-    let n = 1;
-    for (const sign of [1, -1]) for (let k = 1; k < 5; k++) {
-      const s = ag.stones.find(q => q.x === x + sign * dx * k && q.y === y + sign * dy * k);
-      if (!s || s.who !== who) break;
-      n++;
+  const seen = new Set([x + ',' + y]), todo = [[x, y]];
+  while (todo.length) {
+    const [a, b] = todo.pop();
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const i = a + dx, j = b + dy, st = agStoneAt(i, j);
+      if (st && st.who === who && !seen.has(i + ',' + j)) { seen.add(i + ',' + j); todo.push([i, j]); }
     }
-    return n >= 5;
-  });
+  }
+  return seen.size >= AG_WIN;
 }
 // Noise that never repeats on a schedule, so the motion feels unpredictable
 const agNoise = (t, seed) => 0.6 * Math.sin(t * 1.3 + seed) + 0.3 * Math.sin(t * 2.7 + seed * 1.7) + 0.12 * Math.sin(t * 5.1 + seed * 0.3);
@@ -1316,7 +1316,7 @@ function onGame(m) {
 // Boards end after seven days, whether or not anyone has moved
 setInterval(() => { if (ag && Date.now() >= ag.began + AG_MS) { ag = null; showReach(); } }, 60000);
 function agHelp() {
-  ask('How to play Gomoku', 'Take turns placing a light on a glowing square, next to a light already on the board. Five in a row, across, down or diagonally, wins. After you confirm your light, you can leave a light trail for seven seconds, or skip it. Your lights swirl. Theirs are still. The board lasts seven days.', 'Got it', false, null);
+  ask('How to play Seven', 'Take turns placing a light on a glowing square, next to a light already on the board. Join seven of your lights that touch side by side, not diagonally, to win. After you confirm your light, you can leave a light trail for seven seconds, or skip it. Your lights swirl. Theirs are still. The board lasts seven days.', 'Got it', false, null);
 }
 // Starts a board with the other person's light already in the middle, so your first light goes next to theirs
 function startBoard() {
