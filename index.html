@@ -2093,8 +2093,11 @@ function send(type, id, x, y) {
 
 /* ---------- Touch ---------- */
 const moved = new Set();
+// While someone's invite is being set up, the free drawing is off: only their board takes a touch
+const inviteSetUp = () => { const f = read(store.get('ft-first') || ''); return !!f && f.room === room && !together; };
 c.addEventListener('pointerdown', e => {
   agDown(e);
+  if (inviteSetUp()) return;
   try { c.setPointerCapture(e.pointerId); } catch (err) {}
   touch('L' + e.pointerId, e.clientX, e.clientY);
   lastTouchAt = Date.now(); sendLive('down', e.pointerId, e.clientX, e.clientY);
