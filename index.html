@@ -2052,7 +2052,7 @@ function connect() {
       if (together) { say(person && nameOf(person) ? `There you are, ${nameOf(person)}` : 'There you are', 3); s.send(JSON.stringify({ type: 'hello', who: me, colour: myColour })); }
       else {
         const fresh = params.has('new');
-        say(fresh ? params.get('new') === 'later' ? `You’re connected. ${shownName()} will see your light when they open Seven.` : `You’re connected. ${shownName()} will see your light any moment.` : person ? '' : 'Nobody here yet. Trace something while you wait.', 5);
+        say(fresh ? params.get('new') === 'later' ? `You’re connected. ${shownName()} will see your light when they open Seven.` : `You’re connected. ${shownName()} will see your light any moment.` : '', 5);
         // Tapping someone's light reaches for them, unless they're already here
         if (params.has('go') && !went) { went = true; setTimeout(async () => { await Promise.race([looked, new Promise(ok => setTimeout(ok, 3000))]); if (!left.has(roomKey) && !leaving && !playing) reachOut(); }, 900); }
         offerTouch();
@@ -2176,7 +2176,11 @@ function frame(now) {
 /* ---------- Start screen, before you have anyone ---------- */
 $('invite-first').onclick = addSomeone;
 $('go-solo').onclick = () => { location.href = location.pathname + '?solo'; };
-$('leave').onclick = () => { if (!solo) { store.del('ft-room'); store.set('ft-left', '1'); } location.href = location.pathname; };
+$('leave').onclick = () => {
+  // On a board, Back drops any move in progress and returns to the contact list
+  if (ag && !agHome && boardOn()) { agDrag = null; agPending = null; agSketch = null; agGoHome(); return; }
+  if (!solo) { store.del('ft-room'); store.set('ft-left', '1'); } location.href = location.pathname;
+};
 if (document.fullscreenEnabled && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) {
   $('fs').hidden = !(room || solo);
   $('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
