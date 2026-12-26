@@ -1069,6 +1069,7 @@ var agTurnKey = '', agTurnAt = 0;
 var agVis = 0, agPendingAt = 0, fadeMul = 1, agHome = false, agOpenAt = -10;   // agHome: a board was just submitted, retired or skipped, so show the home sky   // board fade (0 to 1), when the pending light started, and the fade multiplier used by stamp and drawComet   // when the current step began, so the ghosts can turn once
 var agPlaying = false;     // true once you've opened the board. When both are connected, you start in shared drawing instead
 var lastTouchAt = 0, lastRemoteTouchAt = 0;   // when either person last touched the screen, so Play can wait for a quiet moment
+var agLoaded = false;   // true once we've asked the server what the board is, so Play doesn't flash before it knows
 var agShapeSig = '';   // the last trail from the other person that we've seen
 var agHomeAt = -10;   // when the board last went home, so a submitted trail can fade out quickly
 const AG_MS = 7 * 864e5, AG_TRAIL_MS = 7000, AG_LO = -2, AG_HI = 2, AG_PAD = 2, AG_MAX_STONES = 169, AG_TRAIL_MAX = 120, AG_WIN = 7;
@@ -1337,7 +1338,7 @@ function agShowAll() {
   // With both connected, Play waits until neither of you has touched the screen for a few seconds
   const quiet = Date.now() - lastTouchAt > 4000 && Date.now() - lastRemoteTouchAt > 4000;
   const on = boardOn();
-  $('stars').hidden = idle || agHome || (together ? agPlaying || !quiet : (!!ag && (ag.phase !== 'done' || ag.starter === me)));
+  $('stars').hidden = !agLoaded || idle || agHome || (together ? agPlaying || !quiet : (!!ag && (ag.phase !== 'done' || ag.starter === me)));
   $('help').hidden = idle || agHome || !on;
   $('skip').hidden = !(on && ag.phase === 'shape' && agMyTurn());
   $('retire').hidden = idle || !on || ag.phase === 'done';
@@ -1349,6 +1350,7 @@ function agShowAll() {
 async function loadAg() {
   if (!GAMES_ON || solo || !room) return;
   const k = agKey(), a = await boxed([], [k]);
+  agLoaded = true;
   if (!a) return say('Can’t reach the board right now', 3);   // keep what's on screen rather than clearing it
   const d = a.got && a.got[k] ? read(a.got[k]) : null;
   ag = d && d.began + AG_MS > Date.now() ? d : null;
