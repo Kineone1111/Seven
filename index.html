@@ -754,6 +754,7 @@ function showReach() {
   const idle = !GAMES_ON || !together || !!hot || !!lg;
   $('play').hidden = $('tag').hidden = $('echo').hidden = idle;
   $('stop').hidden = !(GAMES_ON && together && (hot || lg));
+  $('tag').hidden = !GAMES_ON || !!ag || !!agRec || solo;
   const alone = !together, busy = T < reaching;
   $('reach').hidden = !(alone && person && person.sub); $('reach').disabled = busy;
   $('reach').textContent = busy ? `Signalling ${shownName()}…` : `Signal ${shownName()}`;
@@ -1093,7 +1094,7 @@ function hotWarmth() {
   if (d < 0.06 * Math.min(w, h)) { sendGame({ act: 'found' }); revealHot(hot.spot); hot = null; showReach(); }
 }
 $('play').onclick = startHot;
-$('tag').onclick = () => startLine('tag');
+$('tag').onclick = () => startAsyncTag();
 $('echo').onclick = () => startLine('echo');
 $('stop').onclick = () => { const g = hot ? 'hot' : lg ? lg.g : null; if (g) sendGame({ g, act: 'stop' }); hot = null; lg = null; showReach(); };
 
@@ -1208,6 +1209,89 @@ function lineFrame() {
     }
     lg.attempt = null;
   }
+}
+
+/* ---------- Tag, played turn by turn ----------
+   Behind ?games=1. One person draws a single line, and it's saved for the other. The next time
+   the other person opens Seven, they cross it. The first crossing ends the round, and both screens
+   bloom where it happened. The game ends after seven days. Each saved move sends one soft notification. */
+var ag = null;          // the saved tag game: { began, g, c, drawer, stage: 'cross'|'done', p, crossedBy, cross }
+var agRec = null;       // a line being drawn now: { rec, opened }
+var agPrev = null;      // where the crossing finger was last frame
+var agShown = [];       // the line, drawn each frame
+const AG_MS = 7 * 864e5;
+const agKey = () => ('game:' + roomKey + ':tag').padEnd(26, '.');
+const agNotify = () => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, touch: true }); }).catch(() => {});
+function agLine(s) { const out = []; for (let i = 0; i + 3 < s.length; i += 4) out.push({ x: untiny(s, i), y: untiny(s, i + 2) }); return out; }
+function agBuildShown(line, colour) {
+  agShown = line.length > 1 ? [{ pts: line.map(p => ({ x: p.x * w, y: p.y * h, t: T, ramp: colour })), up: 1, fixed: true, size: 1, hue: colour, side: 0, dim: 1 }] : [];
+}
+function drawAg() { for (const m of agShown) { m.dim = 1; for (const p of m.pts) p.t = T; drawComet(m); } }
+function revealAt(x, y) { bloom(x, y, 60, 220, myColour); rings.push({ x, y, t: T }); buzz([10, 60, 10]); }
+function saveAg(next) { return boxed([{ k: agKey(), v: JSON.stringify(next), until: next.began + AG_MS }]); }
+async function loadAg() {
+  if (!GAMES_ON || solo || !room) return;
+  const k = agKey(), a = await boxed([], [k]);
+  const d = a && a.got && a.got[k] ? read(a.got[k]) : null;
+  if (!d || !(d.began + AG_MS > Date.now())) { ag = null; showReach(); return; }
+  ag = d;
+  if (d.stage === 'done') {
+    // The round is over: show where it was crossed, then clear it so the next game can start
+    if (d.cross) revealAt(untiny(d.cross, 0) * w, untiny(d.cross, 2) * h);
+    say(d.crossedBy === me ? 'You crossed it' : `${shownName()} crossed it`, 5);
+    ag = null;
+    await boxed([], [], [k]);
+  } else if (d.drawer === me) say('Waiting for them to cross your line', 4);
+  else say(`${shownName()} left you a line. Cross it.`, 5);
+  showReach();
+}
+function startAsyncTag() {
+  if (!GAMES_ON || ag || agRec || !room || solo) return;
+  agRec = { rec: null, opened: T };
+  showReach(); say('Draw one line. It waits for them.', 4);
+}
+function agFrame() {
+  if (!GAMES_ON) return;
+  const mine = [...comets].find(([k, m]) => /^L\d/.test(k) && !m.up);
+  if (agRec) {
+    if (mine) {
+      const x = mine[1].x / w, y = mine[1].y / h, last = agRec.rec && agRec.rec[agRec.rec.length - 1];
+      if (!agRec.rec) agRec.rec = [];
+      if (!last || (Math.hypot((x - last.x) * w, (y - last.y) * h) > 6 && agRec.rec.length < 300)) agRec.rec.push({ x, y });
+    } else if (agRec.rec && agRec.rec.length > 1) {
+      const rec = agRec.rec;
+      agRec = null;
+      ag = { began: Date.now(), g: 'tag', c: myColour, drawer: me, stage: 'cross', p: rec.map(q => tiny(q.x) + tiny(q.y)).join('') };
+      agBuildShown(agLine(ag.p), myColour);
+      saveAg(ag).then(agNotify);
+      showReach(); say('Saved. They’ll see it when they open Seven.', 4);
+    } else if (T - agRec.opened > 20) { agRec = null; showReach(); }
+    return;
+  }
+  if (!ag || ag.stage !== 'cross' || ag.drawer === me) return;
+  if (!mine) { agPrev = null; return; }
+  const cur = { x: mine[1].x, y: mine[1].y }, prev = agPrev || cur;
+  agPrev = cur;
+  const line = agLine(ag.p).map(p => ({ x: p.x * w, y: p.y * h }));
+  for (let i = 0; i < line.length - 1; i++) {
+    const hit = segmentHit(prev, cur, line[i], line[i + 1]);
+    if (hit) { finishAg(hit); return; }
+  }
+}
+// Where two segments meet, or null. A point exactly on the line counts as a cross
+function segmentHit(p1, p2, a, b) {
+  const d = (s, e, c) => (c.y - s.y) * (e.x - s.x) - (e.y - s.y) * (c.x - s.x);
+  const d1 = d(a, b, p1), d2 = d(a, b, p2), d3 = d(p1, p2, a), d4 = d(p1, p2, b);
+  if (d1 * d2 <= 0 && d3 * d4 <= 0 && !(d1 === 0 && d2 === 0)) return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+  return null;
+}
+function finishAg(hit) {
+  const d = ag;
+  ag = null; agPrev = null;
+  const next = { ...d, stage: 'done', crossedBy: me, cross: tiny(hit.x / w) + tiny(hit.y / h) };
+  revealAt(hit.x, hit.y);
+  saveAg(next).then(agNotify);
+  say('You crossed it', 4); showReach();
 }
 
 /* ---------- Leaving things for each other ----------
@@ -1855,6 +1939,7 @@ function frame(now) {
   if (carrying) carryKeep();
   if (hot && hot.role === 'seek' && hot.spot) hotWarmth();
   lineFrame();
+  agFrame();
   if (playing) playTouch();
   weather(dt);
   updateComets(dt);
@@ -1865,6 +1950,7 @@ function frame(now) {
   for (const m of comets.values()) drawComet(m);
   drawPiece();
   drawLineGame();
+  drawAg();
   if (!atHome) updateChords(dt); else drawKin();
   drawThreads(); drawEmbers(T);
   for (const m of comets.values()) drawHead(m);
@@ -1895,7 +1981,7 @@ if (gl) {
 } else say('This phone’s browser is too old to show the trails. Try updating it.');
 if (solo) { $('solo').hidden = $('leave').hidden = false; $('leave').textContent = 'Back'; }
 else if (invite) openInvite();
-else if (room) { store.set('ft-room', room); store.del('ft-left'); $('manifest').href = 'manifest.json?room=' + encodeURIComponent(room); showReach(); $('leave').hidden = false; connect(); if (FINISH_ON) loadPiece(); }
+else if (room) { store.set('ft-room', room); store.del('ft-left'); $('manifest').href = 'manifest.json?room=' + encodeURIComponent(room); showReach(); $('leave').hidden = false; connect(); if (FINISH_ON) loadPiece(); if (GAMES_ON) loadAg(); }
 else atHome = true;
 if (params.has('invite')) {
   const busy = params.get('invite') === 'busy';
