@@ -1192,10 +1192,11 @@ function agWisp(x1, y1, x2, y2, seed, amp, dim) {
 // Yours swirl, two arms turning together. Theirs is a still ring, so the two read differently at a glance
 function agDrawStone(c, cell, colour, mine, last, k) {
   // A glowing orb, like the ones on the home screen. Yours is brighter than theirs.
-  const a = mine ? 1 : 0.55;
-  stamp(rampAt(RAMPS[colour], 0.6), c.x, c.y, cell * 0.42, 0.18 * a);
-  stamp(rampAt(RAMPS[colour], 0.35), c.x, c.y, cell * 0.26, 0.55 * a);
-  stamp(rampAt(RAMPS[colour], 0.1), c.x, c.y, cell * 0.13, a);
+  const a = mine ? 1 : 0.8;
+  stamp(rampAt(RAMPS[colour], 0.5), c.x, c.y, cell * 0.95, 0.22 * a);
+  stamp(rampAt(RAMPS[colour], 0.6), c.x, c.y, cell * 0.62, 0.4 * a);
+  stamp(rampAt(RAMPS[colour], 0.35), c.x, c.y, cell * 0.4, 0.85 * a);
+  stamp(rampAt(RAMPS[colour], 0.1), c.x, c.y, cell * 0.2, a);
   if (last) drawComet(agRing(c.x, c.y, cell * 0.46, colour, 0.2));
 }
 // A sparse, slowly twinkling sky behind the board
@@ -1213,7 +1214,7 @@ function drawAg() {
   const g = agGeom(), cols = g.x1 - g.x0 + 1, rows = g.y1 - g.y0 + 1;
   // The board is shown on your turn and after the game ends. It fades out while you draw a trail, and when it's theirs.
   // On your turn it's bright, and hidden during your trail step. On theirs it's dimmed so you can see where things stand, even during their trail. Hidden on home.
-  const target = agHome ? 0 : ag.phase === 'done' ? 1 : agMyTurn() ? (ag.phase === 'shape' ? 0 : 1) : 0.45;
+  const target = agHome ? 0 : ag.phase === 'done' ? 1 : agMyTurn() ? (ag.phase === 'shape' ? 0 : 1) : 0.8;
   agVis += (target - agVis) * 0.25;
   if (Math.abs(target - agVis) < 0.002) agVis = target;
   agSky();
