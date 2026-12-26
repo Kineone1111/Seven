@@ -77,6 +77,7 @@
   #linger { display: block; margin: 6px auto 0; background: none; color: var(--soft); font-size: 17px; padding: 12px 28px; } #linger:active { opacity: .6; } #linger[hidden] { display: none; }
   .quiet #reachbar { opacity: 0; } .quiet #reachbar button { pointer-events: none; }
   #home { position: fixed; inset: 0; z-index: 3; pointer-events: none; transition: opacity .6s; }
+  #c { transition: opacity .35s; } #c.opening { opacity: 0; }
   #home.intro { opacity: 0; } #home.intro button { pointer-events: none; }
   .quiet #home { opacity: 0; } .quiet #home button { pointer-events: none; }
   .orb { position: absolute; width: 112px; margin: -56px 0 0 -56px; padding: 0; border: 0; background: none; color: var(--cream); font: inherit; font-size: 17px; pointer-events: auto; }
@@ -1856,8 +1857,8 @@ let intro = false;
 function playIntro() {
   if (!atHome || !taken() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   try { if (sessionStorage.getItem('ft-intro')) return; sessionStorage.setItem('ft-intro', '1'); } catch (e) { return; }
-  intro = true; showInstall(); $('home').classList.add('intro');
-  const end = () => { if (!intro) return; intro = false; showInstall(); $('home').classList.remove('intro'); removeEventListener('pointerdown', end); };
+  intro = true; showInstall(); $('home').classList.add('intro'); c.classList.add('opening');
+  const end = () => { if (!intro) return; intro = false; showInstall(); $('home').classList.remove('intro'); c.classList.remove('opening'); removeEventListener('pointerdown', end); };
   addEventListener('pointerdown', end);
   const wait = () => { if (!intro) return; if (logoStart && T - logoStart > 2.6) end(); else setTimeout(wait, 60); };
   wait();
@@ -1869,6 +1870,7 @@ function logoFingers() {
   if (!logoStart) logoStart = T + (intro ? 0.2 : 0.5);
   const t = T - logoStart;
   if (t < 0) return;
+  if (intro) c.classList.remove('opening');   // the first frame of the opening is the first thing shown
   const curve = (a, b, c, d, u) => { const v = 1 - u; return [0, 1].map(i => v * v * v * a[i] + 3 * v * v * u * b[i] + 3 * v * u * u * c[i] + u * u * u * d[i]); };
   const P = (x, y) => [cx + x * size, cy + y * size], C = P(0.42, -0.42), u = Math.min(1, t / 1.7), e = u * u * (3 - 2 * u);
   const arms = [['Llogo', 0, P(-0.5, -0.33), P(-0.2, -0.5), P(0.15, -0.5)], ['Rlogo', 1, P(-0.1, 0.66), P(0.02, 0.15), P(0.3, -0.17)]];
