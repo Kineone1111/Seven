@@ -1213,8 +1213,8 @@ function drawAg() {
   if (!ag) return;
   const g = agGeom(), cols = g.x1 - g.x0 + 1, rows = g.y1 - g.y0 + 1;
   // The board is shown on your turn and after the game ends. It fades out while you draw a trail, and when it's theirs.
-  // On your turn it's bright. On theirs it's dimmed so you can see where things stand, but you can't place. Hidden on home, and during the trail step.
-  const target = agHome || ag.phase === 'shape' ? 0 : ag.phase === 'done' || agMyTurn() ? 1 : 0.45;
+  // On your turn it's bright, and hidden during your trail step. On theirs it's dimmed so you can see where things stand, even during their trail. Hidden on home.
+  const target = agHome ? 0 : ag.phase === 'done' ? 1 : agMyTurn() ? (ag.phase === 'shape' ? 0 : 1) : 0.45;
   agVis += (target - agVis) * 0.08;
   if (Math.abs(target - agVis) < 0.002) agVis = target;
   agSky();
