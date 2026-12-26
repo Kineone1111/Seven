@@ -1340,6 +1340,8 @@ function startBoard() {
   say('Put your light beside the centre to start', 6);
   if (!store.get('ft-gomoku-seen')) { store.set('ft-gomoku-seen', '1'); agHelp(); }
 }
+// Back to the contact list, with the board hidden
+function agGoHome() { atHome = true; agHome = true; agShowAll(); showHome(); }
 function agDown(e) {
   if (!ag || !agMyTurn()) return;
   const p = { x: e.clientX, y: e.clientY };
@@ -1398,6 +1400,7 @@ function confirmMove() {
     const shape = { c: myColour, p: agSketch.p, at: Date.now() };
     agSketch = null;
     agHome = !together;   // home, unless they're here now, in which case you stay and play
+    if (!together) agGoHome();
     agAct({ phase: 'place', shape }, true);
   }
 }
@@ -1405,6 +1408,7 @@ function skipShape() {
   if (!ag || ag.phase !== 'shape' || !agMyTurn()) return;
   agSketch = null;
   agHome = !together;
+  if (!together) agGoHome();
   agAct({ phase: 'place', shape: null }, true);
 }
 $('stars').onclick = startBoard;
@@ -1426,7 +1430,7 @@ $('retire').onclick = () => {
   ask('Retire from this board?', 'The other person wins this board. Your lights stay where they are.', 'Retire', false, () => {
     $('ask').hidden = true;
     agDrag = null; agPending = null; agSketch = null;
-    agHome = true;
+    agGoHome();
     agAct({ phase: 'done', winner: agOther() }, false);
   });
 };
