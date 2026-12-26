@@ -1217,13 +1217,16 @@ function drawAg() {
   fadeMul = agVis;
   if (agVis > 0.002) {
     // Grid corners, drawn as stars
-    for (let i = 0; i <= cols; i++) for (let j = 0; j <= rows; j++) {
+    // The board's corners, plus one row above and two below that fade and shrink with distance. The board itself doesn't move
+    for (let i = 0; i <= cols; i++) for (let j = -1; j <= rows + 2; j++) {
       // Each corner has its own slow, uneven pulse: some dim right down, some bright, so the grid breathes with contrast
       const pulse = clamp(0.5 + 0.7 * agNoise(T * 0.9 + i * 0.4, i * 7.31 + j * 3.17), 0, 1);
+      const d = j < 0 ? -j : j > rows ? j - rows : 0;
+      const fade = d === 0 ? 1 : Math.max(0.2, 1 - 0.4 * d), shrink = d === 0 ? 1 : 1 - 0.25 * d;
       // A bright core with a soft halo, so each corner reads clearly and the halo swells with the pulse
       const gx = g.left + i * g.cell, gy = g.top + j * g.cell;
-      stamp(rampAt(WHITE, 0.3), gx, gy, g.cell * (0.16 + 0.12 * pulse), 0.12 + 0.3 * pulse);
-      stamp(rampAt(WHITE, 0), gx, gy, g.cell * (0.07 + 0.04 * pulse), 0.55 + 0.45 * pulse);
+      stamp(rampAt(WHITE, 0.3), gx, gy, g.cell * (0.16 + 0.12 * pulse) * shrink, (0.12 + 0.3 * pulse) * fade);
+      stamp(rampAt(WHITE, 0), gx, gy, g.cell * (0.07 + 0.04 * pulse) * shrink, (0.55 + 0.45 * pulse) * fade);
     }
     // The squares to play on keep glowing while you choose, so the others stay in view
     if (ag.phase === 'place' && agMyTurn()) {
