@@ -1675,7 +1675,7 @@ function showHome() {
   showInstall();
   if (!atHome) return;
   $('fs').style.display = taken() ? 'none' : '';
-  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Left you a light' : online.has(p.room) ? 'So close' : p.left ? 'Light waiting' : p.sub ? '' : 'Out of reach', cls: (online.has(p.room) ? 'here' : p.sub ? '' : 'dim') + (left.has(p.room) ? ' left' : '') })),
+  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Left you a light' : online.has(p.room) ? 'So close' : p.left ? 'Light waiting' : p.sub ? '' : 'Not connected yet', cls: (online.has(p.room) ? 'here' : p.sub ? '' : 'dim') + (left.has(p.room) ? ' left' : '') })),
     ...invites.map(i => ({ i, text: i.name || 'Invited', small: 'Signalling…', cls: 'dim' }))];
   if (list.length < PLACES) list.push({ text: 'Someone new', small: '', cls: 'add' });
   // You sit in the middle, with your people around you
