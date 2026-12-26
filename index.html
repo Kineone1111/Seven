@@ -54,6 +54,7 @@
   .sym { position: fixed !important; left: 50%; transform: translateX(-50%); bottom: calc(34px + env(safe-area-inset-bottom)); width: 58px !important; height: 58px; border-radius: 50% !important; padding: 0 !important; font-size: 24px; line-height: 58px; text-align: center; z-index: 2; }
   #trail-note { position: fixed; top: calc(112px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 14px; letter-spacing: .04em; color: var(--cream); opacity: .6; pointer-events: none; }
   #skip.sym { top: calc(104px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
+  #swatch.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: 16px; right: auto; transform: none; width: 28px !important; height: 28px; border: 1px solid var(--border); padding: 0 !important; }
   #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
@@ -154,6 +155,7 @@
   <button id="skip" class="btn primary sym" hidden aria-label="Skip the shape">↷</button>
   <button id="help" class="btn primary sym" hidden aria-label="How to play">?</button>
   <button id="retire" class="btn primary sym" hidden aria-label="Retire from this board">⚑</button>
+  <button id="swatch" class="btn primary sym" hidden aria-label="Change your light colour"></button>
 </div>
 <div id="home" hidden>
   <div id="orbs"></div>
@@ -1075,6 +1077,34 @@ function sendGame(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t
 const agMyTurn = () => !!ag && ag.phase !== 'done' && ag.turn === me;
 const agOther = () => person && person.who;
 const agDaysLeft = () => Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5));
+// Your Gomoku colours: you start with your own colour, and each win on this device unlocks another. Theirs is never in your list.
+const gomokuWins = () => Number(store.get('ft-gomoku-wins') || 0);
+function agPalette() {
+  const list = [myColour];
+  for (let n = 0; n < COLOURS.length; n++) if (n !== myColour && n !== theirColour) list.push(n);
+  return list.slice(0, 1 + gomokuWins());
+}
+function agColour() { const pal = agPalette(); return pal[Number(store.get('ft-gomoku-pick') || 0) % pal.length]; }
+// Winning on this device unlocks a colour once per board, and celebrates it
+function agCheckWin() {
+  if (!ag || ag.phase !== 'done' || ag.winner !== me || store.get('ft-won-' + ag.began)) return;
+  store.set('ft-won-' + ag.began, '1');
+  store.set('ft-gomoku-wins', String(gomokuWins() + 1));
+  const pal = agPalette(), fresh = pal[pal.length - 1];
+  agCelebrate(fresh);
+}
+function agCelebrate(c) {
+  const g = agGeom(), x = w / 2, y = g.top + ((g.y1 - g.y0 + 1) * g.cell) / 2;
+  for (let k = 0; k < 4; k++) setTimeout(() => bloom(x + rand(-40, 40), y + rand(-40, 40), 40, 260, c), k * 260);
+  buzz([20, 60, 20, 60, 30]);
+  ask('A new colour', `You won, so ${COLOURS[c]} is now one of your lights. Tap the colour button on the board to choose it.`, 'Nice', false, null);
+}
+// Tapping the colour button moves to the next colour you've unlocked
+function agNextColour() {
+  const pal = agPalette();
+  if (pal.length < 2) return say('Win a board to unlock another colour', 3);
+  store.set('ft-gomoku-pick', String((Number(store.get('ft-gomoku-pick') || 0) + 1) % pal.length)); buzz(8); agShowAll();
+}
 
 // The board as it is now: starts at five squares, grows to keep two empty squares around every light
 function agBounds() {
@@ -1210,7 +1240,7 @@ function drawAg() {
     }
     if (agPending && ag.phase === 'place' && agMyTurn()) {
       const c = agCentre(g, agPending.x, agPending.y), grow = Math.min(1, (T - agPendingAt) / 0.45);
-      drawComet(agSwirl(c.x, c.y, g.cell * 0.36 * grow, myColour, 0.6, 7));
+      drawComet(agSwirl(c.x, c.y, g.cell * 0.36 * grow, agColour(), 0.6, 7));
     }
     // Seven stars under the board: one goes dark for each day that has passed
     const days = agDaysLeft(), dotY = g.top + rows * g.cell + 26, gapX = 14, startX = w / 2 - 3 * gapX;
@@ -1232,6 +1262,7 @@ function drawAg() {
 // Sends the move, passes the turn if it's finished, and saves
 function agAct(next, passTurn) {
   ag = { ...ag, ...next, turn: passTurn ? agOther() : ag.turn };
+  agCheckWin();
   saveAg(ag).then(() => agNotify()); sendGame({ act: 'move' }); agShowAll();
 }
 // One symbol says whose move it is: ● yours, ○ theirs, ∿ a trail, ★ a win
@@ -1257,6 +1288,8 @@ function agShowAll() {
   $('help').hidden = idle || agHome;
   $('skip').hidden = !(ag && ag.phase === 'shape' && agMyTurn());
   $('retire').hidden = idle || agHome || !ag || ag.phase === 'done';
+  $('swatch').hidden = idle || agHome || !ag;
+  if (ag) $('swatch').style.background = `rgb(${RAMPS[agColour()][2]})`;
   $('confirm').hidden = !(ag && agMyTurn() && ((ag.phase === 'place' && agPending) || (ag.phase === 'shape' && agSketch)));
   if (ag && $('linger')) $('linger').hidden = true;
   if (ag && $('reach')) $('reach').hidden = true;
@@ -1267,6 +1300,7 @@ async function loadAg() {
   const k = agKey(), a = await boxed([], [k]);
   const d = a && a.got && a.got[k] ? read(a.got[k]) : null;
   ag = d && d.began + AG_MS > Date.now() ? d : null;
+  agCheckWin();
   agDrag = null; agPending = null; agSketch = null;
   if (ag && agMyTurn()) agHome = false;
   agShowAll();
@@ -1309,7 +1343,7 @@ function agMove(e) {
 // Places a confirmed light and moves on to the trail step, or ends the game
 function agCommit(sq) {
   if (agStoneAt(sq.x, sq.y) || !agCanChoose(sq)) { agPending = null; agShowAll(); return say('Pick a glowing square', 2); }
-  const stones = [...ag.stones, { x: sq.x, y: sq.y, c: myColour, who: me }];
+  const stones = [...ag.stones, { x: sq.x, y: sq.y, c: agColour(), who: me }];
   const g = agGeom(), c = agCentre(g, sq.x, sq.y);
   bloom(c.x, c.y, 60, 220, myColour); buzz([10, 60, 10]);
   agPending = null;
@@ -1362,6 +1396,7 @@ $('stars').onclick = startBoard;
 $('skip').onclick = skipShape;
 $('confirm').onclick = confirmMove;
 $('help').onclick = agHelp;
+$('swatch').onclick = agNextColour;
 $('retire').onclick = () => {
   if (!ag || ag.phase === 'done') return;
   ask('Retire from this board?', 'The other person wins this board. Your lights stay where they are.', 'Retire', false, () => {
