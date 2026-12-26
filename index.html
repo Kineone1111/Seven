@@ -1231,7 +1231,11 @@ function drawAg() {
         stamp(rampAt(RAMPS[myColour], 0.6), c.x, c.y, g.cell * 0.11, Math.min(1, tw + 0.25));
       });
     }
-    ag.stones.forEach((s, k) => agDrawStone(agCentre(g, s.x, s.y), g.cell, s.c, s.who === me, k === ag.stones.length - 1, k));
+    ag.stones.forEach((s, k) => {
+      const c = agCentre(g, s.x, s.y);
+      if (s.who == null) drawComet(agRing(c.x, c.y, g.cell * 0.3, s.c, 0.2));
+      else agDrawStone(c, g.cell, s.c, s.who === me, k === ag.stones.length - 1, k);
+    });
     // A ring that spreads from their first light for a few seconds, so it's clear whose move it is
     const since = T - agOpenAt;
     if (since < 2.5 && ag.stones.length === 1) {
@@ -1284,7 +1288,7 @@ function agShowAll() {
   if (!$('stars')) return;
   const idle = !GAMES_ON || !room || solo;
   // A new board can start once the last one has finished or nothing is open
-  $('stars').hidden = idle || agHome || (!!ag && ag.phase !== 'done');
+  $('stars').hidden = idle || agHome || (!!ag && (ag.phase !== 'done' || ag.starter === me));
   $('help').hidden = idle || agHome;
   $('skip').hidden = !(ag && ag.phase === 'shape' && agMyTurn());
   $('retire').hidden = idle || agHome || !ag || ag.phase === 'done';
@@ -1316,13 +1320,13 @@ function agHelp() {
 }
 // Starts a board with the other person's light already in the middle, so your first light goes next to theirs
 function startBoard() {
-  if (!GAMES_ON || !room || solo || (ag && ag.phase !== 'done')) return;
-  ag = { g: 'gomoku', began: Date.now(), starter: me, turn: me, phase: 'place', stones: [{ x: 0, y: 0, c: theirColour, who: agOther() }], shape: null };
+  if (!GAMES_ON || !room || solo || (ag && (ag.phase !== 'done' || ag.starter === me))) return;
+  ag = { g: 'gomoku', began: Date.now(), starter: me, turn: me, phase: 'place', stones: [{ x: 0, y: 0, c: theirColour, who: null }], shape: null };
   agPending = null; agSketch = null; agVis = 0; agHome = false; agOpenAt = T;
   const open = agGeom(), oc = agCentre(open, 0, 0);
   bloom(oc.x, oc.y, 50, 180, theirColour);
   saveAg(ag); sendGame({ act: 'start' }); agShowAll();
-  say('Their light is in the middle. Put yours beside it.', 6);
+  say('Put your light beside the centre to start', 6);
   if (!store.get('ft-gomoku-seen')) { store.set('ft-gomoku-seen', '1'); agHelp(); }
 }
 function agDown(e) {
