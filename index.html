@@ -54,6 +54,7 @@
   .sym { position: fixed !important; left: 50%; transform: translateX(-50%); bottom: calc(34px + env(safe-area-inset-bottom)); width: 58px !important; height: 58px; border-radius: 50% !important; padding: 0 !important; font-size: 24px; line-height: 58px; text-align: center; z-index: 2; }
   #stars.sym { width: auto !important; min-width: 96px; height: 42px; line-height: 42px; padding: 0 24px !important; border-radius: 999px !important; font-size: 16px; letter-spacing: .02em; left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
   #trail-note { position: fixed; top: calc(112px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 18px; letter-spacing: .04em; color: var(--cream); opacity: .85; pointer-events: none; }
+  #trail-note .days { font-size: 14px; opacity: .6; margin-top: 6px; letter-spacing: .03em; }
   #skip.sym { top: calc(104px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
@@ -1301,16 +1302,15 @@ function agPrompt() {
   const el = $('sky-hint');
   if (!el) return;
   if (!boardOn()) { el.hidden = true; $('trail-note').hidden = true; return; }
-  // Symbol plus words, so it's always clear whose move it is
+  // Words only, with the days left under them
   const who = shownName(), mine = agMyTurn();
-  let sym, small;
-  if (ag.phase === 'done') { sym = ag.winner === me ? '★' : ag.winner ? '☆' : '–'; small = ag.winner === me ? 'You won' : ag.winner ? `${who} won` : 'The board is full'; }
-  else if (ag.phase === 'place') { sym = mine ? '●' : '○'; small = mine ? 'Your move' : `Waiting for ${who}’s move`; }
-  else { sym = '∿'; small = mine ? 'Leave a trail · 7 seconds' : `${who} is leaving a trail`; }
-  el.textContent = sym;
-  el.style.opacity = mine ? '.9' : '.6';
-  el.hidden = false;
-  $('trail-note').textContent = small;
+  let small;
+  if (ag.phase === 'done') small = ag.winner === me ? 'You won' : ag.winner ? `${who} won` : 'The board is full';
+  else if (ag.phase === 'place') small = mine ? 'Your move' : `Waiting for ${who}’s move`;
+  else small = mine ? 'Leave a trail · 7 seconds' : `${who} is leaving a trail`;
+  const days = Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5));
+  el.hidden = true;
+  $('trail-note').innerHTML = `${small}<div class="days">${days} ${days === 1 ? 'day' : 'days'} left</div>`;
   $('trail-note').hidden = !small;
 }
 // A new contact's board has its first light down: go home and send their invite
