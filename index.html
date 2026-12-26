@@ -213,6 +213,7 @@ const MAX_EMBERS = 140;
 /* Seven colours to choose from. Each trail cools as it ages, from near white at the head to nearly black.
    An eighth, the blush, only turns up as a surprise. */
 const COLOURS = ['Amber', 'Coral', 'Rose', 'Violet', 'Blue', 'Sea', 'Moss'];
+const WHITE = [[255, 255, 255], [246, 248, 255], [222, 230, 244]];   // the grid's dots
 const RAMPS = [
   [[255,244,222],[255,196,96],[228,123,18],[150,58,10],[57,30,18]],
   [[255,238,226],[255,164,120],[226,84,58],[142,36,44],[52,20,26]],
@@ -1246,13 +1247,14 @@ function drawAg() {
       const pulse = clamp(0.5 + 0.7 * agNoise(T * 0.9 + i * 0.4, i * 7.31 + j * 3.17), 0, 1);
       // A bright core with a soft halo, so each corner reads clearly and the halo swells with the pulse
       const gx = g.left + i * g.cell, gy = g.top + j * g.cell;
-      stamp(rampAt(RAMPS[myColour], 0.6), gx, gy, g.cell * (0.16 + 0.12 * pulse), 0.12 + 0.3 * pulse);
-      stamp(rampAt(RAMPS[myColour], 1), gx, gy, g.cell * (0.07 + 0.04 * pulse), 0.55 + 0.45 * pulse);
+      stamp(rampAt(WHITE, 0.3), gx, gy, g.cell * (0.16 + 0.12 * pulse), 0.12 + 0.3 * pulse);
+      stamp(rampAt(WHITE, 0), gx, gy, g.cell * (0.07 + 0.04 * pulse), 0.55 + 0.45 * pulse);
     }
     // When a step begins for you, the ghosts turn once and then rest
     const key = ag.phase + ':' + ag.stones.length + ':' + ag.turn;
     if (key !== agTurnKey) { agTurnKey = key; agTurnAt = T; }
-    if (ag.phase === 'place' && agMyTurn()) {
+    // The squares to play on glow only until you've chosen one
+    if (ag.phase === 'place' && agMyTurn() && !agPending) {
       agGlowing().forEach(q => {
         if (agPending && q.x === agPending.x && q.y === agPending.y) return;
         // Each place to go breathes, a little out of step with the others, with a ring so it's obvious where to tap
