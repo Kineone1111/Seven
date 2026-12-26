@@ -1851,6 +1851,8 @@ function lookOut() {
 document.addEventListener('visibilitychange', () => { if (document.hidden) { const s = eye; eye = null; if (s) s.close(); online.clear(); showHome(); } else lookOut(); });
 /* The opening: two trails set off from each side and meet. It plays once, then the 7 stays, softly glowing */
 let logoStart = 0, lastDt = 0;
+// Always off now: the opening 7 no longer plays
+let intro = false;
 function logoFingers() {
   // Sits in whatever space there is above the name
   const top = intro ? h * 0.86 : document.querySelector('#gate h1').getBoundingClientRect().top || h * 0.5;
