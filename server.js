@@ -230,7 +230,7 @@ function boxes(req, res) {
     if (!pool) return answer(501, {});
     if (tooMany(req, 'box', 400)) return answer(429, {});
     const okKey = k => typeof k === 'string' && k.length >= 26 && k.length <= 140;
-    const sizeOf = k => k.startsWith('touch:') || k.startsWith('game:') ? 6000 : k.startsWith('piece:') ? 20000 : 1500;
+    const sizeOf = k => k.startsWith('game:') ? 24000 : k.startsWith('touch:') ? 6000 : k.startsWith('piece:') ? 20000 : 1500;
     const put = (Array.isArray(d.put) ? d.put : []).slice(0, 14).filter(p => p && okKey(p.k) && typeof p.v === 'string' && p.v.length <= sizeOf(p.k));
     const get = (Array.isArray(d.get) ? d.get : []).slice(0, 40).filter(okKey), kept = [], got = {}, took = {};
     if (put.length) await query('DELETE FROM box WHERE expires_at < now()');

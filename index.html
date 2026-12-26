@@ -1069,11 +1069,25 @@ var agTurnKey = '', agTurnAt = 0;
 var agVis = 0, agPendingAt = 0, fadeMul = 1, agHome = false, agOpenAt = -10;   // agHome: a board was just submitted, retired or skipped, so show the home sky   // board fade (0 to 1), when the pending light started, and the fade multiplier used by stamp and drawComet   // when the current step began, so the ghosts can turn once
 var agPlaying = false;     // true once you've opened the board. When both are connected, you start in shared drawing instead
 var lastTouchAt = 0, lastRemoteTouchAt = 0;   // when either person last touched the screen, so Play can wait for a quiet moment
+var agShapeSig = '';   // the last trail from the other person that we've seen
 var agHomeAt = -10;   // when the board last went home, so a submitted trail can fade out quickly
 const AG_MS = 7 * 864e5, AG_TRAIL_MS = 7000, AG_LO = -2, AG_HI = 2, AG_PAD = 2, AG_MAX_STONES = 169, AG_TRAIL_MAX = 120, AG_WIN = 7;
 const agKey = () => ('game:' + roomKey + ':gomoku').padEnd(26, '.');
 const agNotify = () => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, game: 'gomoku' }); }).catch(() => {});
-function saveAg(next) { return boxed([{ k: agKey(), v: JSON.stringify({ ...next, lastAt: Date.now() }), until: next.began + AG_MS }]); }
+// Saves the board. Resolves to 'ok', 'stale' (the other person got there first, so nothing was written) or 'failed'
+async function saveAg(full) {
+  const k = agKey(), cur = await boxed([], [k]);
+  if (!cur) return 'failed';
+  const seen = cur.got && cur.got[k] ? read(cur.got[k]) : null;
+  const live = seen && seen.began + AG_MS > Date.now() && seen.phase !== 'done';
+  if (seen && seen.began !== full.began && live) return 'stale';
+  if (seen && seen.began === full.began && (seen.v || 0) > (full.v || 0)) return 'stale';
+  const v = (seen && seen.began === full.began ? seen.v || 0 : 0) + 1;
+  const put = await boxed([{ k, v: JSON.stringify({ ...full, v, lastAt: Date.now() }), until: full.began + AG_MS }]);
+  if (!put || !(put.kept || []).includes(k)) return 'failed';
+  full.v = v;
+  return 'ok';
+}
 function sendGame(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'game', g: 'gomoku', ...o })); }
 const agMyTurn = () => !!ag && ag.phase !== 'done' && ag.turn === me;
 const agOther = () => person && person.who;
@@ -1284,9 +1298,15 @@ function drawAg() {
 }
 // Sends the move, passes the turn if it's finished, and saves
 function agAct(next, passTurn) {
+  const prev = ag;
   ag = { ...ag, ...next, turn: passTurn ? agOther() : ag.turn };
   agCheckWin();
-  saveAg(ag).then(() => { agNotify(); sendGame({ act: 'move' }); }); agShowAll();
+  agShowAll();
+  saveAg(ag).then(res => {
+    if (res === 'ok') { agNotify(); sendGame({ act: 'move' }); return; }
+    if (res === 'stale') { say('They got there first. Your light wasn’t saved, so here’s the board as it is now.', 5); return loadAg(); }
+    ag = prev; agShowAll(); say('Couldn’t save that. Check your connection and try again.', 4);
+  });
 }
 // One symbol says whose move it is: ● yours, ○ theirs, ∿ a trail, ★ a win
 const boardOn = () => !!ag && !agHome && (agPlaying || !together);
@@ -1323,8 +1343,11 @@ function agShowAll() {
 async function loadAg() {
   if (!GAMES_ON || solo || !room) return;
   const k = agKey(), a = await boxed([], [k]);
-  const d = a && a.got && a.got[k] ? read(a.got[k]) : null;
+  if (!a) return say('Can’t reach the board right now', 3);   // keep what's on screen rather than clearing it
+  const d = a.got && a.got[k] ? read(a.got[k]) : null;
   ag = d && d.began + AG_MS > Date.now() ? d : null;
+  // A new trail from the other person plays for seven seconds from when it arrives, not from their phone's clock
+  if (ag && ag.shape && ag.shape.by !== me) { const sig = JSON.stringify(ag.shape); if (agShapeSig && sig !== agShapeSig) ag.shape.at = Date.now(); agShapeSig = sig; }
   agCheckWin();
   agDrag = null; agPending = null; agSketch = null;
   agHome = false;
@@ -1347,7 +1370,12 @@ function startBoard() {
   agPending = null; agSketch = null; agVis = 0; agHome = false; agOpenAt = T;
   const open = agGeom(), oc = agCentre(open, 0, 0);
   bloom(oc.x, oc.y, 50, 180, theirColour);
-  saveAg(ag).then(() => sendGame({ act: 'start' })); agShowAll();
+  saveAg(ag).then(res => {
+    if (res === 'ok') return sendGame({ act: 'start' });
+    if (res === 'stale') { say('There’s already a board going. Here it is.', 4); return loadAg(); }
+    ag = null; agShowAll(); say('Couldn’t start the board. Check your connection and try again.', 4);
+  });
+  agShowAll();
   say('Put your light beside the centre to start', 6);
   if (!store.get('ft-gomoku-seen')) { store.set('ft-gomoku-seen', '1'); agHelp(); }
 }
@@ -1408,7 +1436,7 @@ function confirmMove() {
   if (!ag || !agMyTurn()) return;
   if (ag.phase === 'place' && agPending) return agCommit(agPending);
   if (ag.phase === 'shape' && agSketch) {
-    const shape = { c: myColour, p: agSketch.p, at: Date.now() };
+    const shape = { c: myColour, p: agSketch.p, at: Date.now(), by: me };
     agSketch = null;
     agHome = !together;   // home, unless they're here now, in which case you stay and play
     if (!together) agGoHome();
