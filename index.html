@@ -1315,7 +1315,7 @@ function agAct(next, passTurn) {
   agCheckWin();
   agShowAll();
   saveAg(ag).then(res => {
-    if (res === 'ok') { agNotify(); sendGame({ act: 'move' }); return; }
+    if (res === 'ok') { agNotify(); sendGame({ act: 'move' }); return firstLightDone(); }
     if (res === 'stale') { say('They got there first. Your light wasn’t saved, so here’s the board as it is now.', 5); return loadAg(); }
     ag = prev; agShowAll(); say('Couldn’t save that. Check your connection and try again.', 4);
   });
@@ -1337,6 +1337,14 @@ function agPrompt() {
   el.hidden = false;
   $('trail-note').textContent = small;
   $('trail-note').hidden = !small;
+}
+// A new contact's board has its first light down: go home and send their invite
+function firstLightDone() {
+  const f = read(store.get('ft-first') || '');
+  if (!f || f.room !== room || !ag || !ag.stones.some(s => s.who === me)) return;
+  store.del('ft-first'); store.set('ft-offer', f.code);
+  store.del('ft-room'); store.set('ft-left', '1');   // home, not back into this room
+  location.href = location.pathname;
 }
 function agShowAll() {
   if (!$('stars')) return;
@@ -1569,8 +1577,8 @@ function addSomeone() {
   $('ask-name').value = ''; $('ask-name').placeholder = 'Their name'; $('ask-name').autocomplete = 'off';
 }
 async function makeInvite(name) {
-  const at = Date.now(), code = freshCode();
-  const payload = pack([1, myName(), me, code, at, ...(lamp ? [lamp.sub.endpoint, lamp.sub.p256dh, lamp.sub.auth, lamp.key] : ['', '', '', '']), myColour]);
+  const at = Date.now(), code = freshCode(), roomCode = freshCode();
+  const payload = pack([1, myName(), me, code, at, ...(lamp ? [lamp.sub.endpoint, lamp.sub.p256dh, lamp.sub.auth, lamp.key] : ['', '', '', '']), myColour, roomCode]);
   $('ask-yes').disabled = true; $('ask-yes').textContent = 'Making it…';
   // A short link if the server can make one, otherwise a long one that carries everything itself
   let link = location.origin + location.pathname + '#i=' + payload, short;
@@ -1581,8 +1589,10 @@ async function makeInvite(name) {
   } catch (e) {}
   // Without the database a yes can only come back as a notification, so that has to be set up first
   if (!short && !lamp) return askLamp('', '', '', () => makeInvite(name), name);
-  invites.push({ code, at, link, name, short }); save(); showHome(); syncCards();
-  offer(invites[invites.length - 1]);
+  invites.push({ code, at, link, name, short, room: roomCode }); save(); syncCards();
+  // The invite goes out only after you've placed your first light on its board
+  store.set('ft-first', JSON.stringify({ code, room: roomCode }));
+  location.href = location.pathname + '?room=' + encodeURIComponent(roomCode);
 }
 // Straight after your first invite is the moment notifications make sense: there's someone to hear from
 function thenNotify(inv) {
@@ -1602,7 +1612,7 @@ function offer(inv) {
 
 const endInvite = i => { if (i && i.short) fetch('invite/done', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: i.short }), keepalive: true }).catch(() => {}); };
 function openInvite() {
-  const [, name, who, code, at, endpoint, p256dh, auth, key, tint] = invite;
+  const [, name, who, code, at, endpoint, p256dh, auth, key, tint, roomCode] = invite;
   theirColour = paint(tint) === null ? 1 : tint;
   const away = (title, text) => ask(title, text, 'OK', false, () => { location.href = location.pathname; });
   if (who === me) return away('This is your own invite', 'Send it to the person you want in your seven.');
@@ -1613,23 +1623,23 @@ function openInvite() {
     ask(`${name} is signalling you`, apple ? 'To signal back, tap Share in Safari, then Add to Home Screen, and open it from the new icon.' : 'To signal back, open this link in Chrome.', 'Play for now', false, null);
   } else {
     const accept = async () => {
-      const at = freshCode();
-      const yes = { code, name: myName(), room: at, colour: myColour, who: me, sub: lamp ? lamp.sub : undefined, key: lamp ? lamp.key : undefined };
+      const joinRoom = roomCode || freshCode();
+      const yes = { code, name: myName(), room: joinRoom, colour: myColour, who: me, sub: lamp ? lamp.sub : undefined, key: lamp ? lamp.key : undefined };
       // Leave the answer where their app will find it, then try to tell them with a notification
       const left = await boxed([{ k: `join:${code}`, v: JSON.stringify(yes), once: true }], [`lamp:${code}`]);
       const latest = left && read(left.got[`lamp:${code}`]);
       const card = latest && goodSub(latest.sub) ? { sub: latest.sub, key: latest.key } : endpoint && !latest ? { sub: { endpoint, p256dh, auth }, key } : {};
       if (left && !left.kept.length) return away('This invite has already been used', `Ask ${name} to send you a new one.`);
-      const state = card.sub ? await post({ card, name: myName(), room: at, join: yes }) : 'none';
+      const state = card.sub ? await post({ card, name: myName(), room: joinRoom, join: yes }) : 'none';
       if (state !== 'sent' && !left) {
         return state === 'off' ? away(`${name}’s invite no longer works`, `Ask ${name} to send you a new one.`)
           : ask('That didn’t go through', 'Check you’re online, then try again.', 'Try again', false, () => location.reload());
       }
-      const p = { name, room: at, who, colour: paint(tint), ...card };
-      if (state === 'off') { p.off = mark(p.sub); delete p.sub; await boxed([{ k: `dead:${at}:${who}`, v: p.off }]); }
-      people.push(p); if (lamp) given[at] = who;
+      const p = { name, room: joinRoom, who, colour: paint(tint), ...card };
+      if (state === 'off') { p.off = mark(p.sub); delete p.sub; await boxed([{ k: `dead:${joinRoom}:${who}`, v: p.off }]); }
+      people.push(p); if (lamp) given[joinRoom] = who;
       store.set('ft-used', JSON.stringify([...(load('ft-used') || []), code])); save();
-      location.href = location.pathname + (state === 'sent' ? '?new&room=' : '?new=later&room=') + at;
+      location.href = location.pathname + (state === 'sent' ? '?new&room=' : '?new=later&room=') + joinRoom;
     };
     if (lamp) ask(`${name} is signalling you`, 'Signal back, and you’ll stay connected.', 'Signal back', false, accept);
     else askLamp(`${name} is signalling you`, `Signal back, and you’ll stay connected.`, 'Signal back', accept, name, accept);
@@ -2173,7 +2183,7 @@ if (gl) {
 } else say('This phone’s browser is too old to show the trails. Try updating it.');
 if (solo) { $('solo').hidden = $('leave').hidden = false; $('leave').textContent = 'Back'; }
 else if (invite) openInvite();
-else if (room) { store.set('ft-room', room); store.del('ft-left'); $('manifest').href = 'manifest.json?room=' + encodeURIComponent(room); showReach(); $('leave').hidden = false; connect(); if (FINISH_ON) loadPiece(); if (GAMES_ON) loadAg(); }
+else if (room) { const f = read(store.get('ft-first') || ''); if (f && f.room === room) say('Start with your first light, then your invite goes out', 6); store.set('ft-room', room); store.del('ft-left'); $('manifest').href = 'manifest.json?room=' + encodeURIComponent(room); showReach(); $('leave').hidden = false; connect(); if (FINISH_ON) loadPiece(); if (GAMES_ON) loadAg(); }
 else atHome = true;
 if (params.has('invite')) {
   const busy = params.get('invite') === 'busy';
@@ -2195,6 +2205,8 @@ if (lamp && canNotify()) navigator.serviceWorker.getRegistration().then(reg => r
   if (sub && sub.endpoint === lamp.sub.endpoint && Notification.permission === 'granted') return;
   lamp = null; store.del('ft-lamp'); showReach(); showHome();
 }).catch(() => {});
+const fo = store.get('ft-offer');
+if (fo) { store.del('ft-offer'); const inv = invites.find(i => i.code === fo); if (inv) setTimeout(() => offer(inv), 600); }
 if (params.has('go') || params.has('new') || params.has('from')) history.replaceState(null, '', location.pathname + '?room=' + encodeURIComponent(room));
 if (gl) requestAnimationFrame(frame);
 </script>
