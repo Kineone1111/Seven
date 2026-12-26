@@ -1063,31 +1063,32 @@ function carryKeep() {
 }
 
 /* ---------- Seven (the board game) ----------
-   Take turns placing a light on a glowing square, directly beside a light already on the board. First to join seven touching lights
-   wins. A neutral light sits in the centre and counts for neither player, so the starter places first. Each turn has two steps:
-   place and confirm a light, then optionally leave a light trail, which plays for seven seconds. A board lasts
-   seven days. Your lights swirl. Theirs are still rings. */
+   A seven by seven board. Each go is three lights on any empty squares, except the very first go, which is two. A light changes
+   sides when the other side's lights touching it (no diagonals) outnumber its own side's by two or more, and one changing can
+   set off the next. When the board is full, most lights wins. You lay out the whole go, see what it turns, then confirm it once.
+   After that you can leave a light trail, which plays for seven seconds. A board lasts seven days. */
 var GAMES_ON = true;
-var ag = null;          // { g: 'gomoku', began, starter, turn, phase: 'place'|'shape'|'done', stones: [{ x, y, c, who }], shape: { c, p, at } | null, winner, lastAt }
+var ag = null;          // { g: 'outshine', began, starter, turn, phase: 'place'|'shape'|'done', stones: [{ x, y, c, who, t }], last: ['x,y'], shape: { c, p, at } | null, winner, lastAt }
 var agDrag = null;      // a finger on the board: { id, x0, y0, x, y, moved, path, t0 }
-var agPending = null;   // a square chosen but not yet confirmed: { x, y }
+var agDraft = [];        // the lights laid out this go but not yet confirmed: [{ x, y, at }]
+var agSeen = new Map(); // what each square last showed, so a light can swell in or change sides on screen
 var agSketch = null;    // a trail drawn but not yet submitted: { p, at }
 
-var agVis = 0, agPendingAt = 0, fadeMul = 1, agHome = false, agOpenAt = -10;   // agHome: a board was just submitted, retired or skipped, so show the home sky   // board fade (0 to 1), when the pending light started, and the fade multiplier used by stamp and drawComet   // when the current step began, so the ghosts can turn once
+var agVis = 0, fadeMul = 1, agHome = false;   // agHome: a board was just submitted, retired or skipped, so show the home sky   // board fade (0 to 1), when the pending light started, and the fade multiplier used by stamp and drawComet   // when the current step began, so the ghosts can turn once
 var agPlaying = false;     // true once you've opened the board. When both are connected, you start in shared drawing instead
 var lastTouchAt = 0, lastRemoteTouchAt = 0;   // when either person last touched the screen, so Play can wait for a quiet moment
 var agLoaded = false;   // true once we've asked the server what the board is, so Play doesn't flash before it knows
 var agShapeSig = '';   // the last trail from the other person that we've seen
 var agHomeAt = -10;   // when the board last went home, so a submitted trail can fade out quickly
-const AG_MS = 7 * 864e5, AG_TRAIL_MS = 7000, AG_LO = -2, AG_HI = 2, AG_PAD = 2, AG_MAX_STONES = 169, AG_TRAIL_MAX = 120, AG_WIN = 7;
-const agKey = () => ('game:' + roomKey + ':gomoku').padEnd(26, '.');
-const agNotify = () => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, game: 'gomoku' }); }).catch(() => {});
+const AG_MS = 7 * 864e5, AG_TRAIL_MS = 7000, AG_TRAIL_MAX = 120, AG_N = 7, AG_FULL = AG_N * AG_N, AG_GO = 3, AG_OPENING = 2;
+const agKey = () => ('game:' + roomKey + ':outshine').padEnd(26, '.');
+const agNotify = () => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, game: 'outshine' }); }).catch(() => {});
 // Saves the board. Resolves to 'ok', 'stale' (the other person got there first, so nothing was written) or 'failed'
 async function saveAg(full) {
   const k = agKey(), cur = await boxed([], [k]);
   if (!cur) return 'failed';
   const seen = cur.got && cur.got[k] ? read(cur.got[k]) : null;
-  const live = seen && seen.began + AG_MS > Date.now() && seen.phase !== 'done' && seen.stones.length > 1;
+  const live = seen && seen.began + AG_MS > Date.now() && seen.phase !== 'done' && seen.stones.length > 0;
   if (seen && seen.began !== full.began && live) return 'stale';
   if (seen && seen.began === full.began && (seen.v || 0) > (full.v || 0)) return 'stale';
   const v = (seen && seen.began === full.began ? seen.v || 0 : 0) + 1;
@@ -1096,8 +1097,9 @@ async function saveAg(full) {
   full.v = v;
   return 'ok';
 }
-function sendGame(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'game', g: 'gomoku', ...o })); }
-const agMyTurn = () => !!ag && ag.phase !== 'done' && ag.turn === me;
+function sendGame(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'game', g: 'outshine', ...o })); }
+// Before an invite is answered, the inviter doesn't know who the other person is, so a turn with no name on it belongs to whoever didn't start
+const agMyTurn = () => !!ag && ag.phase !== 'done' && (ag.turn ? ag.turn === me : ag.starter !== me);
 const agOther = () => person && person.who;
 // Your Seven colours: you start with your own colour, and each win on this device unlocks another. Theirs is never in your list.
 const gomokuWins = () => Number(store.get('ft-gomoku-wins') || 0);
@@ -1122,19 +1124,10 @@ function agCelebrate(c) {
   ask('A new colour', `You won, so your lights are now ${COLOURS[c]}.`, 'Nice', false, null);
 }
 
-// The board as it is now: starts at five squares, grows to keep two empty squares around every light
-function agBounds() {
-  const xs = ag ? ag.stones.map(s => s.x) : [], ys = ag ? ag.stones.map(s => s.y) : [];
-  return {
-    x0: Math.min(AG_LO, ...xs.map(x => x - AG_PAD)), x1: Math.max(AG_HI, ...xs.map(x => x + AG_PAD)),
-    y0: Math.min(AG_LO, ...ys.map(y => y - AG_PAD)), y1: Math.max(AG_HI, ...ys.map(y => y + AG_PAD))
-  };
-}
-// Squares shrink as the board grows, so it always fits the screen
+// The board is always seven by seven
 function agGeom() {
-  const b = agBounds(), cols = b.x1 - b.x0 + 1, rows = b.y1 - b.y0 + 1;
-  const top = h * 0.25, areaH = h * 0.6, cell = Math.min(w * 0.86 / cols, areaH / rows, 66);
-  return { ...b, cell, left: (w - cols * cell) / 2, top: top + (areaH - rows * cell) / 2 };
+  const top = h * 0.25, areaH = h * 0.6, cell = Math.min(w * 0.9 / AG_N, areaH / AG_N, 66);
+  return { x0: 0, y0: 0, x1: AG_N - 1, y1: AG_N - 1, cell, left: (w - AG_N * cell) / 2, top: top + (areaH - AG_N * cell) / 2 };
 }
 const agCentre = (g, i, j) => ({ x: g.left + (i - g.x0 + 0.5) * g.cell, y: g.top + (j - g.y0 + 0.5) * g.cell });
 // The square under a point, or null if it's off the board
@@ -1142,30 +1135,32 @@ function agSquareAt(px, py) {
   const g = agGeom(), i = Math.floor((px - g.left) / g.cell) + g.x0, j = Math.floor((py - g.top) / g.cell) + g.y0;
   return i >= g.x0 && i <= g.x1 && j >= g.y0 && j <= g.y1 ? { x: i, y: j } : null;
 }
-function agStoneAt(x, y) { return ag ? ag.stones.find(s => s.x === x && s.y === y) || null : null; }
-// Empty squares next to a light: the only squares that can be chosen
-function agGlowing() {
-  if (!ag) return [];
-  const seen = new Map();
-  for (const s of ag.stones) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const x = s.x + dx, y = s.y + dy;
-    if (!agStoneAt(x, y)) seen.set(x + ',' + y, { x, y });
+const agAt = (list, x, y) => list.find(s => s.x === x && s.y === y) || null;
+// How many lights this go is: two to open, then three, or whatever's left at the end
+const agDue = () => !ag ? 0 : !ag.stones.length ? AG_OPENING : Math.min(AG_GO, AG_FULL - ag.stones.length);
+// Adds one light, then changes the side of every light of the other person's that's outnumbered by two, until nothing more changes.
+// t is the order it changed in, so a chain can be seen spreading
+function agLay(stones, sq, who, colour) {
+  const out = stones.map(s => ({ ...s })), grid = new Map(out.map(s => [s.x + ',' + s.y, s]));
+  const light = { x: sq.x, y: sq.y, c: colour, who };
+  out.push(light); grid.set(sq.x + ',' + sq.y, light);
+  for (let wave = 1; ; wave++) {
+    const turning = out.filter(s => {
+      if (s.who === who) return false;
+      let more = 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = grid.get((s.x + dx) + ',' + (s.y + dy)); if (n) more += n.who === who ? 1 : -1; }
+      return more >= 2;
+    });
+    if (!turning.length) return out;
+    for (const s of turning) { s.who = who; s.c = colour; s.t = wave; }
   }
-  return [...seen.values()];
 }
-const agCanChoose = sq => agGlowing().some(q => q.x === sq.x && q.y === sq.y);
-// True if the newest light joins seven of its owner's lights that touch side by side (no diagonals)
-function agWins(x, y, who) {
-  const seen = new Set([x + ',' + y]), todo = [[x, y]];
-  while (todo.length) {
-    const [a, b] = todo.pop();
-    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const i = a + dx, j = b + dy, st = agStoneAt(i, j);
-      if (st && st.who === who && !seen.has(i + ',' + j)) { seen.add(i + ',' + j); todo.push([i, j]); }
-    }
-  }
-  return seen.size >= AG_WIN;
+// The board as you'd leave it: what's saved, plus the lights you've laid out this go
+function agView() {
+  if (!agDraft.length) return ag.stones;
+  return agDraft.reduce((list, sq) => agLay(list, sq, me, agColour()), ag.stones.map(({ t, ...s }) => s));
 }
+const agCount = (list, who) => list.filter(s => s.who === who).length;
 // Noise that never repeats on a schedule, so the motion feels unpredictable
 const agNoise = (t, seed) => 0.6 * Math.sin(t * 1.3 + seed) + 0.3 * Math.sin(t * 2.7 + seed * 1.7) + 0.12 * Math.sin(t * 5.1 + seed * 0.3);
 // One day's segment of the seven-day clock. f is how much of it is still lit
@@ -1184,16 +1179,18 @@ function agRing(cx, cy, r, colour, dim) {
   for (let i = 0; i <= n; i++) { const a = i / n * TAU; pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, t: T, ramp: colour }); }
   return { pts, up: 1, fixed: true, size: 1, hue: colour, side: 0, dim };
 }
-function agDrawStone(c, cell, colour, mine, last, k, neutral) {
+// Their colour on your screen. If it's the same as yours, another stands in, so you can always tell the sides apart
+function agTheirs(c) { return [c, theirColour, ...COLOURS.keys()].find(n => n !== agColour() && n !== myColour); }
+function agDrawStone(c, cell, colour, mine, ring) {
   // A glowing orb, like the ones on the home screen. Yours is bigger. Theirs breathes like the home screen does when they're here
-  const here = !mine && !neutral && person && online.has(person.room);
+  const here = !mine && person && online.has(person.room);
   const breath = here ? 1 + 0.09 * (0.5 - 0.5 * Math.cos(T * TAU / 2.4)) : 1;
-  const z = (mine ? 1.35 : 1) * breath, a = mine || here ? 1 : neutral ? 0.5 : 0.8;
+  const z = (mine ? 1.5 : 1.25) * breath, a = mine || here ? 1 : 0.85;
   stamp(rampAt(RAMPS[colour], 0.5), c.x, c.y, cell * 0.95 * z, 0.22 * a);
   stamp(rampAt(RAMPS[colour], 0.6), c.x, c.y, cell * 0.62 * z, 0.4 * a);
   stamp(rampAt(RAMPS[colour], 0.35), c.x, c.y, cell * 0.4 * z, 0.85 * a);
   stamp(rampAt(RAMPS[colour], 0.1), c.x, c.y, cell * 0.2 * z, a);
-  if (last) drawComet(agRing(c.x, c.y, cell * 0.46, colour, 0.2));
+  if (ring) drawComet(agRing(c.x, c.y, cell * 0.46, colour, 0.3));
 }
 // A sparse, slowly twinkling sky behind the board
 function agSky() {
@@ -1207,7 +1204,7 @@ function agSky() {
 function agTrailPts(p) { return p.map(q => ({ x: q[0] * w, y: q[1] * h, t: T, ramp: 0 })); }
 function drawAg() {
   if (!ag) return;
-  const g = agGeom(), cols = g.x1 - g.x0 + 1, rows = g.y1 - g.y0 + 1;
+  const g = agGeom(), cols = AG_N, rows = AG_N;
   // The board is shown on your turn and after the game ends. It fades out while you draw a trail, and when it's theirs.
   // On your turn it's bright, and hidden during your trail step. On theirs it's dimmed so you can see where things stand, even during their trail. Hidden on home.
   const shown = !agHome && (agPlaying || !together);
@@ -1229,36 +1226,28 @@ function drawAg() {
       stamp(rampAt(WHITE, 0.3), gx, gy, g.cell * (0.16 + 0.12 * pulse) * shrink, (0.12 + 0.3 * pulse) * fade);
       stamp(rampAt(WHITE, 0), gx, gy, g.cell * (0.07 + 0.04 * pulse) * shrink, (0.55 + 0.45 * pulse) * fade);
     }
-    // The squares to play on keep glowing while you choose, so the others stay in view
-    if (ag.phase === 'place' && agMyTurn()) {
-      agGlowing().forEach(q => {
-        if (agPending && q.x === agPending.x && q.y === agPending.y) return;
-        // Each place to go breathes, a little out of step with the others, with a ring so it's obvious where to tap
-        const c = agCentre(g, q.x, q.y), breath = 0.5 + 0.5 * Math.sin(T * 2.6 + q.x * 1.3 - q.y * 0.9);
-        const open = ag.stones.length === 1, big = open ? 1.3 : 1;
-        stamp(rampAt(RAMPS[myColour], 0.5), c.x, c.y, g.cell * big * (0.34 + 0.16 * breath), 0.12 + 0.22 * breath);
-        stamp(rampAt(RAMPS[myColour], 0.8), c.x, c.y, g.cell * big * (0.14 + 0.05 * breath), 0.35 + 0.3 * breath);
-      });
+    // On your go, every empty square holds a faint ember to say it's open
+    const choosing = ag.phase === 'place' && agMyTurn(), view = agView();
+    if (choosing && agDraft.length < agDue()) {
+      for (let i = 0; i < AG_N; i++) for (let j = 0; j < AG_N; j++) {
+        if (agAt(view, i, j)) continue;
+        const c = agCentre(g, i, j), breath = 0.5 + 0.5 * Math.sin(T * 2 + i * 1.3 - j * 0.9);
+        stamp(rampAt(RAMPS[myColour], 0.6), c.x, c.y, g.cell * (0.16 + 0.05 * breath), 0.16 + 0.16 * breath);
+      }
     }
-    ag.stones.forEach((s, k) => {
-      const c = agCentre(g, s.x, s.y);
-      // Every light is an orb. The neutral centre is a dimmer one, and only the other person's orb breathes
-      agDrawStone(c, g.cell * (s.who == null ? 0.8 : 1), s.c, s.who === me, false, k, s.who == null);
-    });
-    // A ring that spreads from their first light for a few seconds, so it's clear whose move it is
-    const since = T - agOpenAt;
-    if (since < 2.5 && ag.stones.length === 1) {
-      const c0 = agCentre(g, 0, 0), k0 = since / 2.5;
-      drawComet(agRing(c0.x, c0.y, g.cell * (0.3 + 0.7 * k0), theirColour, 0.7 * (1 - k0)));
-    }
-    if (agPending && ag.phase === 'place' && agMyTurn()) {
-      const c = agCentre(g, agPending.x, agPending.y), grow = Math.min(1, (T - agPendingAt) / 0.45);
-      // The pending orb, in your chosen colour, with a glow that breathes while you decide
-      const breathe = 0.5 + 0.5 * Math.sin(T * 2.6), pc = myColour;
-      stamp(rampAt(RAMPS[pc], 0.5), c.x, c.y, g.cell * (1.5 + 0.35 * breathe) * grow, (0.14 + 0.12 * breathe) * grow);
-      stamp(rampAt(RAMPS[pc], 0.6), c.x, c.y, g.cell * (0.95 + 0.15 * breathe) * grow, (0.35 + 0.15 * breathe) * grow);
-      stamp(rampAt(RAMPS[pc], 0.35), c.x, c.y, g.cell * 0.55 * grow, 0.8 * grow);
-      stamp(rampAt(RAMPS[pc], 0.1), c.x, c.y, g.cell * 0.28 * grow, grow);
+    const old = agSeen; agSeen = new Map();
+    for (const s of view) {
+      const k = s.x + ',' + s.y, was = old.get(k), mine = s.who === me, colour = mine ? s.c : agTheirs(s.c);
+      // A new light swells in. One that changes sides waits its place in the chain, then swells in its new colour
+      const now = was && was.who === s.who ? was : { who: s.who, colour, from: was ? was.colour : null, mine: was ? was.who === me : mine, at: old.size ? T + (s.t ? 0.12 + 0.16 * s.t : 0) : T - 9 };
+      now.colour = colour; agSeen.set(k, now);
+      const c = agCentre(g, s.x, s.y), age = T - now.at;
+      if (age < 0) { if (now.from != null) agDrawStone(c, g.cell, now.from, now.mine, false); continue; }
+      const grow = Math.min(1, age / 0.35), swell = 1 + 0.35 * Math.sin(Math.min(1, age / 0.6) * Math.PI);
+      const laid = agDraft.some(d => d.x === s.x && d.y === s.y);
+      // Their last go keeps a ring until you've started yours
+      const fresh = choosing && !agDraft.length && !mine && (ag.last || []).includes(k);
+      agDrawStone(c, g.cell * (0.4 + 0.6 * grow) * swell * (laid ? 1 + 0.06 * Math.sin(T * 3.2) : 1), colour, mine, laid || fresh);
     }
     // A clock above the board: seven segments, one per day, going dark as each day passes
     const cx = w / 2, cy = 92, r = 17;
@@ -1304,13 +1293,17 @@ function agPrompt() {
   if (!boardOn()) { el.hidden = true; $('trail-note').hidden = true; return; }
   // Words only, with the days left under them
   const who = shownName(), mine = agMyTurn();
+  const left = agDue() - agDraft.length, view = agView(), ours = agCount(view, me), score = `You ${ours} · ${who} ${view.length - ours}`;
   let small;
-  if (ag.phase === 'done') small = ag.winner === me ? 'You won' : ag.winner ? `${who} won` : 'The board is full';
-  else if (ag.phase === 'place') small = mine ? 'Your move' : `Waiting for ${who}’s move`;
+  if (ag.phase === 'done') small = ag.winner === me ? 'You won' : `${who} won`;
+  else if (ag.phase === 'place') small = !mine ? `Waiting for ${who}’s move` : left ? `Your move · ${left} ${left === 1 ? 'light' : 'lights'}${agDraft.length ? ' left' : ''}` : 'Happy with that?';
   else small = mine ? 'Leave a trail · 7 seconds' : `${who} is leaving a trail`;
   const days = Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5));
   el.hidden = true;
-  $('trail-note').innerHTML = `${small}<div class="days">${days} ${days === 1 ? 'day' : 'days'} left</div>`;
+  $('trail-note').textContent = small;
+  const under = document.createElement('div');
+  under.className = 'days'; under.textContent = `${view.length ? score + ' · ' : ''}${days} ${days === 1 ? 'day' : 'days'} left`;
+  $('trail-note').append(under);
   $('trail-note').hidden = !small;
 }
 // A new contact's board has its first light down: go home and send their invite
@@ -1332,7 +1325,7 @@ function agShowAll() {
   $('help').hidden = idle || agHome || !on;
   $('skip').hidden = !(on && ag.phase === 'shape' && agMyTurn());
   $('retire').hidden = idle || !on || ag.phase === 'done';
-  $('confirm').hidden = !(on && agMyTurn() && ((ag.phase === 'place' && agPending) || (ag.phase === 'shape' && agSketch)));
+  $('confirm').hidden = !(on && agMyTurn() && ((ag.phase === 'place' && agDraft.length && agDraft.length === agDue()) || (ag.phase === 'shape' && agSketch)));
   if (ag && $('linger')) $('linger').hidden = true;
   if (ag && $('reach')) $('reach').hidden = true;
   agPrompt();
@@ -1344,7 +1337,8 @@ async function loadAg() {
   if (!a) return say('Can’t reach the board right now', 3);   // keep what's on screen rather than clearing it
   const d = a.got && a.got[k] ? read(a.got[k]) : null;
   // Someone else's new board is only shown to you once its first light is down
-  const shown = d && d.began + AG_MS > Date.now() && (d.starter === me || d.stones.length > 1 || d.phase === 'done');
+  const had = ag;
+  const shown = d && d.began + AG_MS > Date.now() && (d.starter === me || d.stones.length > 0 || d.phase === 'done');
   ag = shown ? d : null;
   // Creating an invite goes straight to placing the first light, without the empty Play screen
   const f0 = read(store.get('ft-first') || '');
@@ -1352,35 +1346,40 @@ async function loadAg() {
   // A new trail from the other person plays for seven seconds from when it arrives, not from their phone's clock
   if (ag && ag.shape && ag.shape.by !== me) { const sig = JSON.stringify(ag.shape); if (agShapeSig && sig !== agShapeSig) ag.shape.at = Date.now(); agShapeSig = sig; }
   agCheckWin();
-  agDrag = null; agPending = null; agSketch = null;
+  // Lights you've laid out survive a refresh, as long as the board underneath hasn't changed
+  if (!(had && ag && had.began === ag.began && (had.v || 0) === (ag.v || 0) && agMyTurn())) agDraft = [];
+  agDrag = null; agSketch = null;
   agHome = false;
   agShowAll();
+  if (boardOn() && ag.phase !== 'done' && !ag.stones.some(s => s.who === me)) agFirstHelp();
 }
 function onGame(m) {
-  if (!GAMES_ON || m.g !== 'gomoku') return;
+  if (!GAMES_ON || m.g !== 'outshine') return;
   loadAg();
 }
 // Boards end after seven days, whether or not anyone has moved
 setInterval(() => { if (ag && Date.now() >= ag.began + AG_MS) { ag = null; showReach(); } }, 60000);
 function agHelp() {
-  ask('How to play Seven', 'Take turns placing a move directly beside a move already on the board. Not diagonally. Join seven of your moves side by side to win. The board lasts seven days.', 'Got it', false, null);
+  ask('How to play Seven', 'Each go, place three lights on any empty squares. The very first go is two. A light changes sides when the other side’s lights touching it outnumber its own side’s by two or more. Diagonals don’t count. When the board is full, most lights wins. The board lasts seven days.', 'Got it', false, null);
 }
-// Starts a board with the other person's light already in the middle, so your first light goes next to theirs
+// The rules show themselves once on each phone
+function agFirstHelp() {
+  if (store.get('ft-outshine-seen') || !$('ask').hidden) return;
+  store.set('ft-outshine-seen', '1'); agHelp();
+}
+// Starts an empty board. Whoever starts opens with two lights
 function startBoard() {
   if (!GAMES_ON || !room || solo || (ag && (ag.phase !== 'done' || ag.starter === me))) return;
   agPlaying = true;
-  ag = { g: 'gomoku', began: Date.now(), starter: me, turn: me, phase: 'place', stones: [{ x: 0, y: 0, c: theirColour, who: null }], shape: null };
-  agPending = null; agSketch = null; agVis = 0; agHome = false; agOpenAt = T;
-  const open = agGeom(), oc = agCentre(open, 0, 0);
-  bloom(oc.x, oc.y, 50, 180, theirColour);
+  ag = { g: 'outshine', began: Date.now(), starter: me, turn: me, phase: 'place', stones: [], last: [], shape: null };
+  agDraft = []; agSeen = new Map(); agSketch = null; agVis = 0; agHome = false;
   saveAg(ag).then(res => {
     if (res === 'ok') return;   // nothing goes to them until the first light is placed
     if (res === 'stale') { say('There’s already a board going. Here it is.', 4); return loadAg(); }
     ag = null; agShowAll(); say('Couldn’t start the board. Check your connection and try again.', 4);
   });
   agShowAll();
-  if (!inviteSetUp()) say('Put your light beside the centre to start', 6);
-  if (!store.get('ft-gomoku-seen')) { store.set('ft-gomoku-seen', '1'); agHelp(); }
+  agFirstHelp();
 }
 // Back to the contact list, with the board hidden
 function agGoHome() { atHome = true; agHome = true; agPlaying = false; agHomeAt = Date.now(); agShowAll(); showHome(); }
@@ -1399,23 +1398,17 @@ function agMove(e) {
     if (agDrag.path.length < AG_TRAIL_MAX && Math.hypot(agDrag.x - last.x, agDrag.y - last.y) > 4) agDrag.path.push({ x: agDrag.x, y: agDrag.y });
   }
 }
-// Places a confirmed light and moves on to the trail step, or ends the game
-function agCommit(sq) {
-  if (agStoneAt(sq.x, sq.y) || !agCanChoose(sq)) { agPending = null; agShowAll(); return say('Pick a glowing square', 2); }
-  const stones = [...ag.stones, { x: sq.x, y: sq.y, c: agColour(), who: me }];
-  const g = agGeom(), c = agCentre(g, sq.x, sq.y);
-  bloom(c.x, c.y, 60, 220, myColour); buzz([10, 60, 10]);
-  agPending = null;
-  const keep = ag;
-  ag = { ...keep, stones };
-  const won = agWins(sq.x, sq.y, me);
-  ag = keep;
-  if (won) return agAct({ stones, phase: 'done', winner: me }, false);
-  if (stones.length >= AG_MAX_STONES) return agAct({ stones, phase: 'done', winner: null }, false);
-  // While an invite's first light is being placed, there's no trail step: the turn just passes
+// Sends the whole go, then moves on to the trail step, or ends the game
+function agCommit() {
+  const stones = agView(), last = agDraft.map(d => d.x + ',' + d.y), g = agGeom();
+  for (const d of agDraft) { const c = agCentre(g, d.x, d.y); bloom(c.x, c.y, 40, 160, myColour); }
+  buzz([10, 60, 10]);
+  agDraft = [];
+  if (stones.length >= AG_FULL) return agAct({ stones, last, shape: null, phase: 'done', winner: agCount(stones, me) * 2 > AG_FULL ? me : agOther() || 'them' }, false);
+  // While an invite's first lights are being placed, there's no trail step: the turn just passes
   // It stays on screen until the save lands and the invite page takes over
-  if (inviteSetUp()) return agAct({ stones, phase: 'place', shape: null }, true);
-  return agAct({ stones, phase: 'shape', shape: null }, false);
+  if (inviteSetUp()) return agAct({ stones, last, phase: 'place', shape: null }, true);
+  return agAct({ stones, last, phase: 'shape', shape: null }, false);
 }
 function agUp(e) {
   const d = agDrag;
@@ -1423,11 +1416,14 @@ function agUp(e) {
   agDrag = null;
   if (!ag || !agMyTurn()) return;
   if (ag.phase === 'place') {
-    if (d.moved) return say('Tap a glowing square to place a light', 2);
+    if (d.moved) return say('Tap an empty square to place a light', 2);
     const sq = agSquareAt(e.clientX, e.clientY);
-    if (!sq) return say('Tap inside the board', 2);
-    if (!agCanChoose(sq)) return say('Pick a glowing square next to a light', 2);
-    agPending = sq; agPendingAt = T;
+    if (!sq) return;
+    // Tapping a light you've just laid out takes it back
+    if (agDraft.some(q => q.x === sq.x && q.y === sq.y)) agDraft = agDraft.filter(q => q.x !== sq.x || q.y !== sq.y);
+    else if (agAt(ag.stones, sq.x, sq.y)) return say('Pick an empty square', 2);
+    else if (agDraft.length >= agDue()) return say('That’s all your lights. Tap one to take it back.', 3);
+    else { agDraft = [...agDraft, sq]; buzz(8); }
     agShowAll();
     return;
   }
@@ -1440,7 +1436,7 @@ function agUp(e) {
 }
 function confirmMove() {
   if (!ag || !agMyTurn()) return;
-  if (ag.phase === 'place' && agPending) return agCommit(agPending);
+  if (ag.phase === 'place' && agDraft.length && agDraft.length === agDue()) return agCommit();
   if (ag.phase === 'shape' && agSketch) {
     const shape = { c: myColour, p: agSketch.p, at: Date.now(), by: me };
     agSketch = null;
@@ -1468,7 +1464,7 @@ $('retire').onclick = () => {
   if (!ag) return;
   ask('Retire from this board?', 'The board is cleared for both of you, and either of you can start a new one.', 'Retire', false, () => {
     $('ask').hidden = true;
-    agDrag = null; agPending = null; agSketch = null;
+    agDrag = null; agDraft = []; agSketch = null;
     boxed([], [], [agKey()]);
     sendGame({ act: 'reset' });
     ag = null; agGoHome();
@@ -2163,7 +2159,7 @@ function cancelInviteSetUp() {
 $('leave').onclick = () => {
   if (inviteSetUp()) { cancelInviteSetUp(); location.href = location.pathname; return; }
   // On a board, Back drops any move in progress and returns to the contact list
-  if (ag && !agHome && boardOn()) { agDrag = null; agPending = null; agSketch = null; agGoHome(); return; }
+  if (ag && !agHome && boardOn()) { agDrag = null; agDraft = []; agSketch = null; agGoHome(); return; }
   if (!solo) { store.del('ft-room'); store.set('ft-left', '1'); } location.href = location.pathname;
 };
 if (document.fullscreenEnabled && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) {
