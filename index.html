@@ -144,6 +144,7 @@
   <button id="light" hidden>Let them signal you</button>
   <button id="linger" hidden>Leave a light for later</button>
   <button id="stars" class="btn primary" hidden>Gomoku</button>
+  <button id="confirm" class="btn primary" hidden>Confirm move</button>
   <button id="skip" class="btn primary" hidden>Skip the shape</button>
   <button id="help" class="btn primary" hidden>How to play</button>
   <button id="stop" class="btn primary" hidden>Clear the board</button>
@@ -752,7 +753,7 @@ const left = new Set();                  // rooms where a touch is waiting for y
 const taken = () => people.length + invites.length;
 function showReach() {
   $('reachbar').hidden = solo || !room || !!leaving || !!playing || (!together && left.has(roomKey));
-  $('linger').hidden = together || !person || !person.who || !mayShare(person);
+  $('linger').hidden = together || !person || !person.who || !mayShare(person) || !!ag;
   agShowAll();
   const alone = !together, busy = T < reaching;
   $('reach').hidden = !(alone && person && person.sub); $('reach').disabled = busy;
@@ -1049,13 +1050,14 @@ function carryKeep() {
 
 /* ---------- Gomoku ----------
    Take turns placing a light on the board. First to five in a row, across, down or diagonally, wins.
-   Each turn has two steps, shown one at a time: place a light, then draw a light shape (or skip it).
-   The board starts at nine squares across and grows as play reaches its edge. Saved for seven days. */
+   Each turn has two steps, shown one at a time: place a light and confirm it, then draw a light shape
+   (or skip it). The board starts at six squares across and grows as play reaches its edge. Saved for seven days. */
 var GAMES_ON = true;
 var ag = null;          // { g: 'gomoku', began, starter, turn, phase: 'place'|'shape'|'done', stones: [{ x, y, c, who }], shapes: [{ c, p }], winner, lastAt }
 var agDrag = null;      // a finger on the board: { id, x0, y0, x, y, moved, path }
+var agPending = null;   // a square chosen but not yet confirmed: { x, y }
 var agShown = [];       // the light shapes, rebuilt when they change
-const AG_MS = 7 * 864e5, AG_MIN = 4, AG_PAD = 2, AG_MAX_STONES = 169, AG_SHAPE_MAX = 240;
+const AG_MS = 7 * 864e5, AG_LO = -3, AG_HI = 2, AG_PAD = 2, AG_MAX_STONES = 169, AG_SHAPE_MAX = 240;
 const agKey = () => ('game:' + roomKey + ':gomoku').padEnd(26, '.');
 const agNotify = () => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, touch: true }); }).catch(() => {});
 function saveAg(next) { return boxed([{ k: agKey(), v: JSON.stringify({ ...next, lastAt: Date.now() }), until: next.began + AG_MS }]); }
@@ -1063,17 +1065,18 @@ function sendGame(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t
 const agMyTurn = () => !!ag && ag.phase !== 'done' && ag.turn === me;
 const agOther = () => person && person.who;
 
-// The board as it is now: its squares, and where each one sits on the screen
+// The board as it is now: starts at six squares, grows to keep two empty squares around every light
 function agBounds() {
   const xs = ag ? ag.stones.map(s => s.x) : [], ys = ag ? ag.stones.map(s => s.y) : [];
   return {
-    x0: Math.min(-AG_MIN, ...xs.map(x => x - AG_PAD)), x1: Math.max(AG_MIN, ...xs.map(x => x + AG_PAD)),
-    y0: Math.min(-AG_MIN, ...ys.map(y => y - AG_PAD)), y1: Math.max(AG_MIN, ...ys.map(y => y + AG_PAD))
+    x0: Math.min(AG_LO, ...xs.map(x => x - AG_PAD)), x1: Math.max(AG_HI, ...xs.map(x => x + AG_PAD)),
+    y0: Math.min(AG_LO, ...ys.map(y => y - AG_PAD)), y1: Math.max(AG_HI, ...ys.map(y => y + AG_PAD))
   };
 }
+// Squares shrink as the board grows, so it always fits the screen
 function agGeom() {
   const b = agBounds(), cols = b.x1 - b.x0 + 1, rows = b.y1 - b.y0 + 1;
-  const top = h * 0.2, areaH = h * 0.6, cell = Math.min(w * 0.9 / cols, areaH / rows, 64);
+  const top = h * 0.2, areaH = h * 0.6, cell = Math.min(w * 0.86 / cols, areaH / rows, 66);
   return { ...b, cell, left: (w - cols * cell) / 2, top: top + (areaH - rows * cell) / 2 };
 }
 const agCentre = (g, i, j) => ({ x: g.left + (i - g.x0 + 0.5) * g.cell, y: g.top + (j - g.y0 + 0.5) * g.cell });
@@ -1103,19 +1106,43 @@ function agBuildShown() {
   }
   agShown = out;
 }
-function agRing(cx, cy, r, colour, dim) {
-  const pts = [];
-  for (let i = 0; i <= 28; i++) pts.push({ x: cx + Math.cos(i / 28 * TAU) * r, y: cy + Math.sin(i / 28 * TAU) * r, t: T, ramp: colour });
+// A light: a ring that breathes and shivers a little, so it reads as alive
+function agLight(cx, cy, r, colour, dim, phase) {
+  const pts = [], n = 28;
+  for (let i = 0; i <= n; i++) {
+    const a = i / n * TAU;
+    const wob = 1 + 0.05 * Math.sin(a * 3 + T * 2.3 + phase) + 0.03 * Math.sin(a * 5 - T * 1.7 + phase * 2);
+    pts.push({ x: cx + Math.cos(a) * r * wob, y: cy + Math.sin(a) * r * wob, t: T, ramp: colour });
+  }
   return { pts, up: 1, fixed: true, size: 1, hue: colour, side: 0, dim };
+}
+// A grid line that drifts like smoke: a polyline whose middle wanders as time passes
+function agWisp(x1, y1, x2, y2, seed, amp, dim) {
+  const pts = [], n = 10, len = Math.hypot(x2 - x1, y2 - y1) || 1, nx = -(y2 - y1) / len, ny = (x2 - x1) / len;
+  for (let k = 0; k <= n; k++) {
+    const f = k / n, edge = Math.sin(Math.PI * f), off = edge * amp * Math.sin(T * 0.9 + seed + f * 4.1) + edge * amp * 0.5 * Math.sin(T * 1.7 - seed * 2 + f * 9);
+    pts.push({ x: x1 + (x2 - x1) * f + nx * off, y: y1 + (y2 - y1) * f + ny * off, t: T, ramp: myColour });
+  }
+  return { pts, up: 1, fixed: true, size: 1, hue: myColour, side: 0, dim };
 }
 function drawAg() {
   if (!ag) return;
-  const g = agGeom();
-  // The grid: faint lines between the squares, redrawn each frame so it follows the board's size
-  for (let i = g.x0; i <= g.x1 + 1; i++) drawComet({ pts: [{ x: g.left + (i - g.x0) * g.cell, y: g.top, t: T, ramp: myColour }, { x: g.left + (i - g.x0) * g.cell, y: g.top + (g.y1 - g.y0 + 1) * g.cell, t: T, ramp: myColour }], up: 1, fixed: true, size: 1, hue: myColour, side: 0, dim: 0.22 });
-  for (let j = g.y0; j <= g.y1 + 1; j++) drawComet({ pts: [{ x: g.left, y: g.top + (j - g.y0) * g.cell, t: T, ramp: myColour }, { x: g.left + (g.x1 - g.x0 + 1) * g.cell, y: g.top + (j - g.y0) * g.cell, t: T, ramp: myColour }], up: 1, fixed: true, size: 1, hue: myColour, side: 0, dim: 0.22 });
-  // Lights
-  for (const s of ag.stones) { const c = agCentre(g, s.x, s.y); drawComet(agRing(c.x, c.y, g.cell * 0.28, s.c, 1)); }
+  const g = agGeom(), cols = g.x1 - g.x0 + 1, rows = g.y1 - g.y0 + 1;
+  const amp = g.cell * 0.05;
+  // The grid, drifting like smoke
+  for (let i = 0; i <= cols; i++) { const x = g.left + i * g.cell; drawComet(agWisp(x, g.top, x, g.top + rows * g.cell, i * 1.3, amp, 0.2)); }
+  for (let j = 0; j <= rows; j++) { const y = g.top + j * g.cell; drawComet(agWisp(g.left, y, g.left + cols * g.cell, y, 20 + j * 1.1, amp, 0.2)); }
+  // Lights, each with its own shiver
+  ag.stones.forEach((s, k) => {
+    const c = agCentre(g, s.x, s.y), last = k === ag.stones.length - 1;
+    drawComet(agLight(c.x, c.y, g.cell * (last ? 0.3 : 0.26) * (1 + 0.04 * Math.sin(T * 2 + k)), s.c, 1, k * 2.1));
+    if (last) drawComet(agLight(c.x, c.y, g.cell * 0.46 * (1 + 0.08 * Math.sin(T * 1.3)), s.c, 0.35 + 0.15 * Math.sin(T * 2), k));
+  });
+  // The square waiting to be confirmed pulses softly
+  if (agPending && ag.phase === 'place' && agMyTurn()) {
+    const c = agCentre(g, agPending.x, agPending.y);
+    drawComet(agLight(c.x, c.y, g.cell * 0.28, myColour, 0.45 + 0.35 * Math.sin(T * 3), 0.7));
+  }
   for (const m of agShown) { for (const p of m.pts) p.t = T; drawComet(m); }
   // The shape being drawn right now
   if (agDrag && agDrag.moved && ag.phase === 'shape' && agMyTurn() && agDrag.path.length > 1) {
@@ -1133,8 +1160,11 @@ function agPrompt() {
   if (!ag) { el.hidden = true; return; }
   let text;
   if (ag.phase === 'done') text = ag.winner === me ? 'Five in a row. You win. Clear the board to play again.' : `Five in a row. ${shownName()} wins. Clear the board to play again.`;
-  else if (ag.phase === 'place') text = agMyTurn() ? (ag.stones.length ? 'Your move. Tap a square to place a light.' : 'Your move. Tap a square to place the first light.') : `Waiting for ${shownName()} to place a light.`;
-  else text = agMyTurn() ? 'Now draw a light shape on the board, or tap Skip.' : `Waiting for ${shownName()} to draw a light shape.`;
+  else if (ag.phase === 'place') {
+    if (!agMyTurn()) text = `Waiting for ${shownName()} to place a light.`;
+    else if (agPending) text = 'Tap Confirm move to place your light, or tap another square to move it.';
+    else text = ag.stones.length ? 'Your move. Tap a square to place a light.' : 'Your move. Tap a square to place the first light.';
+  } else text = agMyTurn() ? 'Now draw a light shape on the board, or tap Skip.' : `Waiting for ${shownName()} to draw a light shape.`;
   el.textContent = text;
   el.hidden = false;
 }
@@ -1146,6 +1176,8 @@ function agShowAll() {
   $('stop').hidden = !ag;
   $('stop').textContent = 'Clear the board';
   $('skip').hidden = !(ag && ag.phase === 'shape' && agMyTurn());
+  $('confirm').hidden = !(ag && ag.phase === 'place' && agMyTurn() && agPending);
+  if (ag && $('linger')) $('linger').hidden = true;
   agPrompt();
 }
 async function loadAg() {
@@ -1153,7 +1185,7 @@ async function loadAg() {
   const k = agKey(), a = await boxed([], [k]);
   const d = a && a.got && a.got[k] ? read(a.got[k]) : null;
   ag = d && d.began + AG_MS > Date.now() ? d : null;
-  agDrag = null;
+  agDrag = null; agPending = null;
   agBuildShown();
   agShowAll();
 }
@@ -1162,11 +1194,12 @@ function onGame(m) {
   loadAg();
 }
 function agHelp() {
-  ask('How to play Gomoku', 'Take turns placing a light on the board. Five in a row, across, down or diagonally, wins. Each turn has two steps, one at a time: place a light, then draw a light shape on the board, or skip it. The board grows as play reaches its edge.', 'Got it', false, null);
+  ask('How to play Gomoku', 'Take turns placing a light on the board. Five in a row, across, down or diagonally, wins. Each turn has two steps, one at a time: place a light and confirm it, then draw a light shape on the board, or skip it. The board grows as play reaches its edge.', 'Got it', false, null);
 }
 function startBoard() {
   if (!GAMES_ON || ag || !room || solo) return;
   ag = { g: 'gomoku', began: Date.now(), starter: me, turn: me, phase: 'place', stones: [], shapes: [] };
+  agPending = null;
   agBuildShown(); saveAg(ag); sendGame({ act: 'start' }); agShowAll();
   if (!store.get('ft-gomoku-seen')) { store.set('ft-gomoku-seen', '1'); agHelp(); }
 }
@@ -1175,8 +1208,8 @@ function clearBoard() {
   if (!ag) return;
   sendGame({ act: 'stop' });
   boxed([], [], [agKey()]);
-  ag = null; agDrag = null; agShown = [];
-  agShowAll();
+  ag = null; agDrag = null; agPending = null; agShown = [];
+  showReach();
 }
 function agDown(e) {
   if (!ag || !agMyTurn()) return;
@@ -1192,6 +1225,19 @@ function agMove(e) {
     if (agDrag.path.length < AG_SHAPE_MAX && Math.hypot(agDrag.x - last.x, agDrag.y - last.y) > 4) agDrag.path.push({ x: agDrag.x, y: agDrag.y });
   }
 }
+// Places a confirmed light and moves on to the shape step, or ends the game
+function agCommit(sq) {
+  if (agStoneAt(sq.x, sq.y)) { agPending = null; agShowAll(); return say('That square is taken', 2); }
+  const stones = [...ag.stones, { x: sq.x, y: sq.y, c: myColour, who: me }];
+  const g = agGeom(), c = agCentre(g, sq.x, sq.y);
+  bloom(c.x, c.y, 60, 220, myColour); buzz([10, 60, 10]);
+  agPending = null;
+  const probe = { ...ag, stones };
+  const won = ag && (() => { const keep = ag; ag = probe; const r = agWins(sq.x, sq.y, me); ag = keep; return r; })();
+  if (won) return agAct({ stones, phase: 'done', winner: me }, false);
+  if (stones.length >= AG_MAX_STONES) return agAct({ stones, phase: 'done', winner: null }, false);
+  return agAct({ stones, phase: 'shape' }, false);
+}
 function agUp(e) {
   const d = agDrag;
   if (!d || e.pointerId !== d.id) return;
@@ -1202,22 +1248,19 @@ function agUp(e) {
     const sq = agSquareAt(e.clientX, e.clientY);
     if (!sq) return say('Tap inside the board', 2);
     if (agStoneAt(sq.x, sq.y)) return say('That square is taken', 2);
-    const stone = { x: sq.x, y: sq.y, c: myColour, who: me };
-    const stones = [...ag.stones, stone];
-    const cur = ag;
-    ag = { ...ag, stones };
-    const g = agGeom(), c = agCentre(g, sq.x, sq.y);
-    bloom(c.x, c.y, 60, 220, myColour); buzz([10, 60, 10]);
-    if (agWins(sq.x, sq.y, me)) return agAct({ phase: 'done', winner: me }, false);
-    if (stones.length >= AG_MAX_STONES) return agAct({ phase: 'done', winner: null }, false);
-    ag = cur;
-    return agAct({ stones, phase: 'shape' }, false);
+    agPending = sq;
+    agShowAll();
+    return;
   }
   if (ag.phase === 'shape') {
     if (!d.moved || d.path.length < 4) return say('Draw a shape, or tap Skip', 2);
     const p = d.path.map(q => [Math.round(q.x / w * 1e3) / 1e3, Math.round(q.y / h * 1e3) / 1e3]);
     return agAct({ phase: 'place', shapes: [...ag.shapes, { c: myColour, p }] }, true);
   }
+}
+function confirmMove() {
+  if (!ag || ag.phase !== 'place' || !agMyTurn() || !agPending) return;
+  agCommit(agPending);
 }
 function skipShape() {
   if (!ag || ag.phase !== 'shape' || !agMyTurn()) return;
@@ -1226,6 +1269,7 @@ function skipShape() {
 $('stars').onclick = startBoard;
 $('stop').onclick = clearBoard;
 $('skip').onclick = skipShape;
+$('confirm').onclick = confirmMove;
 $('help').onclick = agHelp;
 
 /* ---------- Leaving things for each other ----------
