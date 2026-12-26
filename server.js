@@ -404,7 +404,7 @@ wss.on('connection', (ws, req) => {
     } else if (d.type === 'game') {
       // Small game messages (hot and cold). Only short names and positions between 0 and 1 are passed on
       const unit = v => Math.min(1, Math.max(0, Number(v) || 0));
-      pass({ type: 'game', g: String(d.g || '').slice(0, 8), act: String(d.act || '').slice(0, 8), x: unit(d.x), y: unit(d.y) });
+      pass({ type: 'game', g: String(d.g || '').slice(0, 8), act: String(d.act || '').slice(0, 8), x: unit(d.x), y: unit(d.y), n: Math.min(9, Math.max(0, Math.round(Number(d.n) || 0))) });
     } else if (d.type === 'card') {
       pass({ type: 'card', card: d.card });
     }

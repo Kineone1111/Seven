@@ -141,6 +141,9 @@
   <button id="light" hidden>Let them signal you</button>
   <button id="linger" hidden>Leave a light for later</button>
   <button id="play" class="btn primary" hidden>Hot and cold</button>
+  <button id="tag" class="btn primary" hidden>Tag</button>
+  <button id="echo" class="btn primary" hidden>Echo</button>
+  <button id="stop" class="btn primary" hidden>Stop</button>
 </div>
 <div id="home" hidden>
   <div id="orbs"></div>
@@ -747,8 +750,10 @@ const taken = () => people.length + invites.length;
 function showReach() {
   $('reachbar').hidden = solo || !room || !!leaving || !!playing || (!together && left.has(roomKey));
   $('linger').hidden = together || !person || !person.who || !mayShare(person);
-  if (!together || !GAMES_ON) hot = null;
-  $('play').hidden = !GAMES_ON || !together || !!hot;
+  if (!together || !GAMES_ON) { hot = null; lg = null; }
+  const idle = !GAMES_ON || !together || !!hot || !!lg;
+  $('play').hidden = $('tag').hidden = $('echo').hidden = idle;
+  $('stop').hidden = !(GAMES_ON && together && (hot || lg));
   const alone = !together, busy = T < reaching;
   $('reach').hidden = !(alone && person && person.sub); $('reach').disabled = busy;
   $('reach').textContent = busy ? `Signalling ${shownName()}…` : `Signal ${shownName()}`;
@@ -1061,7 +1066,12 @@ function placeSpot(x, y) {
   showReach(); say('Hidden. Go and find it. Warmer is closer.', 4);
 }
 function onGame(m) {
-  if (!GAMES_ON || m.g !== 'hot') return;
+  if (!GAMES_ON) return;
+  if (m.act === 'stop') { hot = null; lg = null; showReach(); return; }
+  if (m.g === 'hot') return onHotGame(m);
+  if (m.g === 'tag' || m.g === 'echo') onLineGame(m);
+}
+function onHotGame(m) {
   if (m.act === 'start') { hot = { role: 'seek', await: false, spot: null, warmAt: 0 }; showReach(); say('Waiting for it to be hidden…', 3); }
   else if (m.act === 'spot' && hot && hot.role === 'seek') { hot.spot = { x: m.x, y: m.y }; say('Go and find it', 3); }
   else if (m.act === 'found' && hot) { revealHot(hot.spot); hot = null; showReach(); }
@@ -1083,6 +1093,122 @@ function hotWarmth() {
   if (d < 0.06 * Math.min(w, h)) { sendGame({ act: 'found' }); revealHot(hot.spot); hot = null; showReach(); }
 }
 $('play').onclick = startHot;
+$('tag').onclick = () => startLine('tag');
+$('echo').onclick = () => startLine('echo');
+$('stop').onclick = () => { const g = hot ? 'hot' : lg ? lg.g : null; if (g) sendGame({ g, act: 'stop' }); hot = null; lg = null; showReach(); };
+
+/* ---------- Tag and echo ----------
+   Behind ?games=1. The first drawer draws one line. In tag, the other person has to cross it, and
+   the round bloom on both screens. In echo, the other person draws its mirror image across the
+   middle of the screen. Each round swaps who draws. Both phones need to be together. */
+var lg = null;   // { g: 'tag'|'echo', role: 'draw'|'answer', rec, line, pending, shown, prev, attempt }
+function startLine(g) {
+  if (!GAMES_ON || !together || lg || hot) return;
+  lg = { g, role: 'draw', rec: null, line: null, pending: null, shown: [], prev: new Map(), attempt: null };
+  sendGame({ g, act: 'start' });
+  showReach(); say(g === 'tag' ? 'Draw a line. They have to cross it.' : 'Draw a line. They have to echo it, mirrored.', 5);
+}
+function buildShown() {
+  if (!lg || !lg.line) return;
+  const col = lg.role === 'draw' ? myColour : theirColour;
+  lg.shown = [{ pts: lg.line.map(p => ({ x: p.x * w, y: p.y * h, t: T, ramp: col })), up: 1, fixed: true, size: 1, hue: col, side: 0, dim: 1 }];
+}
+function drawLineGame() { if (lg) for (const m of lg.shown) { m.dim = 1; for (const p of m.pts) p.t = T; drawComet(m); } }
+function onLineGame(m) {
+  if (m.act === 'start') {
+    lg = { g: m.g, role: 'answer', rec: null, line: null, pending: null, shown: [], prev: new Map(), attempt: null };
+    showReach(); say(m.g === 'tag' ? 'Cross the line they draw' : 'Echo the line, mirrored', 4); return;
+  }
+  if (!lg || lg.g !== m.g) return;
+  if (m.act === 'pt') (lg.pending = lg.pending || []).push({ x: m.x, y: m.y });
+  else if (m.act === 'lift') { lg.line = lg.pending || []; lg.pending = null; if (lg.line.length > 1) buildShown(); }
+  else if (m.act === 'cross') roundWon(m.x, m.y);
+  else if (m.act === 'echo') { if (m.n) roundWon(); else say('Not quite. Try again', 3); }
+}
+function roundWon(x, y) {
+  if (!lg) return;
+  let at = null;
+  if (x != null) at = { x: x * w, y: y * h };
+  else if (lg.line && lg.line.length) { const p = lg.line[lg.line.length >> 1]; at = { x: p.x * w, y: p.y * h }; }
+  if (at) { bloom(at.x, at.y, 60, 220, myColour); rings.push({ x: at.x, y: at.y, t: T }); }
+  buzz([10, 60, 10]);
+  lg.role = lg.role === 'draw' ? 'answer' : 'draw';
+  lg.line = null; lg.rec = null; lg.pending = null; lg.attempt = null; lg.shown = []; lg.prev.clear();
+  say(lg.role === 'draw' ? 'Your turn to draw' : 'Their turn to draw', 3);
+  showReach();
+}
+// Where the segment p1 to p2 crosses the drawn line, or null
+function crossPoint(p1, p2) {
+  const d = (a, b, c) => (c.y - a.y) * (b.x - a.x) - (b.y - a.y) * (c.x - a.x);
+  for (let i = 0; i < lg.line.length - 1; i++) {
+    const a = { x: lg.line[i].x * w, y: lg.line[i].y * h }, b = { x: lg.line[i + 1].x * w, y: lg.line[i + 1].y * h };
+    const d1 = d(a, b, p1), d2 = d(a, b, p2), d3 = d(p1, p2, a), d4 = d(p1, p2, b);
+    // A point exactly on the line counts as touching it, so a finger that lands on the line still crosses
+    if (d1 * d2 <= 0 && d3 * d4 <= 0 && !(d1 === 0 && d2 === 0)) return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+  }
+  return null;
+}
+// Evenly spaced points along a path, so two strokes can be compared point by point
+function resample(pts, n) {
+  if (pts.length < 2) return [];
+  const d = [0];
+  for (let i = 1; i < pts.length; i++) d.push(d[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  const total = d[d.length - 1];
+  if (total <= 0) return [];
+  const out = [];
+  let j = 0;
+  for (let k = 0; k < n; k++) {
+    const t = total * k / (n - 1);
+    while (j < d.length - 2 && d[j + 1] < t) j++;
+    const seg = d[j + 1] - d[j] || 1, u = clamp((t - d[j]) / seg, 0, 1);
+    out.push({ x: pts[j].x + (pts[j + 1].x - pts[j].x) * u, y: pts[j].y + (pts[j + 1].y - pts[j].y) * u });
+  }
+  return out;
+}
+// Mirror the line across the middle of the screen, then check the echo stays close to it
+function echoMatches(line, attempt) {
+  const a = resample(line.map(p => ({ x: (1 - p.x) * w, y: p.y * h })), 20), b = resample(attempt, 20);
+  if (!a.length || !b.length) return false;
+  let sum = 0;
+  for (let i = 0; i < 20; i++) sum += Math.hypot(a[i].x - b[i].x, a[i].y - b[i].y);
+  return sum / 20 < 0.12 * Math.min(w, h);
+}
+// Runs each frame: records the drawer's line, or checks the answerer's crossing or echo
+function lineFrame() {
+  if (!lg) return;
+  const mine = [...comets].find(([k, m]) => /^L\d/.test(k) && !m.up);
+  if (lg.role === 'draw') {
+    if (lg.line) return;
+    if (mine) {
+      const x = mine[1].x / w, y = mine[1].y / h, last = lg.rec && lg.rec[lg.rec.length - 1];
+      if (!lg.rec) lg.rec = [];
+      if (!last || (Math.hypot((x - last.x) * w, (y - last.y) * h) > 6 && lg.rec.length < 300)) { lg.rec.push({ x, y }); sendGame({ g: lg.g, act: 'pt', x, y }); }
+    } else if (lg.rec && lg.rec.length > 1) { lg.line = lg.rec; lg.rec = null; sendGame({ g: lg.g, act: 'lift' }); buildShown(); }
+    else lg.rec = null;
+    return;
+  }
+  if (!lg.line) return;
+  if (mine) {
+    const m = mine[1], cur = { x: m.x, y: m.y }, prev = lg.prev.get(mine[0]) || cur;
+    lg.prev.set(mine[0], cur);
+    if (lg.g === 'tag') {
+      const hit = crossPoint(prev, cur);
+      if (hit) { sendGame({ g: 'tag', act: 'cross', x: hit.x / w, y: hit.y / h }); roundWon(hit.x / w, hit.y / h); }
+    } else {
+      if (!lg.attempt) lg.attempt = [];
+      const last = lg.attempt[lg.attempt.length - 1];
+      if (!last || Math.hypot(cur.x - last.x, cur.y - last.y) > 6) lg.attempt.push(cur);
+    }
+  } else {
+    lg.prev.clear();
+    if (lg.g === 'echo' && lg.attempt && lg.attempt.length > 2) {
+      const ok = echoMatches(lg.line, lg.attempt);
+      sendGame({ g: 'echo', act: 'echo', n: ok ? 1 : 0 });
+      if (ok) roundWon(); else say('Not quite. Try again', 3);
+    }
+    lg.attempt = null;
+  }
+}
 
 /* ---------- Leaving things for each other ----------
    Your lamp's details can change, for example if you reinstall. Each phone keeps its latest in
@@ -1728,6 +1854,7 @@ function frame(now) {
   if (leaving) keepTouch();
   if (carrying) carryKeep();
   if (hot && hot.role === 'seek' && hot.spot) hotWarmth();
+  lineFrame();
   if (playing) playTouch();
   weather(dt);
   updateComets(dt);
@@ -1737,6 +1864,7 @@ function frame(now) {
   vn = tn = 0;
   for (const m of comets.values()) drawComet(m);
   drawPiece();
+  drawLineGame();
   if (!atHome) updateChords(dt); else drawKin();
   drawThreads(); drawEmbers(T);
   for (const m of comets.values()) drawHead(m);
