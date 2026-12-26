@@ -1049,10 +1049,10 @@ function carryKeep() {
 }
 
 /* ---------- Hot and cold ----------
-   Behind ?games=1 while it's being tested. One of you hides a spot by tapping the screen. The
+   Shown to everyone while it's being tested. One of you hides a spot by tapping the screen. The
    other moves a finger to find it, and the light warms as they get closer. Found, the spot
    blooms on both screens and the game ends. Live only: both phones need to be together. */
-var GAMES_ON = params.has('games');
+var GAMES_ON = true;
 var hot = null;   // { role: 'hide'|'seek', await, spot: {x, y} (fractions of the screen), warmAt }
 function sendGame(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'game', g: 'hot', ...o })); }
 function startHot() {
@@ -1096,7 +1096,7 @@ function hotWarmth() {
 $('stop').onclick = () => { const g = hot ? 'hot' : lg ? lg.g : null; if (g) sendGame({ g, act: 'stop' }); hot = null; lg = null; showReach(); };
 
 /* ---------- Tag and echo ----------
-   Behind ?games=1. The first drawer draws one line. In tag, the other person has to cross it, and
+   Shown to everyone. The first drawer draws one line. In tag, the other person has to cross it, and
    the round bloom on both screens. In echo, the other person draws its mirror image across the
    middle of the screen. Each round swaps who draws. Both phones need to be together. */
 var lg = null;   // { g: 'tag'|'echo', role: 'draw'|'answer', rec, line, pending, shown, prev, attempt }
@@ -1209,7 +1209,7 @@ function lineFrame() {
 }
 
 /* ---------- Games played turn by turn ----------
-   Behind ?games=1. One game at a time for the two of you, kept for seven days. Every move is
+   Shown to everyone. One game at a time for the two of you, kept for seven days. Every move is
    saved, and each one sends one soft notification.
    Tag: one draws a line, the other crosses it at a steep angle to score, then draws the next line.
    Echo: the other draws the mirror image across the middle. Three misses end it as a draw.
