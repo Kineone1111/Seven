@@ -93,7 +93,7 @@
   @media (prefers-reduced-motion: reduce) { .orb i { animation: none; } }
   .orb.me { z-index: 1; }
   .orb.me i { background: radial-gradient(circle, #a56a35 0 7%, rgba(120,66,26,.4) 22%, rgba(57,44,35,.45) 45%, rgba(57,44,35,0) 70%); animation: none; }
-  .orb.me.on i { background: radial-gradient(circle, #fff8ea 0 13%, #ffd48a 23%, rgba(228,123,18,.62) 41%, rgba(150,58,10,.26) 58%, rgba(57,44,35,0) 71%); animation: breathe 5s ease-in-out infinite; }
+  .orb.me.on i { background: radial-gradient(circle, #fff8ea 0 13%, #ffd48a 23%, rgba(228,123,18,.62) 41%, rgba(150,58,10,.26) 58%, rgba(57,44,35,0) 71%); animation: none; }
   .orb.here i { animation: breathe 2.4s ease-in-out infinite; } .orb.idle i { animation: none; }
   .orb.here small { color: #ffb08c; }
   body.nudge #gate { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
@@ -165,7 +165,6 @@
   <input id="me-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
   <p class="head">Your colour</p>
   <div id="me-colours"></div>
-  <button class="row" id="me-lamp" role="switch"><span><b>Lamp on</b><small></small></span><em></em></button>
   <div class="row" id="me-plan"><span><b></b><small></small></span></div>
   <button class="row" id="me-install" hidden><span><b>Add to your home screen</b><small>Opens like an app, so signals get through more reliably.</small></span></button>
   <button class="btn primary" id="me-pay"></button>
@@ -1485,12 +1484,8 @@ async function newLamp(name) {
   lamp = { name, sub: { endpoint: sub.endpoint, p256dh: b64(sub.getKey('p256dh')), auth: b64(sub.getKey('auth')) }, key };
   store.set('ft-lamp', JSON.stringify(lamp)); lookOut(); syncCards();
 }
-const lampTap = () => !lamp ? askLamp('', '', '', () => say('Your lamp is on', 3), people[0] && nameOf(people[0]))
-  : ask('Turn your lamp off?', 'Nobody will be able to signal you, or see when you’re here. You can still signal them, and turn your lamp back on whenever you like.', 'Turn off', false, async () => {
-  $('ask').hidden = true;
-  try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) {}
-  lamp = null; store.del('ft-lamp'); store.set('ft-lamp-no', String(Date.now())); lookOut(); syncCards(); showHome(); say('Your lamp is off', 3);
-});
+// Your lamp comes on once, when you first set it up, and then stays on
+const lampTap = () => { if (!lamp) askLamp('', '', '', () => say('Your lamp is on', 3), people[0] && nameOf(people[0])); };
 
 /* ---------- Invites ----------
    The link carries your name and lamp, after the # so it never reaches the server.
@@ -1640,7 +1635,7 @@ function showHome() {
   if (list.length < PLACES) list.push({ text: 'Someone new', small: '', cls: 'add' });
   // You sit in the middle, with your people around you
   const n = list.length, rx = n < 3 ? 0 : Math.min(w * 0.36, 180), ry = n < 3 ? Math.min(h * 0.24, 190) : Math.min(h * 0.285, 240), midY = h * 0.47;
-  list.push({ me: true, text: myName() || 'You', small: lamp ? 'Lamp on' : 'Lamp off', cls: 'me' + (lamp ? ' on' : '') });
+  list.push({ me: true, text: myName() || 'You', small: lamp ? '' : 'Lamp off', cls: 'me' + (lamp ? ' on' : '') + (lamp && together ? ' here' : '') });
   spots.clear(); seekable.length = 0; if (!$('me').hidden) drawMe();
   $('orbs').replaceChildren(...list.map((o, k) => {
     const b = document.createElement('button'), a = -Math.PI / 2 + k / n * TAU;
@@ -1716,8 +1711,6 @@ function drawMe() {
     b.append(i); b.onclick = () => { myColour = n; tint(); store.set('ft-colour', String(n)); buzz(8); lookOut(); showHome(); };
     return b;
   }));
-  $('me-lamp').setAttribute('aria-checked', !!lamp);
-  $('me-lamp').querySelector('small').textContent = lamp ? 'Your people can signal you, and see when you’re here.' : 'Your lamp is off. Nobody can signal you, or see when you’re here.';
   const first = Number(store.get('ft-first')), paid = !!store.get('ft-paid'), days = Math.ceil((first + WEEK - Date.now()) / 864e5), [b, small] = $('me-plan').querySelectorAll('b, small');
   b.textContent = paid ? 'Seven, for good' : !first || days > 0 ? 'Your free week' : 'One signal a day';
   small.textContent = paid ? 'Signal any of your people, any time.' : !first ? 'It starts the first time you signal someone.' : days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} left to signal whenever you like.`
@@ -1727,7 +1720,6 @@ function drawMe() {
 }
 $('me-name').onchange = () => { const v = $('me-name').value.trim(); if (!v) { $('me-name').value = myName(); return; } store.set('ft-name', v); if (lamp) { lamp.name = v; store.set('ft-lamp', JSON.stringify(lamp)); } lookOut(); showHome(); };
 $('me-name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
-$('me-lamp').onclick = () => lampTap();
 $('me-pay').onclick = () => buySeven('Signal anyone in your seven, always', 'Being signalled is always free. This lets you signal first, whenever you like.', 'Not now', drawMe);
 /* ---------- Gifts: Seven for someone else, as a code they type in ---------- */
 const spaced = code => code.slice(0, 5) + '-' + code.slice(5);
