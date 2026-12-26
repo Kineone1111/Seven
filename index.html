@@ -54,6 +54,7 @@
   .sym { position: fixed !important; left: 50%; transform: translateX(-50%); bottom: calc(34px + env(safe-area-inset-bottom)); width: 58px !important; height: 58px; border-radius: 50% !important; padding: 0 !important; font-size: 24px; line-height: 58px; text-align: center; z-index: 2; }
   #trail-note { position: fixed; top: calc(112px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 14px; letter-spacing: .04em; color: var(--cream); opacity: .6; pointer-events: none; }
   #skip.sym { top: calc(104px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
+  #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
   [hidden] { display: none !important; }
@@ -152,6 +153,7 @@
   <button id="confirm" class="btn primary sym" hidden aria-label="Confirm move">✓</button>
   <button id="skip" class="btn primary sym" hidden aria-label="Skip the shape">↷</button>
   <button id="help" class="btn primary sym" hidden aria-label="How to play">?</button>
+  <button id="retire" class="btn primary sym" hidden aria-label="Retire from this board">⚑</button>
 </div>
 <div id="home" hidden>
   <div id="orbs"></div>
@@ -1229,6 +1231,7 @@ function agShowAll() {
   $('stars').hidden = idle || (!!ag && ag.phase !== 'done');
   $('help').hidden = idle;
   $('skip').hidden = !(ag && ag.phase === 'shape' && agMyTurn());
+  $('retire').hidden = idle || !ag || ag.phase === 'done';
   $('confirm').hidden = !(ag && agMyTurn() && ((ag.phase === 'place' && agPending) || (ag.phase === 'shape' && agSketch)));
   if (ag && $('linger')) $('linger').hidden = true;
   if (ag && $('reach')) $('reach').hidden = true;
@@ -1328,6 +1331,14 @@ $('stars').onclick = startBoard;
 $('skip').onclick = skipShape;
 $('confirm').onclick = confirmMove;
 $('help').onclick = agHelp;
+$('retire').onclick = () => {
+  if (!ag || ag.phase === 'done') return;
+  ask('Retire from this board?', 'The other person wins this board. Your lights stay where they are.', 'Retire', false, () => {
+    $('ask').hidden = true;
+    agDrag = null; agPending = null; agSketch = null;
+    agAct({ phase: 'done', winner: agOther() }, false);
+  });
+};
 
 /* ---------- Leaving things for each other ----------
    Your lamp's details can change, for example if you reinstall. Each phone keeps its latest in
