@@ -50,6 +50,7 @@
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; font-family: Jost, system-ui, sans-serif;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #sky-hint { position: fixed; top: calc(40px + env(safe-area-inset-top)); left: 24px; right: 24px; z-index: 1; text-align: center; font-size: 15px; line-height: 1.4; color: var(--cream); opacity: .8; pointer-events: none; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
   [hidden] { display: none !important; }
   #label { position: fixed; top: calc(60px + env(safe-area-inset-top)); left: 24px; right: 24px; text-align: center; z-index: 2;
@@ -131,6 +132,7 @@
 <body>
 <canvas id="c"></canvas>
 <div id="piece-day" hidden></div>
+<div id="sky-hint" hidden></div>
 <div id="label" role="status"></div>
 <button id="leave" class="corner" hidden>Back</button>
 <button id="fs" class="corner" hidden>Full screen</button>
@@ -1104,13 +1106,26 @@ function agAct(next) {
 }
 function agHint() {
   if (!ag) return;
-  say(agMyTurn() ? 'Your turn. Tap to place a star, or drag from one to another' : 'Waiting for them to add to the sky', 4);
+  agPrompt();
 }
 function agShowAll() {
   if (!$('stars')) return;
   $('stars').hidden = !GAMES_ON || !room || solo || !!ag;
   $('stop').hidden = !ag;
   $('stop').textContent = 'Clear the sky';
+  agPrompt();
+}
+// A line that stays on screen while a sky is open, saying whose move it is and what to do
+function agPrompt() {
+  const el = $('sky-hint');
+  if (!el) return;
+  if (!ag) { el.hidden = true; return; }
+  const none = !ag.stars.length;
+  el.textContent = agMyTurn()
+    ? (none ? 'Your move. Tap anywhere to place the first star.'
+            : 'Your move. Tap for a new star, or drag from one star to another to join them.')
+    : `Waiting for ${shownName()} to add to the sky.`;
+  el.hidden = false;
 }
 async function loadAg() {
   if (!GAMES_ON || solo || !room) return;
@@ -1130,7 +1145,6 @@ function startSky() {
   if (!GAMES_ON || ag || !room || solo) return;
   ag = { g: 'stars', began: Date.now(), starter: me, turn: me, stars: [], lines: [] };
   agBuildShown(); saveAg(ag).then(agNotify); sendGame({ act: 'start' }); agShowAll();
-  say('Tap to place the first star', 4);
 }
 // Clears the sky for both of you
 function clearSky() {
