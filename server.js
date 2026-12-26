@@ -329,7 +329,7 @@ const colourOf = v => Number.isInteger(v) && v >= 0 && v < 7 ? v : null;
 
 /* ---------- Who's here ----------
    While the app is open, a phone says which connections it has. Two people see each
-   other as here only if they share a private connection and the other's lamp is on. */
+   other as here whenever they share a private connection and the app is open. */
 const watching = new Map(); // connection code -> Set of phones
 
 function tellWatchers(codes) {
@@ -339,7 +339,7 @@ function tellWatchers(codes) {
     if (s.readyState !== 1) continue;
     const looks = {};
     for (const c of s.codes) {
-      const o = [...(watching.get(c) || [])].find(o => o.device !== s.device && o.lampOn);
+      const o = [...(watching.get(c) || [])].find(o => o.device !== s.device);
       if (o) looks[c] = { name: o.name, colour: o.colour };
     }
     s.send(JSON.stringify({ type: 'here', rooms: Object.keys(looks), looks }));

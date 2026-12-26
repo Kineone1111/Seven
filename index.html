@@ -1825,7 +1825,7 @@ $('me-version').textContent = `Version ${VERSION.slice(0, 4)}`;
 $('me-done').onclick = () => { $('me-name').blur(); $('me').hidden = true; };
 
 /* ---------- Who's here ----------
-   While someone in your seven has the app open and their lamp on, their comet drifts by their name. */
+   While someone in your seven has the app open, their comet drifts by their name. */
 const online = new Set(), spots = new Map();
 let eye = null, eyeTimer = 0;
 function lookOut() {
