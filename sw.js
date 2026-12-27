@@ -54,7 +54,7 @@ async function arrived(d) {
     try { await run('joins', 'readwrite', s => s.add({ ...d.join, name: d.name, room }, d.join.code)); }
     catch (err) { return show('An old invite was opened', 'It had already been used, so nobody was added.', ''); }
     for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ joined: true });
-    return show(`${d.name || 'Someone'} signalled back`, 'You’re connected. Tap to see their light.', room);
+    return show(`${d.name || 'Someone'}’s in`, 'You’re connected. Tap to see their light.', room);
   }
   let blocked = false;
   try { blocked = await run('blocked', 'readonly', s => s.get(room)); } catch (err) {}
