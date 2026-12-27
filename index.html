@@ -231,7 +231,7 @@
     <p class="lead" id="lead">Two lights, one shore.</p>
     <p class="small" id="what">A game for two.</p>
     <button class="btn primary" id="invite-first">Invite someone</button>
-    <button class="btn text" id="go-solo">Try it alone</button>
+    <button class="btn text" id="go-solo">Practise first</button>
     <button class="btn text" id="go-gift">I have a gift code</button>
   </div>
 </div>
@@ -2791,7 +2791,7 @@ function frame(now) {
 
 /* ---------- Start screen, before you have anyone ---------- */
 $('invite-first').onclick = addSomeone;
-$('go-solo').onclick = () => { location.href = location.pathname + '?solo'; };
+$('go-solo').onclick = () => { location.href = location.pathname + '?bot'; };
 // Backing out of an invite's first light cancels the invite: its link stops working and its board goes
 function cancelInviteSetUp() {
   const f = read(store.get('ft-opening') || ''); if (!f) return;
