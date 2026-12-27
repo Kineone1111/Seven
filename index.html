@@ -228,7 +228,6 @@ const MAX_EMBERS = 140;
 /* Seven colours to choose from. Each trail cools as it ages, from near white at the head to nearly black.
    An eighth, the blush, only turns up as a surprise. */
 const COLOURS = ['Amber', 'Coral', 'Rose', 'Violet', 'Blue', 'Sea', 'Moss'];
-const WHITE = [[255, 255, 255], [246, 248, 255], [222, 230, 244]];   // the grid's dots
 const RAMPS = [
   [[255,244,222],[255,196,96],[228,123,18],[150,58,10],[57,30,18]],
   [[255,238,226],[255,164,120],[226,84,58],[142,36,44],[52,20,26]],
@@ -268,8 +267,20 @@ function initGL() {
     uniform vec2 size; out vec3 v; out vec3 k;
     void main() { v = q; k = col; gl_Position = vec4(p / size * 2. - 1., 0, 1) * vec4(1, -1, 1, 1); }`,
   `in vec3 v; in vec3 k; out vec4 o;
+    float ray(float along, float off) {   // a beam that narrows to a point
+      float left = max(0., 1. - abs(along)); float wide = .012 + .085 * left * left * left;
+      return exp(-off * off / (wide * wide)) * left * sqrt(left);
+    }
     void main() {
       float d = length(v.xy), aa = fwidth(d) * .9;
+      if (v.z > 2.5) {        // a thin halo
+        float f = d - .74, line = exp(-f * f * 900.), air = exp(-f * f * 70.) * .28;
+        o = vec4(k * (line + air) * (1. - smoothstep(.88, 1., d)), 1); return;
+      }
+      if (v.z > 1.5) {        // a four-pointed star
+        float beams = max(ray(v.x, v.y), ray(v.y, v.x));
+        o = vec4(k * (beams + exp(-d * d * 60.) + max(0., exp(-d * d * 7.) - .001) * .16), 1); return;
+      }
       float glow = max(0., exp(-d * d * 5.) - .0067);
       float core = 1. - smoothstep(.36 - aa, .40 + aa, d);
       o = vec4(k * mix(glow, glow * .55 + core * .6, v.z), 1);
@@ -327,11 +338,13 @@ function vert(x, y, u, v, crisp, col, a) {
   verts[o] = x; verts[o + 1] = y; verts[o + 2] = u; verts[o + 3] = v; verts[o + 4] = crisp;
   verts[o + 5] = col[0] / 255 * a; verts[o + 6] = col[1] / 255 * a; verts[o + 7] = col[2] / 255 * a;
 }
-// A round light. crisp 0 = pure glow, 1 = a clean bright disc with a halo
-function stamp(col, x, y, r, a, crisp = 0) {
+// One light. shape 0 = pure glow, 1 = a clean bright disc with a halo, STAR = four beams, HALO = a thin ring.
+// Give ry as well to stretch it into an oval
+const STAR = 2, HALO = 3;
+function stamp(col, x, y, r, a, shape = 0, ry = r) {
   a *= fadeMul;
   if (a < 0.004 || vn + 6 > MAX_VERTS) return;
-  for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]]) vert(x + u * r, y + v * r, u, v, crisp, col, a);
+  for (const [u, v] of [[-1, -1], [1, -1], [-1, 1], [-1, 1], [1, -1], [1, 1]]) vert(x + u * r, y + v * ry, u, v, shape, col, a);
 }
 // A ribbon of light through points {x, y, r, col, a}
 function ribbon(q) {
@@ -1172,14 +1185,10 @@ function agPlus(c, colour) {
   el.onanimationend = () => el.remove();
   document.body.append(el);
 }
-// A four-pointed star on a bright square. It stays on top of whatever light is there
+// A four-pointed star on a bright square. It stays on top of whatever light is there, and shines harder once it's taken
 function agDrawBright(c, cell, k, lit) {
-  const twinkle = 0.5 + 0.5 * Math.sin(T * 1.7 + k * 2.1), reach = cell * (lit ? 0.5 : 0.36) * (0.9 + 0.1 * twinkle), a = 0.6 + 0.4 * twinkle;
-  if (!lit) stamp(rampAt(WHITE, 0.5), c.x, c.y, cell * 0.42, 0.22 * a);
-  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (let i = 0; i <= 9; i++) {
-    const f = i / 9;
-    stamp(rampAt(WHITE, 0.2), c.x + dx * reach * f, c.y + dy * reach * f, cell * (0.1 * (1 - f) + 0.018), (1 - 0.7 * f) * a);
-  }
+  const twinkle = 0.5 + 0.5 * Math.sin(T * 1.7 + k * 2.1);
+  stamp(CREAM, c.x, c.y, cell * (lit ? 0.72 : 0.5) * (0.92 + 0.08 * twinkle), 0.7 + 0.3 * twinkle, STAR);
 }
 // Noise that never repeats on a schedule, so the motion feels unpredictable
 const agNoise = (t, seed) => 0.6 * Math.sin(t * 1.3 + seed) + 0.3 * Math.sin(t * 2.7 + seed * 1.7) + 0.12 * Math.sin(t * 5.1 + seed * 0.3);
@@ -1194,11 +1203,6 @@ function agDayArc(cx, cy, r, d, f, colour, dim) {
   return { pts, up: 1, fixed: true, size: 1.5, hue: colour, side: 0, dim };
 }
 // A ring that stays where it is, for theirs
-function agRing(cx, cy, r, colour, dim) {
-  const pts = [], n = 28;
-  for (let i = 0; i <= n; i++) { const a = i / n * TAU; pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, t: T, ramp: colour }); }
-  return { pts, up: 1, fixed: true, size: 1, hue: colour, side: 0, dim };
-}
 // Their colour on your screen. If it's the same as yours, another stands in, so you can always tell the sides apart
 function agTheirs(c) { return [c, theirColour, ...COLOURS.keys()].find(n => n !== agColour() && n !== myColour); }
 function agDrawStone(c, cell, colour, mine, ring) {
@@ -1210,7 +1214,32 @@ function agDrawStone(c, cell, colour, mine, ring) {
   stamp(rampAt(RAMPS[colour], 0.6), c.x, c.y, cell * 0.62 * z, 0.4 * a);
   stamp(rampAt(RAMPS[colour], 0.35), c.x, c.y, cell * 0.4 * z, 0.85 * a);
   stamp(rampAt(RAMPS[colour], 0.1), c.x, c.y, cell * 0.2 * z, a);
-  if (ring) drawComet(agRing(c.x, c.y, cell * 0.46, colour, 0.3));
+  if (ring > 0.01) stamp(rampAt(RAMPS[colour], 0.22), c.x, c.y, cell * 0.62, 0.75 * ring, HALO);
+}
+// Lights on the same side that touch are joined by a soft bridge of light, so you can see who's protecting whom
+function agLinks(on, cell) {
+  for (const [k, a] of agSeen) {
+    const { x, y } = on.get(k);
+    for (const [dx, dy] of [[1, 0], [0, 1]]) {
+      const b = agSeen.get((x + dx) + ',' + (y + dy));
+      if (!b || b.who !== a.who) continue;
+      const grow = clamp((T - Math.max(a.at, b.at)) / 0.5, 0, 1);
+      if (!grow) continue;
+      const mx = (a.c.x + b.c.x) / 2, my = (a.c.y + b.c.y) / 2, long = cell * 0.62, soft = cell * 0.36, thin = cell * 0.13;
+      stamp(rampAt(RAMPS[a.colour], 0.55), mx, my, dx ? long : soft, 0.34 * grow, 0, dx ? soft : long);
+      stamp(rampAt(RAMPS[a.colour], 0.35), mx, my, dx ? long : thin, 0.42 * grow, 0, dx ? thin : long);
+    }
+  }
+}
+// A spark that runs from the light that did the turning to the one being turned. f goes from 0 to 1 on the way
+function agSpark(from, to, f, cell, colour) {
+  for (let i = 0; i < 6; i++) {
+    const at = f - i * 0.09;
+    if (at < 0) break;
+    const x = from.x + (to.x - from.x) * at, y = from.y + (to.y - from.y) * at, left = 1 - i / 6;
+    stamp(rampAt(RAMPS[colour], 0.3), x, y, cell * 0.34 * left, 0.6 * left);
+    if (!i) stamp(CREAM, x, y, cell * 0.2, 1);
+  }
 }
 // A sparse, slowly twinkling sky behind the board
 function agSky() {
@@ -1234,13 +1263,10 @@ function drawAg() {
   agSky();
   fadeMul = agVis;
   if (agVis > 0.002) {
-    // The board's corners, drawn as stars
+    // The board's corners: small and warm, so the lights are always the brightest thing on it. Each has its own slow, uneven pulse
     for (let i = 0; i <= AG_N; i++) for (let j = 0; j <= AG_N; j++) {
-      // Each has its own slow, uneven pulse: some dim right down, some bright, so the grid breathes with contrast
-      const pulse = clamp(0.5 + 0.7 * agNoise(T * 0.9 + i * 0.4, i * 7.31 + j * 3.17), 0, 1), gx = g.left + i * g.cell, gy = g.top + j * g.cell;
-      // A bright core with a soft halo, so each corner reads clearly and the halo swells with the pulse
-      stamp(rampAt(WHITE, 0.3), gx, gy, g.cell * (0.16 + 0.12 * pulse), 0.12 + 0.3 * pulse);
-      stamp(rampAt(WHITE, 0), gx, gy, g.cell * (0.07 + 0.04 * pulse), 0.55 + 0.45 * pulse);
+      const pulse = clamp(0.5 + 0.7 * agNoise(T * 0.9 + i * 0.4, i * 7.31 + j * 3.17), 0, 1);
+      stamp(CREAM, g.left + i * g.cell, g.top + j * g.cell, g.cell * (0.06 + 0.03 * pulse), 0.3 + 0.35 * pulse);
     }
     // On your go, every square you can play breathes, a little out of step with the others, so it's obvious where to tap
     const choosing = ag.phase === 'place' && agMyTurn(), view = agView();
@@ -1251,19 +1277,31 @@ function drawAg() {
       stamp(rampAt(RAMPS[myColour], 0.4), c.x, c.y, g.cell * few * (0.13 + 0.07 * breath), 0.25 + 0.45 * breath);
     }
     const old = agSeen; agSeen = new Map(); agSeen.shown = true;
+    const on = new Map(view.map(s => [s.x + ',' + s.y, s]));
     for (const s of view) {
       const k = s.x + ',' + s.y, was = old.get(k), mine = s.who === me, colour = mine ? s.c : agTheirs(s.c);
-      // A new light swells in. One that changes sides waits its place in the chain, then swells in its new colour
-      const now = was && was.who === s.who ? was : { who: s.who, colour, from: was ? was.colour : null, mine: was ? was.who === me : mine, at: old.shown ? T + (s.t ? 0.12 + 0.16 * s.t : 0) : T - 9 };
-      now.colour = colour; agSeen.set(k, now);
-      const c = agCentre(g, s.x, s.y), age = T - now.at;
-      if (age < 0) { if (now.from != null) agDrawStone(c, g.cell, now.from, now.mine, false); continue; }
+      let now = was;
+      if (!was || was.who !== s.who) {
+        // A new light swells in. One that changes sides waits its place in the chain for the spark from the light that turned it
+        const by = s.t ? [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => on.get((s.x + dx) + ',' + (s.y + dy))).filter(n => n && n.who === s.who && (n.t || 0) < s.t).sort((a, b) => (b.t || 0) - (a.t || 0))[0] : null;
+        now = { who: s.who, from: was ? was.colour : null, mine: was ? was.who === me : mine, by: was && by ? { x: by.x, y: by.y } : null, ring: 0, at: old.shown ? T + (s.t ? 0.1 + 0.2 * s.t : 0) : T - 9 };
+      }
+      now.colour = colour; now.c = agCentre(g, s.x, s.y); agSeen.set(k, now);
+    }
+    agLinks(on, g.cell);
+    for (const [k, now] of agSeen) {
+      const { c, colour } = now, mine = now.who === me, age = T - now.at;
+      if (now.by && age > -0.2 && age < 0.06) agSpark(agCentre(g, now.by.x, now.by.y), c, clamp((age + 0.2) / 0.2, 0, 1), g.cell, colour);
+      if (age < 0) { if (now.from != null) agDrawStone(c, g.cell, now.from, now.mine, 0); continue; }
       if (!now.told) { now.told = true; if (age < 1 && (ag.bright || []).includes(k)) agPlus(c, colour); }
       const grow = Math.min(1, age / 0.35), swell = 1 + 0.35 * Math.sin(Math.min(1, age / 0.6) * Math.PI);
-      const laid = agDraft.some(d => d.x === s.x && d.y === s.y);
-      // Their last go keeps a ring until you've started yours
-      const fresh = choosing && !agDraft.length && !mine && (ag.last || []).includes(k);
-      agDrawStone(c, g.cell * (0.4 + 0.6 * grow) * swell * (laid ? 1 + 0.06 * Math.sin(T * 3.2) : 1), colour, mine, laid || fresh);
+      // A halo opens out from a light that lands, and a brighter one from a light that changes sides
+      if (age < 0.6) stamp(rampAt(RAMPS[colour], 0.2), c.x, c.y, g.cell * (0.45 + 0.85 * (1 - (1 - age / 0.6) ** 2)), (now.from != null ? 0.9 : 0.35) * (1 - age / 0.6), HALO);
+      const laid = agDraft.some(d => d.x + ',' + d.y === k);
+      // Their last go keeps a halo, which melts away once you start yours
+      const ring = laid || (choosing && !agDraft.length && !mine && (ag.last || []).includes(k)) ? 1 : 0;
+      now.ring += (ring - now.ring) * (1 - Math.exp(-lastDt * 7));
+      agDrawStone(c, g.cell * (0.4 + 0.6 * grow) * swell * (laid ? 1 + 0.06 * Math.sin(T * 3.2) : 1), colour, mine, now.ring);
     }
     (ag.bright || []).forEach((k, i) => { const [x, y] = k.split(',').map(Number); agDrawBright(agCentre(g, x, y), g.cell, i, agSeen.has(k)); });
     // A clock above the board: seven segments, one per day, going dark as each day passes
