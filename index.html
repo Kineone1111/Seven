@@ -53,6 +53,9 @@
   .sym { position: fixed !important; left: 50%; transform: translateX(-50%); bottom: calc(34px + env(safe-area-inset-bottom)); width: 58px !important; height: 58px; border-radius: 50% !important; padding: 0 !important; font-size: 24px; line-height: 58px; text-align: center; z-index: 2; }
   #stars.sym { width: auto !important; min-width: 96px; height: 42px; line-height: 42px; padding: 0 24px !important; border-radius: 999px !important; font-size: 16px; letter-spacing: .02em; left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
   #trail-note { position: fixed; top: calc(112px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 18px; letter-spacing: .04em; color: var(--cream); opacity: .85; pointer-events: none; }
+  .plus { position: fixed; z-index: 1; width: 60px; margin: -14px 0 0 -30px; text-align: center; font-size: 24px; font-weight: 500; line-height: 28px; text-shadow: 0 0 6px #000, 0 0 12px #000; pointer-events: none; animation: plus 1.5s ease-out both; }
+  @keyframes plus { 0% { opacity: 0; transform: translateY(-8px) scale(.6); } 18% { opacity: 1; transform: translateY(-26px) scale(1.1); } 60% { opacity: 1; transform: translateY(-34px); } 100% { opacity: 0; transform: translateY(-46px); } }
+  @media (prefers-reduced-motion: reduce) { .plus { animation-name: plus-still; } @keyframes plus-still { 0%, 70% { opacity: 1; transform: translateY(-30px); } 100% { opacity: 0; transform: translateY(-30px); } } }
   #trail-note .days { font-size: 14px; opacity: .6; margin-top: 6px; letter-spacing: .03em; }
   #skip.sym { top: calc(104px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
@@ -1155,6 +1158,14 @@ function agPickBright() {
   while (out.length < AG_BRIGHT) out.push(...all.splice(Math.floor(Math.random() * all.length), 1));
   return out;
 }
+// A small +3 rises from a star when someone takes it, in their colour
+function agPlus(c, colour) {
+  const el = document.createElement('div');
+  el.className = 'plus'; el.textContent = '+' + AG_WORTH;
+  el.style.left = clamp(c.x, 30, w - 30) + 'px'; el.style.top = c.y + 'px'; el.style.color = `rgb(${rampAt(RAMPS[colour], 0.18).map(Math.round)})`;
+  el.onanimationend = () => el.remove();
+  document.body.append(el);
+}
 // A four-pointed star on a bright square. It stays on top of whatever light is there
 function agDrawBright(c, cell, k, lit) {
   const twinkle = 0.5 + 0.5 * Math.sin(T * 1.7 + k * 2.1), reach = cell * (lit ? 0.5 : 0.36) * (0.9 + 0.1 * twinkle), a = 0.6 + 0.4 * twinkle;
@@ -1234,14 +1245,15 @@ function drawAg() {
         stamp(rampAt(RAMPS[myColour], 0.6), c.x, c.y, g.cell * (0.16 + 0.05 * breath), 0.16 + 0.16 * breath);
       }
     }
-    const old = agSeen; agSeen = new Map();
+    const old = agSeen; agSeen = new Map(); agSeen.shown = true;
     for (const s of view) {
       const k = s.x + ',' + s.y, was = old.get(k), mine = s.who === me, colour = mine ? s.c : agTheirs(s.c);
       // A new light swells in. One that changes sides waits its place in the chain, then swells in its new colour
-      const now = was && was.who === s.who ? was : { who: s.who, colour, from: was ? was.colour : null, mine: was ? was.who === me : mine, at: old.size ? T + (s.t ? 0.12 + 0.16 * s.t : 0) : T - 9 };
+      const now = was && was.who === s.who ? was : { who: s.who, colour, from: was ? was.colour : null, mine: was ? was.who === me : mine, at: old.shown ? T + (s.t ? 0.12 + 0.16 * s.t : 0) : T - 9 };
       now.colour = colour; agSeen.set(k, now);
       const c = agCentre(g, s.x, s.y), age = T - now.at;
       if (age < 0) { if (now.from != null) agDrawStone(c, g.cell, now.from, now.mine, false); continue; }
+      if (!now.told) { now.told = true; if (age < 1 && (ag.bright || []).includes(k)) agPlus(c, colour); }
       const grow = Math.min(1, age / 0.35), swell = 1 + 0.35 * Math.sin(Math.min(1, age / 0.6) * Math.PI);
       const laid = agDraft.some(d => d.x === s.x && d.y === s.y);
       // Their last go keeps a ring until you've started yours
