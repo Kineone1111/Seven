@@ -64,6 +64,9 @@
   #label { position: fixed; top: calc(47px + env(safe-area-inset-top)); left: 24px; right: 24px; text-align: center; z-index: 2;
     color: #c9a27c; font-size: 15px; pointer-events: none; opacity: 0; transition: opacity 1s; }
   #label.on { opacity: 1; }
+  /* During a game a message stands in for the words under the clock, then hands the spot back */
+  #label.low { top: calc(114px + env(safe-area-inset-top)); line-height: 1.35; transition-duration: .2s; }
+  #trail-note { transition: opacity .25s .2s; } #label.low.on ~ #trail-note, body:has(#label.low.on) #trail-note { opacity: 0; transition-delay: 0s; }
   .corner { position: fixed; top: calc(10px + env(safe-area-inset-top)); z-index: 2; background: none; border: 0; color: var(--soft);
     padding: 12px; font: inherit; font-size: 14px; transition: opacity .6s; }
   #fs { right: 8px; } #leave { left: 8px; }
@@ -403,7 +406,11 @@ function setSize() {
   c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
   gl.viewport(0, 0, c.width, c.height);
 }
-function resize() { w = window.innerWidth; h = window.innerHeight; setSize(); initSmoke(); }
+function resize() { w = window.innerWidth; h = window.innerHeight; findInset(); setSize(); initSmoke(); }
+// How far a notch or camera pushes the words at the top down. The clock is drawn, not laid out, so it has to be told
+var inset = 0;
+function findInset() { inset = (parseFloat(getComputedStyle($('leave')).top) || 10) - 10; }
+const agClockY = () => 90 + inset;
 
 /* ---------- Smoke: a small real fluid ----------
    Fingers push it, it curls by itself, and it always fades to true black.
@@ -738,10 +745,17 @@ function surprise(kind, x, y) {
 /* ---------- Words on screen ---------- */
 let sayTimer = 0;
 function say(text, seconds) {
-  clearTimeout(sayTimer);
+  clearTimeout(sayTimer); sayTimer = 0;
   if (text) $('label').textContent = text;
   $('label').classList.toggle('on', !!text);
   if (seconds) sayTimer = setTimeout(() => $('label').classList.remove('on'), seconds * 1000);
+  placeSay();
+}
+// The clock sits top middle during a game, so messages go below it, and never stay long enough to hide the score
+function placeSay() {
+  const low = boardOn() || !!drawing || !!seeking, l = $('label');
+  l.classList.toggle('low', low);
+  if (low && l.classList.contains('on') && !sayTimer) sayTimer = setTimeout(() => l.classList.remove('on'), 5000);
 }
 
 /* ---------- Rooms ---------- */
@@ -1504,7 +1518,7 @@ function drawAg() {
     (ag.bright || []).forEach((k, i) => { const [x, y] = k.split(',').map(Number); agDrawBright(agCentre(g, x, y), g.cell, i, agSeen.has(k)); });
     // A clock above the board: seven segments, one per day, going dark as each day passes
     if (lesson) { fadeMul = 1; return; }
-    const cx = w / 2, cy = 92, r = 17;
+    const cx = w / 2, cy = agClockY(), r = 17;
     const remaining = Math.min(7, Math.max(0, (ag.began + AG_MS - Date.now()) / 864e5));
     for (let d = 0; d < 7; d++) {
       drawComet(agDayArc(cx, cy, r, d, 1, myColour, 0.2));
@@ -1518,9 +1532,9 @@ function drawAg() {
 function drawSeconds() {
   const left = drawing.start ? 7 - (T - drawing.start) : 7;
   for (let d = 0; d < 7; d++) {
-    drawComet(agDayArc(w / 2, 92, 17, d, 1, myColour, 0.2));
+    drawComet(agDayArc(w / 2, agClockY(), 17, d, 1, myColour, 0.2));
     const f = clamp(left - d, 0, 1);
-    if (f > 0.01) drawComet(agDayArc(w / 2, 92, 17, d, f, myColour, 1));
+    if (f > 0.01) drawComet(agDayArc(w / 2, agClockY(), 17, d, f, myColour, 1));
   }
 }
 // Sends the move, passes the turn if it's finished, and saves
@@ -1627,6 +1641,7 @@ function agShowAll() {
   if (ag && $('reach')) $('reach').hidden = true;
   if (on) $('light').hidden = true;   // the board's own buttons use that spot
   agPrompt();
+  placeSay(); findInset();
   agFirstHelp();
   whoNext(over);
 }
