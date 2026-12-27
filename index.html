@@ -1626,6 +1626,7 @@ function agShowAll() {
   if (on) $('light').hidden = true;   // the board's own buttons use that spot
   agPrompt();
   agFirstHelp();
+  whoNext(over);
 }
 // A board from an earlier version can be waiting for you to fill the last squares. This finishes it
 function agPlayOut() {
@@ -1768,6 +1769,23 @@ $('lesson').addEventListener('click', e => {
 function agFirstHelp() {
   if (lesson || store.get('ft-outshine-seen3') || !$('ask').hidden || !boardOn() || ag.phase === 'done' || ag.stones.some(o => o.who === me)) return;
   startLesson();
+}
+// After your first finished game, and only once, it asks who you'd play next. It waits for the ending and any celebration to be over
+let nextAt = 0, nextOpen = false;
+const placesLeft = () => { const n = PLACES - taken(); return `${n} ${n === 1 ? 'place' : 'places'} left`; };
+function whoNext(over) {
+  // If they start another board while it's asking, it gets out of the way
+  if (nextOpen && $('ask').hidden) nextOpen = false;
+  if (nextOpen && !over) { nextOpen = false; $('ask').hidden = true; }
+  if (!over || ag.gaveUp || store.get('ft-asked-next') || taken() >= PLACES || lesson || !$('ask').hidden || document.hidden) { nextAt = 0; return; }
+  if (!nextAt) nextAt = Date.now() + 4000;
+  if (Date.now() < nextAt) return;
+  store.set('ft-asked-next', '1'); tick('next_asked');
+  const alone = bot && !taken();
+  ask(alone ? 'Now play someone you know' : 'Who would you play next?',
+    `${alone ? 'That was a star. It’s better with your own people. ' : ''}Seven is for you and the six people closest to you.${taken() ? ` You have ${placesLeft()}.` : ''} Playing is free, for you and for them.`,
+    'Invite someone', false, () => { nextOpen = false; tick('next_yes'); $('ask').hidden = true; addSomeone(); });
+  nextOpen = true;
 }
 // Starts an empty board. Whoever starts opens with two lights
 function startBoard(found) {
@@ -2161,7 +2179,7 @@ function thenNotify(inv) {
 function offer(inv) {
   ask(inv.name ? `Ready to signal ${inv.name}` : 'Ready to signal', 'This is just for them, and it lasts seven days. When they signal back, their light appears here.', navigator.share ? 'Send it' : 'Copy the link', false, async () => {
     try {
-      if (navigator.share) await navigator.share({ text: 'I’m signalling you.', url: inv.link });
+      if (navigator.share) await navigator.share({ text: inv.room ? 'I’ve made the first move. Your go. It’s free to play.' : 'I’m signalling you.', url: inv.link });
       else { await navigator.clipboard.writeText(inv.link); say('Link copied', 3); }
       $('ask').hidden = true; thenNotify(inv);
     } catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(inv.link); $('ask').hidden = true; say('Link copied', 3); thenNotify(inv); } catch (e2) { say('Couldn’t copy the link', 3); } } }
@@ -2200,8 +2218,9 @@ function openInvite() {
       store.set('ft-used', JSON.stringify([...(load('ft-used') || []), code])); save();
       location.href = location.pathname + (state === 'sent' ? '?new&room=' : '?new=later&room=') + joinRoom;
     };
-    if (lamp) ask(`${name} is signalling you`, 'Signal back, and you’ll stay connected.', 'Signal back', false, accept);
-    else askLamp(`${name} is signalling you`, `Signal back, and you’ll stay connected.`, 'Signal back', accept, name, accept);
+    const words = roomCode ? 'They’ve made the first move. Signal back to take your go. Playing is free.' : 'Signal back, and you’ll stay connected.';
+    if (lamp) ask(`${name} is signalling you`, words, 'Signal back', false, accept);
+    else askLamp(`${name} is signalling you`, words, 'Signal back', accept, name, accept);
   }
   $('ask').classList.add('soft');
 }
@@ -2261,7 +2280,7 @@ function showHome() {
   const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Left you a light' : online.has(p.room) ? (goWords(p.room) ? 'Here · ' + goWords(p.room).toLowerCase() : 'Here now') : goWords(p.room) || (p.left ? 'Light waiting' : p.sub ? '' : 'Not connected yet'),
     cls: (online.has(p.room) ? 'here' : 'idle') + (left.has(p.room) ? ' left' : goes.has(p.room) && goes.get(p.room).is !== 'theirs' ? ' go' : '') })),
     ...invites.map(i => ({ i, text: i.name || 'Invited', small: 'Signalling…', cls: 'dim' }))];
-  if (list.length < PLACES) list.push({ text: 'Someone new', small: '', cls: 'add' });
+  if (list.length < PLACES) list.push({ text: 'Someone new', small: placesLeft(), cls: 'add' });
   // You sit in the middle, with your people around you
   const n = list.length, rx = n < 3 ? 0 : Math.min(w * 0.36, 180), ry = n < 3 ? Math.min(h * 0.24, 190) : Math.min(h * 0.285, 240), midY = h * 0.47;
   list.push({ me: true, text: myName() || 'You', small: lamp ? '' : 'Lamp off', cls: 'me' + (lamp ? ' on' : '') + (lamp && together ? ' here' : '') });
@@ -2293,7 +2312,12 @@ function showHome() {
       if (held) { held = false; return; }
       if (o.me) return openMe();
       if (o.cls === 'add') return addSomeone();
-      if (o.i) return offer(o.i);
+      if (o.i) {
+        // Its first lights aren't down yet, so finish that before sending it
+        const f = read(store.get('ft-opening') || '');
+        if (f && f.code === o.i.code) { location.href = location.pathname + '?room=' + encodeURIComponent(f.room); return; }
+        return offer(o.i);
+      }
       location.href = location.pathname + '?go&room=' + encodeURIComponent(o.p.room);
     };
     return b;
