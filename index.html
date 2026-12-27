@@ -66,7 +66,12 @@
   .corner { position: fixed; top: calc(10px + env(safe-area-inset-top)); z-index: 2; background: none; border: 0; color: var(--soft);
     padding: 12px; font: inherit; font-size: 14px; transition: opacity .6s; }
   #fs { right: 8px; } #leave { left: 8px; }
-  #bot { right: 8px; font-size: 24px; line-height: 1; min-width: 48px; min-height: 48px; }
+  /* A small star that breathes at the same pace as someone who's here now, with a tiny comet wandering round it like theirs (drawn by homeFingers) */
+  #bot { right: 10px; width: 56px; height: 56px; padding: 0; }
+  #bot::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: radial-gradient(circle, rgba(255,196,96,.5) 0, rgba(228,123,18,.32) 28%, rgba(150,58,10,.16) 50%, rgba(57,44,35,0) 71%); animation: breathe 2.4s ease-in-out infinite; }
+  #bot svg { position: absolute; inset: 14px; width: 28px; height: 28px; animation: twinkle 2.4s ease-in-out infinite; }
+  @keyframes twinkle { 0%, 100% { transform: scale(.86); opacity: .85; } 50% { transform: scale(1.08); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { #bot::before, #bot svg { animation: none; } }
   #home.intro ~ #bot { opacity: 0; pointer-events: none; }
   #stars.again { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
   #solo { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 2; text-align: center;
@@ -170,7 +175,7 @@
 <div id="home" hidden>
   <div id="orbs"></div>
 </div>
-<button id="bot" class="corner" hidden aria-label="Play against the computer">🤖</button>
+<button id="bot" class="corner" hidden aria-label="Play against the computer"><svg viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0-10C.9-2.4 2.4-.9 10 0 2.4.9.9 2.4 0 10-.9 2.4-2.4.9-10 0-2.4-.9-.9-2.4 0-10z" fill="#fff4de"/></svg></button>
 <div id="install" hidden><img src="icon-192.png?v=3" alt=""><span id="install-text"></span><button id="install-yes"></button><button id="install-no" aria-label="Not now">×</button></div>
 <div id="me" hidden role="dialog" aria-label="Your profile"><div class="step">
   <i id="me-light"></i>
@@ -1335,7 +1340,7 @@ function agPrompt() {
   const left = agDue() - agDraft.length, p = agScore(agView()), score = `You ${p.mine} · ${bot ? 'Bot' : who} ${p.theirs}`;
   let small;
   if (ag.phase === 'done') small = ag.winner === me ? 'You won' : `${who} won`;
-  else if (ag.phase === 'place') small = !mine ? bot ? `🤖 ${who} is thinking…` : `Waiting for ${who}’s move` : left ? `Your move · ${left} ${left === 1 ? 'light' : 'lights'}${agDraft.length ? ' left' : ''}` : 'Happy with that?';
+  else if (ag.phase === 'place') small = !mine ? bot ? `${who} is thinking…` : `Waiting for ${who}’s move` : left ? `Your move · ${left} ${left === 1 ? 'light' : 'lights'}${agDraft.length ? ' left' : ''}` : 'Happy with that?';
   else small = mine ? 'Leave a trail · 7 seconds' : `${who} is leaving a trail`;
   const days = Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5));
   el.hidden = true;
@@ -1853,7 +1858,10 @@ function showHome() {
   // You sit in the middle, with your people around you
   const n = list.length, rx = n < 3 ? 0 : Math.min(w * 0.36, 180), ry = n < 3 ? Math.min(h * 0.24, 190) : Math.min(h * 0.285, 240), midY = h * 0.47;
   list.push({ me: true, text: myName() || 'You', small: lamp ? '' : 'Lamp off', cls: 'me' + (lamp ? ' on' : '') + (lamp && together ? ' here' : '') });
-  spots.clear(); seekable.length = 0; if (!$('me').hidden) drawMe();
+  spots.clear(); seekable.length = 0;
+  const star = $('bot').getBoundingClientRect();
+  if (star.width) spots.set('Rbot', { x: star.left + star.width / 2, y: star.top + star.height / 2, k: 2, hue: 0, tiny: true });
+  if (!$('me').hidden) drawMe();
   $('orbs').replaceChildren(...list.map((o, k) => {
     const b = document.createElement('button'), a = -Math.PI / 2 + k / n * TAU;
     b.className = `orb ${o.cls}`;
@@ -2115,8 +2123,9 @@ function homeFingers() {
     let m = comets.get(key);
     const hue = paint(o.hue) === null ? 1 : o.hue;
     if (m && m.hue !== hue) { release(key); m = null; }
-    if (!m) { touch(key, x, y, hue); m = comets.get(key); m.size = 0.55; }
-    m.tx = x; m.ty = y;
+    if (!m) { touch(key, x, y, hue); m = comets.get(key); m.size = o.tiny ? 0.26 : 0.55; }
+    // The star in the corner has a small one that stays close
+    m.tx = o.tiny ? o.x + Math.cos(s * 1.5) * (19 + 4 * Math.sin(s * 0.7)) : x; m.ty = o.tiny ? o.y + Math.sin(s * 1.5) * (17 + 5 * Math.cos(s * 0.9)) : y;
   }
 }
 
