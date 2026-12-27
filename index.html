@@ -101,6 +101,7 @@
   .orb small { display: block; font-size: 14px; color: var(--soft); }
   .orb.dim i { background: radial-gradient(circle, #a56a35 0 7%, rgba(120,66,26,.5) 22%, rgba(57,44,35,.5) 45%, rgba(57,44,35,0) 70%); animation: none; }
   .orb.left i { animation: longing 2.1s ease-in-out infinite; } .orb.left small { color: var(--cream); }
+  .orb.go i { animation: breathe 2.4s ease-in-out infinite; filter: brightness(1.2); } .orb.go small { color: var(--cream); }
   @keyframes longing { 0%, 45%, 100% { transform: scale(1); } 8% { transform: scale(1.16); } 18% { transform: scale(1.02); } 26% { transform: scale(1.1); } }
   .orb.add i { width: 62px; height: 62px; margin: 11px auto 5px; line-height: 58px; font-style: normal; font-size: 32px; font-weight: 200; color: var(--soft); background: none; box-shadow: inset 0 0 0 1px #5a4637; animation: none; } .orb.add b { color: var(--soft); }
   .orb span { display: block; padding: 6px 0 12px; }
@@ -185,7 +186,7 @@
   <button id="again" class="btn primary sym" hidden>Draw again</button>
   <button id="skip" class="btn primary sym" hidden>Skip</button>
   <button id="help" class="btn primary sym" hidden aria-label="How to play">?</button>
-  <button id="retire" class="btn primary sym" hidden aria-label="Retire from this board">⚑</button>
+  <button id="retire" class="btn primary sym" hidden aria-label="Give up this board">⚑</button>
 </div>
 <div id="home" hidden>
   <div id="orbs"></div>
@@ -1170,7 +1171,45 @@ var agPlaying = false;     // while you're both here: true on the board, false o
 var agMode = '', apartAt = 0;   // what the two of you last chose, 'play' or 'dance', and when you were last parted
 var agLoaded = false;   // true once we've asked the server what the board is, so Play doesn't flash before it knows
 const AG_MS = 7 * 864e5, AG_N = 7, AG_FULL = AG_N * AG_N, AG_GO = 3, AG_OPENING = 2, AG_BRIGHT = 7, AG_WORTH = 3, AG_HEAD = 2, AG_MID = 3;
-const agKey = () => ('game:' + roomKey + ':outshine').padEnd(26, '.');
+const boardKey = r => ('game:' + r + ':outshine').padEnd(26, '.');
+const agKey = () => boardKey(roomKey);
+/* What your first screen says about each board: 'mine' when it's your go, 'theirs', or 'over' when it's finished and you haven't seen
+   the end. The phone also keeps a note of any board still being played, so if it disappears you can be told why. */
+const goes = new Map();   // room -> { is, days }
+function learnGo(r, d) {
+  const live = d && Array.isArray(d.stones) && d.began + AG_MS > Date.now(), mine = live && (d.turn ? d.turn === me : d.starter !== me);
+  if (!live || (d.phase !== 'done' && !d.stones.length && !mine)) goes.delete(r);
+  else if (d.phase === 'done') { if (store.get('ft-ended-' + r) === String(d.began)) goes.delete(r); else goes.set(r, { is: 'over' }); }
+  else goes.set(r, { is: mine ? 'mine' : 'theirs', days: Math.ceil((d.began + AG_MS - Date.now()) / 864e5) });
+  if (live && d.phase === 'done') store.del('ft-board-' + r);
+  else if (live && d.stones.length) store.set('ft-board-' + r, JSON.stringify({ began: d.began, mine }));
+}
+const goWords = r => { const g = goes.get(r); return !g ? '' : g.is === 'over' ? 'See who won' : (g.is === 'mine' ? 'Your go' : 'Their go') + (g.days === 1 ? ' · last day' : ''); };
+async function syncGoes() {
+  const list = people.filter(p => p.room && p.who);
+  if (!GAMES_ON || !list.length) return;
+  const a = await boxed([], list.flatMap(p => [boardKey(p.room), `touch:${p.room}:${p.who}`]));
+  if (!a) return;
+  const was = JSON.stringify([[...goes], [...left]]);
+  for (const p of list) {
+    learnGo(p.room, read(a.got[boardKey(p.room)] || ''));
+    if (a.got[`touch:${p.room}:${p.who}`]) left.add(p.room); else left.delete(p.room);
+  }
+  if (atHome && JSON.stringify([[...goes], [...left]]) !== was) showHome();
+}
+setInterval(() => { if (atHome && !document.hidden && !solo && !invite && !bot) syncGoes(); }, 20000);
+// Why a board you were playing isn't there any more
+let agLost = '';
+function agVanished() {
+  const o = read(store.get('ft-board-' + room) || '');
+  if (!o) return;
+  store.del('ft-board-' + room);
+  const out = o.began + AG_MS <= Date.now();
+  agLost = out ? 'Your last board ran out after seven days' : 'Your last board was cleared';
+  if (out && o.mine) tick('board_ran_out');
+}
+// Adds one to a daily total. Only the kind of thing that happened, never who or where
+const tick = what => { fetch('count', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what }), keepalive: true }).catch(() => {}); };
 const agNotify = (game = 'outshine') => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, game }); }).catch(() => {});
 // Saves the board. Resolves to 'ok', 'stale' (the other person got there first, so nothing was written) or 'failed'
 async function saveAg(full) {
@@ -1221,7 +1260,7 @@ function agMissed() {
   if (!last || !last.began || store.get('ft-ended-' + room) === String(last.began)) return;
   store.set('ft-ended-' + room, String(last.began));
   const won = last.winner === me, p = last.points || {}, high = Math.max(p[0] || 0, p[1] || 0), low = Math.min(p[0] || 0, p[1] || 0);
-  agLastEnd = `${won ? 'You' : shownName()} won the last one, ${high}–${low}`;
+  agLastEnd = last.gaveUp ? `${won ? shownName() : 'You'} gave up the last one` : `${won ? 'You' : shownName()} won the last one, ${high}–${low}`;
   if (won) agWon(last.began);
 }
 function agCheckWin() {
@@ -1462,13 +1501,13 @@ function drawSeconds() {
   }
 }
 // Sends the move, passes the turn if it's finished, and saves
-function agAct(next, passTurn) {
+function agAct(next, passTurn, tell) {
   const prev = ag;
   ag = { ...ag, ...next, turn: passTurn ? agOther() : ag.turn };
   agCheckWin();
   agShowAll();
   saveAg(ag).then(res => {
-    if (res === 'ok') { if (!agTell) agNotify(); sendGame({ act: 'move' }); return bot ? botGo() : firstLightDone(); }
+    if (res === 'ok') { if (!agTell) agNotify(tell); if (room) learnGo(room, ag); sendGame({ act: 'move' }); return bot ? botGo() : firstLightDone(); }
     agTell = false; if (drawing) dropDraw();
     if (res === 'stale') { say('They got there first. Your light wasn’t saved, so here’s the board as it is now.', 5); return loadAg(); }
     ag = prev; agShowAll(); say('Couldn’t save that. Check your connection and try again.', 4);
@@ -1491,12 +1530,16 @@ function agPrompt() {
     if (el.textContent !== note.join('')) { el.textContent = note[0]; const d = document.createElement('div'); d.className = 'days'; d.textContent = note[1]; el.append(d); }
     return;
   }
+  if (!ag && agLost && agLoaded && !drawing && !playing && !waiting() && !bot) {
+    el.hidden = false; if (el.textContent !== agLost) el.textContent = agLost;
+    return;
+  }
   if (el.hidden = !boardOn()) return;
   // Whose move it is, with the score and days left under it
   const who = shownName(), mine = agMyTurn();
   const left = agDue() - agDraft.length, p = agScore(agView()), score = bot ? `You ${p.mine} – ${p.theirs} ${who}` : `You ${p.mine} · ${who} ${p.theirs}`;
   let small;
-  if (ag.phase === 'done') small = ag.winner === me ? 'You won' : `${who} won`;
+  if (ag.phase === 'done') small = ag.gaveUp === me ? `You gave up. ${who} wins` : ag.gaveUp ? `${who} gave up. You win` : ag.winner === me ? 'You won' : `${who} won`;
   else small = !mine ? bot ? `${who} is thinking…` : !ag.stones.length ? `${who} goes first this time` : `Waiting for ${who}’s move` : left ? `Your move · ${left} ${left === 1 ? 'light' : 'lights'}${agDraft.length ? ' left' : ''}` : 'Happy with that?';
   const days = Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5));
   const won = bot ? null : agTally(), games = won && (won[me] || won[agOther()]) ? `Games won · You ${won[me]} · ${who} ${won[agOther()] || 0}` : '';
@@ -1522,7 +1565,7 @@ function firstLightDone() {
    Either of you can move you both. A go you've started laying out is still there when you come back. */
 function agGo(mode, tell) {
   agMode = mode; agPlaying = mode === 'play'; agDrag = null;
-  if (tell) sendGame({ act: mode });
+  if (tell) { sendGame({ act: mode }); if (mode === 'dance') tick('dance_started'); }
   showReach();
 }
 // When you both arrive with nothing chosen yet: the board if one's being played, or finished in the last day, and otherwise the sky
@@ -1574,6 +1617,8 @@ async function loadAg() {
   // Creating an invite goes straight to placing the first light, without the empty Play screen
   const f0 = read(store.get('ft-opening') || '');
   if (!ag && f0 && f0.room === room && !together) startBoard();
+  if (ag) agLost = ''; else agVanished();
+  learnGo(room, d);
   agCheckWin();
   // Lights you've laid out survive a refresh, as long as the board underneath hasn't changed
   if (!(had && ag && had.began === ag.began && (had.v || 0) === (ag.v || 0) && agMyTurn())) agDraft = [];
@@ -1594,7 +1639,7 @@ function onGame(m) {
   loadAg();
 }
 // Boards end after seven days, whether or not anyone has moved
-setInterval(() => { if (ag && Date.now() >= ag.began + AG_MS) { ag = null; showReach(); } }, 60000);
+setInterval(() => { if (ag && Date.now() >= ag.began + AG_MS) { ag = null; if (room) agVanished(); showReach(); } }, 60000);
 // A small three by three board for the rules, in both people's real colours. m is yours, t is theirs, M is the one you've just placed
 function agPicture(cells) {
   const ink = (n, t) => `rgb(${rampAt(RAMPS[n], t).map(Math.round)})`, mine = agColour(), other = agTheirs(theirColour);
@@ -1626,12 +1671,12 @@ function agFirstHelp() {
 function startBoard(found) {
   if (!GAMES_ON || !(room || bot) || solo || (ag && ag.phase !== 'done')) return;
   if (bot && !found) return seeking ? undefined : seekStar(() => startBoard(true));
-  agPlaying = true; agMode = 'play';
+  agPlaying = true; agMode = 'play'; agLost = '';
   // You open the first board, then it's whoever didn't open the last one, whichever of you asks for another
   const was = ag, opens = was && was.starter === me && agOther() || me, p = was && agScore(was.stones);
-  if (bot) meetBot();
+  if (bot) { meetBot(); tick('star_started'); } else if (was) tick('board_again');
   ag = { g: 'outshine', began: Date.now(), starter: opens, turn: opens, ...(bot ? { name: person.name } : {}), phase: 'place', stones: [], last: [], bright: agPickBright(), head: AG_HEAD, middle: true, shape: null,
-    ...(bot ? {} : { tally: agTally() }), ...(was && !bot ? { before: { began: was.began, winner: was.winner, points: [p.mine, p.theirs] } } : {}) };
+    ...(bot ? {} : { tally: agTally() }), ...(was && !bot ? { before: { began: was.began, winner: was.winner, gaveUp: was.gaveUp, points: [p.mine, p.theirs] } } : {}) };
   agDraft = []; agSeen = new Map(); agGone = []; agVis = 0; agHome = false;
   saveAg(ag).then(res => {
     if (res === 'ok') {
@@ -1648,7 +1693,7 @@ function startBoard(found) {
   agFirstHelp();
 }
 // Back to the contact list, with the board hidden
-function agGoHome() { atHome = true; agHome = true; agPlaying = false; agShowAll(); showHome(); }
+function agGoHome() { if (room && ag) learnGo(room, ag); atHome = true; agHome = true; agPlaying = false; agShowAll(); showHome(); }
 function agDown(e) {
   if (!boardOn() || !agMyTurn()) return;
   const p = { x: e.clientX, y: e.clientY };
@@ -1661,11 +1706,13 @@ function agMove(e) {
 }
 // Sends the whole go and passes the turn, or ends the game. If they aren't here, you can then draw for them
 function agCommit() {
+  if (!bot) { tick('go_played'); if (!ag.stones.length) tick('board_started'); }
   const laid = agView(), last = agDraft.map(d => d.x + ',' + d.y), g = agGeom();
   for (const d of agDraft) { const c = agCentre(g, d.x, d.y); bloom(c.x, c.y, 40, 160, myColour); }
   buzz([10, 60, 10]);
   agDraft = []; agLastEnd = '';
   const stones = agFinish(laid, agOther(), theirColour) || laid;
+  if (stones.length >= AG_FULL && !bot) tick('board_finished');
   if (stones.length >= AG_FULL) return agAct({ stones, last, shape: null, phase: 'done', winner: agWinner(stones) }, false);
   // While an invite's first lights are being placed, there's nothing to draw: the turn just passes
   // It stays on screen until the save lands and the invite page takes over
@@ -1715,12 +1762,17 @@ $('help').onclick = agHelp;
 $('retire').onclick = () => {
   if (!ag) return;
   if (bot) return ask('Give up this board?', `${shownName()} wins this one, and the board is cleared.`, 'Give up', false, () => { botLevel(false); store.del('ft-bot'); location.href = location.pathname; });
-  ask('Retire from this board?', 'The board is cleared for both of you, and either of you can start a new one.', 'Retire', false, () => {
+  // Once you've both had a go, giving up hands them the win. Before that there's nothing to win, so it's just cleared
+  if (ag.stones.length > AG_OPENING) return ask('Give up this board?', `${shownName()} wins this one.`, 'Give up', false, () => {
+    $('ask').hidden = true; agDrag = null; agDraft = []; tick('board_given_up');
+    agAct({ phase: 'done', winner: agOther() || 'them', gaveUp: me, shape: null }, false, 'gaveup');
+  });
+  ask('Clear this board?', 'You haven’t both had a go yet, so nobody wins. Either of you can start a new one.', 'Clear it', false, () => {
     $('ask').hidden = true;
     agDrag = null; agDraft = [];
-    boxed([], [], [agKey()]);
+    boxed([], [], [agKey()]); store.del('ft-board-' + room);
     sendGame({ act: 'reset' });
-    ag = null; agGoHome();
+    ag = null; goes.delete(room); agGoHome();
   });
 };
 
@@ -1882,7 +1934,7 @@ function starLight() {
 function botGo() {
   if (ag && ag.phase === 'done') {
     if (store.get('ft-bot-done') === String(ag.began)) return;
-    store.set('ft-bot-done', String(ag.began)); botLevel(ag.winner === me);
+    store.set('ft-bot-done', String(ag.began)); botLevel(ag.winner === me); tick('star_finished');
     if (ag.winner === me) agFireworks(myColour);   // no new colour: those only come from playing someone real
     return;
   }
@@ -1951,7 +2003,7 @@ async function syncCards() {
     }
     if (lamp && a.got[`dead:${p.room}:${me}`] === mark(lamp.sub)) dead = true;
   }
-  store.set('ft-people', JSON.stringify(people)); showReach(); showHome(); offerTouch();
+  store.set('ft-people', JSON.stringify(people)); showReach(); showHome(); offerTouch(); syncGoes();
   if (dead) relight();
 }
 // Someone found that notifications weren't getting through, so set them up afresh
@@ -2118,7 +2170,8 @@ function showHome() {
   showInstall();
   if (!atHome) return;
   $('fs').style.display = taken() ? 'none' : '';
-  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Left you a light' : online.has(p.room) ? 'Here now' : p.left ? 'Light waiting' : p.sub ? '' : 'Not connected yet', cls: (online.has(p.room) ? 'here' : 'idle') + (left.has(p.room) ? ' left' : '') })),
+  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Left you a light' : online.has(p.room) ? ['Here now', goWords(p.room)].filter(Boolean).join(' · ') : goWords(p.room) || (p.left ? 'Light waiting' : p.sub ? '' : 'Not connected yet'),
+    cls: (online.has(p.room) ? 'here' : 'idle') + (left.has(p.room) ? ' left' : goes.has(p.room) && goes.get(p.room).is !== 'theirs' ? ' go' : '') })),
     ...invites.map(i => ({ i, text: i.name || 'Invited', small: 'Signalling…', cls: 'dim' }))];
   if (list.length < PLACES) list.push({ text: 'Someone new', small: '', cls: 'add' });
   // You sit in the middle, with your people around you
@@ -2174,6 +2227,15 @@ function about(o) {
   $('ask-alt').textContent = o.p ? 'Remove' : 'Cancel link'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => remove(o);
   $('ask-no').textContent = 'Close';
 }
+// Taking someone off your list ends any board you're playing, so they aren't left waiting for a go that never comes. They see that you gave up
+async function endBoardWith(p) {
+  const k = boardKey(p.room), a = await boxed([], [k]), d = a && read(a.got[k] || '');
+  goes.delete(p.room); store.del('ft-board-' + p.room);
+  if (!d || !Array.isArray(d.stones) || d.phase === 'done') return;
+  if (d.stones.length <= AG_OPENING) return boxed([], [], [k]);
+  await boxed([{ k, v: JSON.stringify({ ...d, v: (d.v || 0) + 1, phase: 'done', winner: p.who, gaveUp: me, lastAt: Date.now() }), until: d.began + AG_MS }]);
+  if (p.sub) post({ card: p, name: myName(), room: p.room, game: 'gaveup' });
+}
 function remove(o) {
   const gone = () => {
     // Take them off the screen first. Noting it for the notifications can follow behind
@@ -2181,13 +2243,14 @@ function remove(o) {
     else invites = invites.filter(i => i !== o.i);
     $('ask').hidden = true;
     save(); showHome();
+    if (o.p && o.p.room && o.p.who) endBoardWith(o.p);
     if (o.p && o.p.room && o.p.who) boxed([], [], [`touch:${o.p.room}:${me}`, `touch:${o.p.room}:${o.p.who}`]);
     if (o.p && o.p.room) box('blocked', 'readwrite', s => s.put(1, o.p.room)).catch(() => {});
     endInvite(o.i);
     if (o.i && o.i.code) boxed([{ k: `join:${o.i.code}`, v: 'cancelled', once: true }]);
     if (o.i && o.i.code) box('joins', 'readwrite', s => s.put({ code: o.i.code }, o.i.code)).catch(() => {});
   };
-  if (o.p) ask(`Remove ${o.text}?`, 'You won’t be able to signal each other, and their place opens up. They won’t be told.', 'Remove', false, gone);
+  if (o.p) ask(`Remove ${o.text}?`, 'You won’t be able to signal each other, and their place opens up. They won’t be told, but if you’re mid-game, they win it.', 'Remove', false, gone);
   else ask('Cancel this link?', 'Their link will stop working, and the place opens up.', 'Cancel link', false, gone);
 }
 

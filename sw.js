@@ -64,6 +64,8 @@ async function arrived(d) {
     return;
   }
   if (d.game) {
+    for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ touched: true });   // an open first screen catches up
+    if (d.game === 'gaveup') return show(`${d.name || 'Your person'} gave up`, 'You win this one', room);
     // A move on a shared board. Each new move replaces the last unread one, because they share a topic
     if (d.game === 'light') return show(`${d.name || 'Your person'} made a move`, 'And drew you something. Put your finger down to see it.', room);
     if (d.game === 'again') return show(`${d.name || 'Your person'} wants another game`, 'You go first', room);

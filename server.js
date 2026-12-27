@@ -70,6 +70,7 @@ const server = http.createServer((req, res) => {
   }
   if (url.pathname === '/invite' && req.method === 'POST') return newInvite(req, res);
   if (url.pathname === '/box' && req.method === 'POST') return boxes(req, res);
+  if (url.pathname === '/count' && req.method === 'POST') return addOne(req, res);
   if (url.pathname === '/gift' && req.method === 'POST') return newGift(req, res);
   if (url.pathname === '/gift/use' && req.method === 'POST') return useGift(req, res);
   if (url.pathname === '/invite/done' && req.method === 'POST') return endInvite(req, res);
@@ -128,6 +129,14 @@ function count(event, n = 1) {
   if (!pool) return;
   const k = today() + ' ' + event;
   tally.set(k, (tally.get(k) || 0) + n);
+}
+// Things only the app can see, like a board being finished. It sends the kind of thing and nothing else
+const FROM_APP = ['board_started', 'go_played', 'board_finished', 'board_again', 'board_given_up', 'board_ran_out', 'dance_started', 'star_started', 'star_finished'];
+function addOne(req, res) {
+  readJson(req, res, async (d, answer) => {
+    if (d && FROM_APP.includes(d.what) && !tooMany(req, 'count', 300)) count(d.what);
+    answer(200, {});
+  }, 200);
 }
 async function saveTally() {
   if (!pool || !tally.size) return;
@@ -432,12 +441,13 @@ setInterval(() => {
    Daily totals, for learning how Seven is used and what to improve. Open /stats?key=... once
    STATS_KEY is set in Render. Without the key, or without a database, the page isn't there at all.
    Add &format=json for the raw numbers. */
-const STAT_EVENTS = ['visit', 'phone_joined', 'room_paired', 'room_full', 'live_touch_started', 'touch_left',
+const STAT_EVENTS = ['visit', ...FROM_APP, 'phone_joined', 'room_paired', 'room_full', 'live_touch_started', 'touch_left',
   'touch_notified', 'reach_sent', 'reach_off', 'reach_wait', 'reach_failed', 'invite_made', 'invite_opened',
   'invite_accepted', 'invite_closed', 'gift_made', 'gift_redeemed'];
-const STAT_LABELS = { visit: 'Opened', phone_joined: 'Phones in a room', room_paired: 'Rooms with two',
-  room_full: 'Turned away, room full', live_touch_started: 'Live touches started', touch_left: 'Touches left',
-  touch_notified: 'Touch notifications', reach_sent: 'Notifications sent', reach_off: 'Notifications, phone off',
+const STAT_LABELS = { visit: 'Opened', board_started: 'Boards started', go_played: 'Goes played', board_finished: 'Boards finished', board_again: 'Play again',
+  board_given_up: 'Boards given up', board_ran_out: 'Boards ran out', dance_started: 'Dances', star_started: 'Star games started', star_finished: 'Star games finished', phone_joined: 'Phones in a room', room_paired: 'Rooms with two',
+  room_full: 'Turned away, room full', live_touch_started: 'Live touches started', touch_left: 'Drawings left',
+  touch_notified: 'Drawing notifications', reach_sent: 'Notifications sent', reach_off: 'Notifications, phone off',
   reach_wait: 'Notifications held back', reach_failed: 'Notifications failed', invite_made: 'Invites made',
   invite_opened: 'Invite links opened', invite_accepted: 'Invites accepted', invite_closed: 'Invites closed',
   gift_made: 'Gifts made', gift_redeemed: 'Gifts opened' };
