@@ -21,7 +21,6 @@ const FILES = {
   '/icon-432.png': 'image/png',
   '/favicon-32.png': 'image/png',
   '/favicon-64.png': 'image/png',
-  '/splash.png': 'image/png',
   '/icon-512.png': 'image/png',
   '/badge-96.png': 'image/png',
   '/apple-touch-icon.png': 'image/png',
@@ -406,9 +405,8 @@ wss.on('connection', (ws, req) => {
     } else if (d.type === 'hello') {
       pass({ type: 'hello', who: String(d.who || '').slice(0, 64), colour: colourOf(d.colour) });
     } else if (d.type === 'game') {
-      // Small game messages (hot and cold). Only short names and positions between 0 and 1 are passed on
-      const unit = v => Math.min(1, Math.max(0, Number(v) || 0));
-      pass({ type: 'game', g: String(d.g || '').slice(0, 8), act: String(d.act || '').slice(0, 8), x: unit(d.x), y: unit(d.y), n: Math.min(9, Math.max(0, Math.round(Number(d.n) || 0))) });
+      // Tells the other phone the board has changed. Only two short names are passed on
+      pass({ type: 'game', g: String(d.g || '').slice(0, 8), act: String(d.act || '').slice(0, 8) });
     } else if (d.type === 'card') {
       pass({ type: 'card', card: d.card });
     }
