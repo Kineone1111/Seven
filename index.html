@@ -11,7 +11,7 @@
 <meta name="theme-color" content="#000000">
 <meta name="description" content="Two lights, one shore.">
 <meta property="og:title" content="Two lights, one shore">
-<meta property="og:description" content="Someone is signalling you.">
+<meta property="og:description" content="A game for two. It’s your go.">
 <meta property="og:image" content="__SITE__/icon-512.png?v=3">
 <link rel="manifest" id="manifest" href="manifest.json">
 <script>
@@ -228,7 +228,7 @@
   <div id="step-start" class="step">
     <h1>Seven</h1>
     <p class="lead" id="lead">Two lights, one shore.</p>
-    <button class="btn primary" id="invite-first">Signal someone</button>
+    <button class="btn primary" id="invite-first">Invite someone</button>
     <button class="btn text" id="go-solo">Try it alone</button>
     <button class="btn text" id="go-gift">I have a gift code</button>
   </div>
@@ -2147,7 +2147,7 @@ function addSomeone() {
     });
     return;
   }
-  ask('Who would you like to signal?', 'Only you see this, so you know whose light is whose.', 'Next', true, () => {
+  ask('Who would you like to play?', 'Only you see this, so you know whose light is whose.', 'Next', true, () => {
     const name = $('ask-name').value.trim();
     if (name) makeInvite(name); else $('ask-name').focus();
   });
@@ -2177,7 +2177,7 @@ function thenNotify(inv) {
   askLamp('', '', '', () => say('Your lamp is on', 3), inv.name);
 }
 function offer(inv) {
-  ask(inv.name ? `Ready to signal ${inv.name}` : 'Ready to signal', 'This is just for them, and it lasts seven days. When they signal back, their light appears here.', navigator.share ? 'Send it' : 'Copy the link', false, async () => {
+  ask(inv.name ? `Ready to send to ${inv.name}` : 'Ready to send', 'Your first move is down. This link is just for them, and it lasts seven days. When they join, their light appears here.', navigator.share ? 'Send it' : 'Copy the link', false, async () => {
     try {
       if (navigator.share) await navigator.share({ text: inv.room ? 'I’ve made the first move. Your go. It’s free to play.' : 'I’m signalling you.', url: inv.link });
       else { await navigator.clipboard.writeText(inv.link); say('Link copied', 3); }
@@ -2196,8 +2196,9 @@ function openInvite() {
   if (Date.now() - at > WEEK) return away('This invite has run out', `Ask ${name} to send you a new one.`);
   if (people.some(p => p.who === who)) return away(`You and ${name} are already connected`, 'Find them on your first screen.');
   if (taken() >= PLACES) return away('All your places are taken.', `Remove someone first, then open ${name}’s invite again.`);
+  const hello = `${name} wants to play`;
   if (!canNotify()) {
-    ask(`${name} is signalling you`, apple ? 'To signal back, tap Share in Safari, then Add to Home Screen, and open it from the new icon.' : 'To signal back, open this link in Chrome.', 'Play for now', false, null);
+    ask(hello, apple ? 'To take your go, tap Share in Safari, then Add to Home Screen, and open it from the new icon. Playing is free.' : 'To take your go, open this link in Chrome. Playing is free.', 'Not now', false, null);
   } else {
     const accept = async () => {
       const joinRoom = roomCode || freshCode();
@@ -2218,9 +2219,9 @@ function openInvite() {
       store.set('ft-used', JSON.stringify([...(load('ft-used') || []), code])); save();
       location.href = location.pathname + (state === 'sent' ? '?new&room=' : '?new=later&room=') + joinRoom;
     };
-    const words = roomCode ? 'They’ve made the first move. Signal back to take your go. Playing is free.' : 'Signal back, and you’ll stay connected.';
-    if (lamp) ask(`${name} is signalling you`, words, 'Signal back', false, accept);
-    else askLamp(`${name} is signalling you`, words, 'Signal back', accept, name, accept);
+    const words = roomCode ? 'They’ve made the first move, and it’s your go. Playing is free.' : 'Say yes, and you’ll stay connected. Playing is free.';
+    if (lamp) ask(hello, words, roomCode ? 'Take your go' : 'Yes', false, accept);
+    else askLamp(hello, words, roomCode ? 'Take your go' : 'Yes', accept, name, accept);
   }
   $('ask').classList.add('soft');
 }
@@ -2279,7 +2280,7 @@ function showHome() {
   $('fs').style.display = taken() ? 'none' : '';
   const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Left you a light' : online.has(p.room) ? (goWords(p.room) ? 'Here · ' + goWords(p.room).toLowerCase() : 'Here now') : goWords(p.room) || (p.left ? 'Light waiting' : p.sub ? '' : 'Not connected yet'),
     cls: (online.has(p.room) ? 'here' : 'idle') + (left.has(p.room) ? ' left' : goes.has(p.room) && goes.get(p.room).is !== 'theirs' ? ' go' : '') })),
-    ...invites.map(i => ({ i, text: i.name || 'Invited', small: 'Signalling…', cls: 'dim' }))];
+    ...invites.map(i => ({ i, text: i.name || 'Invited', small: 'Not joined yet', cls: 'dim' }))];
   if (list.length < PLACES) list.push({ text: 'Someone new', small: placesLeft(), cls: 'add' });
   // You sit in the middle, with your people around you
   const n = list.length, rx = n < 3 ? 0 : Math.min(w * 0.36, 180), ry = n < 3 ? Math.min(h * 0.24, 190) : Math.min(h * 0.285, 240), midY = h * 0.47;
