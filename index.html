@@ -1548,7 +1548,8 @@ function botLevel(won) {
 function loadBot() {
   agLoaded = true;
   const d = read(store.get('ft-bot') || '');
-  if (!d || !Array.isArray(d.stones) || d.began + AG_MS <= Date.now()) return startBoard();
+  // A board from before the middle row rule gives way to a new one, unless it's already finished
+  if (!d || !Array.isArray(d.stones) || d.began + AG_MS <= Date.now() || (!d.middle && d.phase !== 'done')) return startBoard();
   meetBot(d.name); ag = d;
   agShowAll(); agFirstHelp();
   if (!agPlayOut()) botGo();
