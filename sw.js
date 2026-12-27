@@ -65,6 +65,7 @@ async function arrived(d) {
   }
   if (d.game) {
     // A move on a shared board. Each new move replaces the last unread one, because they share a topic
+    if (d.game === 'light') return show(`${d.name || 'Your person'} made a move`, 'And drew you something. Put your finger down to see it.', room);
     if (d.game === 'again') return show(`${d.name || 'Your person'} wants another game`, 'You go first', room);
     return show(`${d.name || 'Your person'} made a move`, 'Tap to see the board', room);
   }

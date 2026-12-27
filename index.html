@@ -51,13 +51,12 @@
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   .sym { position: fixed !important; left: 50%; transform: translateX(-50%); bottom: calc(34px + env(safe-area-inset-bottom)); width: 58px !important; height: 58px; border-radius: 50% !important; padding: 0 !important; font-size: 24px; line-height: 58px; text-align: center; z-index: 2; }
-  #stars.sym, #dance.sym { width: auto !important; min-width: 96px; height: 42px; line-height: 42px; padding: 0 24px !important; border-radius: 999px !important; font-size: 16px; letter-spacing: .02em; left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
+  #stars.sym, #dance.sym, #send.sym, #again.sym, #skip.sym { width: auto !important; min-width: 96px; height: 42px; line-height: 42px; padding: 0 24px !important; border-radius: 999px !important; font-size: 16px; letter-spacing: .02em; left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
   #trail-note { position: fixed; top: calc(112px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 18px; letter-spacing: .04em; color: var(--cream); opacity: .85; pointer-events: none; }
   .plus { position: fixed; z-index: 1; width: 60px; margin: -14px 0 0 -30px; text-align: center; font-size: 24px; font-weight: 500; line-height: 28px; text-shadow: 0 0 6px #000, 0 0 12px #000; pointer-events: none; animation: plus 1.5s ease-out both; }
   @keyframes plus { 0% { opacity: 0; transform: translateY(-8px) scale(.6); } 18% { opacity: 1; transform: translateY(-26px) scale(1.1); } 60% { opacity: 1; transform: translateY(-34px); } 100% { opacity: 0; transform: translateY(-46px); } }
   @media (prefers-reduced-motion: reduce) { .plus { animation-name: plus-still; } @keyframes plus-still { 0%, 70% { opacity: 1; transform: translateY(-30px); } 100% { opacity: 0; transform: translateY(-30px); } } }
   #trail-note .days { font-size: 14px; opacity: .6; margin-top: 6px; letter-spacing: .03em; }
-  #skip.sym { top: calc(104px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
@@ -73,9 +72,11 @@
   #bot::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: radial-gradient(circle, rgba(255,196,96,.5) 0, rgba(228,123,18,.32) 28%, rgba(150,58,10,.16) 50%, rgba(57,44,35,0) 71%); animation: breathe 2.4s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { #bot::before { animation: none; } }
   #home.intro ~ #bot { opacity: 0; pointer-events: none; }
-  #stars.again, #dance.sym { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
+  #stars.again, #dance.sym, #send.sym, #again.sym, #skip.sym { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
   /* Play again and Dance sit side by side on a finished board */
-  #reachbar.pair #stars { transform: translateX(calc(-100% - 6px)); } #reachbar.pair #dance { transform: translateX(6px); }
+  #reachbar.pair #stars { transform: translateX(calc(-100% - 6px)); } #reachbar.pair #dance, #again.sym { transform: translateX(6px); }
+  #send.sym { transform: translateX(calc(-100% - 6px)); }
+  #skip.low { bottom: calc(86px + env(safe-area-inset-bottom)); background: none; color: var(--soft); }
   #reachbar.lift #light { margin-bottom: 72px; background: none; color: var(--soft); font-size: 16px; padding: 12px 24px; }
   #solo { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 2; text-align: center;
     color: var(--soft); font-size: 14px; transition: opacity .6s; pointer-events: none; }
@@ -169,7 +170,9 @@
   <button id="dance" class="btn primary sym" hidden aria-label="Leave the board and draw together">Dance</button>
   <button id="stars" class="btn primary sym" hidden aria-label="Play a board">Play</button>
   <button id="confirm" class="btn primary sym" hidden aria-label="Confirm move">✓</button>
-  <button id="skip" class="btn primary sym" hidden aria-label="Skip the shape">↷</button>
+  <button id="send" class="btn primary sym" hidden>Send</button>
+  <button id="again" class="btn primary sym" hidden>Draw again</button>
+  <button id="skip" class="btn primary sym" hidden>Skip</button>
   <button id="help" class="btn primary sym" hidden aria-label="How to play">?</button>
   <button id="retire" class="btn primary sym" hidden aria-label="Retire from this board">⚑</button>
 </div>
@@ -225,6 +228,7 @@ const store = {
 
 /* ---------- Things to tune ---------- */
 const TAIL_SECONDS = 4;      // how long a trail lasts
+const PICTURE_TAIL = 16;     // longer when you're drawing for someone, so the whole picture stays up
 const HEAD_SIZE = 15;        // comet thickness at the head
 const SMOKE_SECONDS = 1.5;   // how quickly smoke sinks back into black
 const MAX_EMBERS = 140;
@@ -550,8 +554,8 @@ function updateComets(dt) {
       }
       if (Math.random() < Math.min(m.speed / 400, 1) * dt * 14) ember(m.x + rand(-6, 6), m.y + rand(-6, 6), vx * 0.25 + rand(-25, 25), vy * 0.25 + rand(-25, 25), m.hue);
     }
-    // The tail drifts with the smoke as it cools
-    if (!m.fixed) for (const p of m.pts) {
+    // The tail drifts with the smoke as it cools. A picture stays exactly where it was drawn
+    if (!m.fixed && !m.pic) for (const p of m.pts) {
       flowAt(p.x, p.y); const fx = flowX, fy = flowY, k = Math.min(1, (T - p.t) * 0.5) * 0.45 * dt;
       p.x += fx * k; p.y += fy * k;
     }
@@ -559,10 +563,11 @@ function updateComets(dt) {
     const ease = Math.min(0.4, dt * 7);
     if (!m.fixed) for (let i = 1; i < m.pts.length - 1; i++) {
       const p = m.pts[i], a = m.pts[i - 1], b = m.pts[i + 1];
+      if (m.pic && T - p.t > 0.12) continue;
       p.x += ((a.x + b.x) / 2 - p.x) * ease; p.y += ((a.y + b.y) / 2 - p.y) * ease;
     }
-    while (m.pts.length && T - m.pts[0].t > TAIL_SECONDS) m.pts.shift();
-    if (m.up && !m.pts.length && T - m.up > 1) comets.delete(key);
+    while (m.pts.length && T - m.pts[0].t > (m.pic ? PICTURE_TAIL : TAIL_SECONDS)) m.pts.shift();
+    if (m.up && !m.pts.length && T - m.up > (m.pic ? PICTURE_TAIL : 1)) comets.delete(key);
   }
 }
 const spline = (a, b, c2, d, t) => 0.5 * (2 * b + (c2 - a) * t + (2 * a - 5 * b + 4 * c2 - d) * t * t + (3 * b - a - 3 * c2 + d) * t * t * t);
@@ -573,7 +578,7 @@ function drawComet(m) {
     const seg = Math.hypot(a.x - b.x, a.y - b.y), cuts = clamp(Math.ceil(seg / 5), 1, 8);
     if (seg < 0.5 && i > 1) continue;
     for (let j = 0; j < cuts; j++) {
-      const f = j / cuts, age = clamp((T - (b.t + (a.t - b.t) * f)) / TAIL_SECONDS, 0, 1), left = 1 - age;
+      const f = j / cuts, age = clamp((T - (b.t + (a.t - b.t) * f)) / (m.pic ? PICTURE_TAIL : TAIL_SECONDS), 0, 1), left = 1 - age;
       q.push({ x: spline(n.x, b.x, a.x, z.x, f), y: spline(n.y, b.y, a.y, z.y, f), a: left ** 1.25 * (m.dim ?? 1) * fadeMul,
         r: HEAD_SIZE * m.size * (0.12 + 0.88 * left ** 2.1) * 2, col: rampAt(RAMPS[b.ramp], 0.06 + age * 1.05) });
     }
@@ -587,12 +592,18 @@ function drawComet(m) {
     o.at = total += d; line.push(o);
   }
   for (const o of line) {
-    o.r *= Math.min(1, ((total - o.at) / 70) ** 0.7);
+    o.r *= Math.min(1, ((total - o.at) / (m.pic ? 20 : 70)) ** 0.7);
     if (m.up) o.r *= Math.sqrt(Math.min(1, o.at / 22));
   }
   ribbon(line);
 }
 function drawHead(m) {
+  // A dot in a picture, like an eye, has no line to leave behind, so its light stays instead
+  if (m.pic && m.up && m.pts.every(p => Math.hypot(p.x - m.x, p.y - m.y) < 14)) {
+    const left = (1 - clamp((T - m.up) / PICTURE_TAIL, 0, 1)) * (m.dim ?? 1), s = HEAD_SIZE * m.size;
+    stamp(rampAt(RAMPS[m.hue], 0.35), m.x, m.y, s * 2, 0.6 * left); stamp(rampAt(RAMPS[m.hue], 0.12), m.x, m.y, s * 0.95, left);
+    return;
+  }
   const fade = (m.up ? Math.max(0, 1 - (T - m.up) / 0.7) : Math.min(1, (T - m.born) * 8)) * (m.dim ?? 1);
   if (fade > 0) {
     const breathe = 1 + 0.07 * Math.sin((T - m.born) * 2.4), s = HEAD_SIZE * m.size * breathe * (0.5 + 0.5 * fade);
@@ -794,7 +805,7 @@ let playing = null;                      // a touch being felt
 const left = new Set();                  // rooms where a touch is waiting for you
 const taken = () => people.length + invites.length;
 function showReach() {
-  $('reachbar').hidden = solo || !(room || bot) || !!playing || (!together && left.has(roomKey));
+  $('reachbar').hidden = solo || !(room || bot) || (!!playing && !playing.preview) || waiting();
   agShowAll();
   const alone = !together, busy = T < reaching;
   $('reach').hidden = !(alone && person && person.sub) || !!ag; $('reach').disabled = busy;
@@ -853,7 +864,7 @@ async function reachOut() {
 }
 async function post(data) {
   try {
-    const a = await fetch('reach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const a = await fetch('reach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data), keepalive: true });   // still goes if you're closing the app
     return (await a.json()).state;
   } catch (e) { return 'failed'; }
 }
@@ -923,12 +934,67 @@ async function lightLamp() {
     ask('That didn’t work', 'Your phone wouldn’t set up notifications just now. Check you’re online and try again.', 'OK', false, null);
   }
 }
-/* ---------- Feeling a touch that was left ----------
-   Earlier versions could leave up to seven seconds of your fingers for someone. Any still waiting plays once,
-   when they put a finger down, and is deleted as it's handed over. Unfelt, it goes after a week. */
+/* ---------- Drawing for someone who isn't here ----------
+   After your go, if they aren't here, you get an empty sky and seven seconds, counted from your first touch.
+   It waits for them and plays once, before the board, when they put a finger down, and is deleted as it's handed over. Unfelt, it goes after a week. */
 const BEAT = 20, ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';   // 20 places a second
 const tiny = v => { const n = Math.round(clamp(v, 0, 1) * 4095); return ABC[n >> 6] + ABC[n & 63]; };
 const untiny = (t, i) => (ABC.indexOf(t[i]) * 64 + ABC.indexOf(t[i + 1])) / 4095;
+let drawing = null;                      // { start, now, all, preview }: your seven seconds, being drawn or checked
+let agTell = false;                      // they haven't been told about your go yet, because you might be about to draw
+function clearPictures() { for (const [k, m] of comets) if (m.pic) comets.delete(k); }
+function startDraw() {
+  if (playing) playing = null;
+  clearPictures();
+  drawing = { start: 0, now: new Map(), all: [], preview: false };
+  showReach();
+}
+// Runs every frame while you draw
+function keepDraw() {
+  const o = drawing;
+  if (o.preview) return;
+  const mine = [...comets].filter(([k, m]) => /^L\d/.test(k) && !m.up).map(e => e[1]);
+  if (!o.start) { if (!mine.length) return; o.start = T; showReach(); }
+  const tick = Math.floor((T - o.start) * BEAT);
+  for (const m of mine) {
+    m.pic = true;
+    let q = o.now.get(m);
+    if (!q) { if (o.all.length >= 8) continue; q = [tick, '']; o.now.set(m, q); o.all.push(q); }
+    while (q[0] + q[1].length / 4 <= tick && q[1].length < 564) q[1] += tiny(m.tx / w) + tiny(m.ty / h);
+  }
+  if (T - o.start >= 7) checkDraw();
+}
+// Time's up, or you're done early. It plays round and round until you send it or start again
+function checkDraw() {
+  if (!drawing || !drawing.all.length) return;
+  drawing.preview = true; quietUntil = 0;
+  for (const k of [...comets.keys()]) if (/^L\d/.test(k)) release(k);
+  playing = { ...playable(drawing.all, 0), preview: true, hold: true, start: T, end: 0 };
+  buzz(8); showReach();
+}
+const playable = (s, wait) => ({ start: T + wait, s, end: Math.max(...s.map(q => q[0] + Math.max(4, q[1].length / 4))) / BEAT });
+// Lets them know about your go, once: straight away if you leave, and otherwise when you've sent or skipped the drawing
+function tellThem(light) {
+  if (!agTell) return false;
+  agTell = false; agNotify(light ? 'light' : 'outshine'); return true;
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) tellThem(); });
+addEventListener('pagehide', () => tellThem());
+function dropDraw() { if (playing && playing.preview) playing = null; drawing = null; clearPictures(); }
+function skipDraw() { if (!drawing) return; tellThem(); dropDraw(); agGoHome(); }
+async function sendDraw() {
+  const o = drawing;
+  if (!o || !o.preview || o.sending) return;
+  o.sending = true;
+  const p = person, k = `touch:${p.room}:${me}`, a = await boxed([{ k, v: JSON.stringify({ c: myColour, s: o.all }) }]);
+  if (drawing !== o) return;
+  o.sending = false;
+  if (!a || !a.kept.includes(k)) return say('That didn’t send. Try again in a moment.', 5);
+  const now = people.find(x => x.room === p.room) || p;
+  now.left = Date.now(); save();
+  if (!tellThem(true) && now.sub) post({ card: now, name: myName(), room: now.room, touch: true });
+  buzz([10, 60, 10]); dropDraw(); agGoHome(); say(`Your light is waiting for ${shownName()}`, 5);
+}
 function offerTouch() {
   if (!room || together || playing || !left.has(roomKey)) return;
   reaching = 0; showReach(); say(`${shownName()} left you a light. Put your finger down to see it.`);
@@ -945,10 +1011,19 @@ async function feelTouch() {
   if (!s.length) { say('It’s already gone', 5.5); return showReach(); }
   if (FINISH_ON) addToPiece(s, Number.isInteger(d.c) ? d.c : 0);
   if (paint(d.c) !== null) theirColour = d.c;
-  playing = { start: T + 0.15, s, end: Math.max(...s.map(q => q[0] + Math.max(4, q[1].length / 4))) / BEAT };
+  playing = playable(s, 0.15);
   buzz([10, 60, 10]); showReach();
 }
 function playTouch() {
+  // Between plays, and at the end, the finished picture holds for a moment and then fades
+  if (playing.hold) {
+    const since = T - playing.start - playing.end;
+    for (const m of comets.values()) if (m.pic) m.dim = clamp(2.2 - since, 0, 1);
+    if (since < 2.2) return;
+    clearPictures();
+    if (playing.preview) { playing = { ...playable(drawing.all, 0.3), preview: true }; return; }
+    playing = null; showReach(); return;
+  }
   const f = (T - playing.start) * BEAT;
   playing.s.forEach(([at, t], i) => {
     const key = 'Rleft' + i, n = t.length / 4, j = f - at;
@@ -957,11 +1032,11 @@ function playTouch() {
     const a = Math.min(n - 1, Math.floor(j)), b = Math.min(n - 1, a + 1), u = clamp(j - a, 0, 1);
     const x = (untiny(t, a * 4) * (1 - u) + untiny(t, b * 4) * u) * w, y = (untiny(t, a * 4 + 2) * (1 - u) + untiny(t, b * 4 + 2) * u) * h;
     const m = comets.get(key);
-    if (m) { m.tx = x; m.ty = y; } else touch(key, x, y);
+    if (m) { m.tx = x; m.ty = y; } else { touch(key, x, y, playing.preview ? myColour : undefined); comets.get(key).pic = true; }
   });
-  if (T - playing.start < playing.end + 0.4) return;
+  if (T - playing.start < playing.end + 0.2) return;
   playing.s.forEach((q, i) => release('Rleft' + i));
-  playing = null; setTimeout(showReach, 2500);
+  playing.hold = true;
 }
 /* ---------- A piece you finish together ----------
    Only when the page is opened with ?finish=1, while it's being tested. When someone feels a
@@ -1049,22 +1124,19 @@ function carryKeep() {
    set off the next. The middle row has to be filled before anywhere else, so the two of you meet there
    and not along an edge, where pairs can never be turned. Seven bright squares, in new places on every board but never in the middle row, are worth three. Whoever goes second starts two ahead,
    because going first is an advantage. When the board is full, the higher score wins; the points add up to 65, so nobody draws. You lay out the whole go, see what it turns, then confirm it once.
-   After that you can leave a light trail, which plays for seven seconds. A board lasts seven days. */
+   If they aren't here, you can then draw them a light. A board lasts seven days. */
 var GAMES_ON = true;
-var ag = null;          // { g: 'outshine', began, starter, turn, phase: 'place'|'shape'|'done', stones: [{ x, y, c, who, t }], last: ['x,y'], bright: ['x,y'], head: points whoever goes second starts with, tally: { who: games won }, before: how the last board ended, middle: true if the middle row comes first, shape: { c, p, at } | null, winner, lastAt }
-var agDrag = null;      // a finger on the board: { id, x0, y0, x, y, moved, path, t0 }
-var agDraft = [];        // the lights laid out this go but not yet confirmed: [{ x, y }]
+var ag = null;          // { g: 'outshine', began, starter, turn, phase: 'place'|'done', stones: [{ x, y, c, who, t }], last: ['x,y'], bright: ['x,y'], head: points whoever goes second starts with, tally: { who: games won }, before: how the last board ended, middle: true if the middle row comes first, shape: { c, p, at } | null, winner, lastAt }
+var agDrag = null;      // a finger on the board: { id, x0, y0, x, y, moved }
+var agDraft = [];       // the lights laid out this go but not yet confirmed: [{ x, y }]
 var agSeen = new Map(); // what each square last showed, so a light can swell in or change sides on screen
-var agSketch = null;    // a trail drawn but not yet submitted: { p, at }
 
 var agVis = 0, fadeMul = 1;   // how far the board has faded in, 0 to 1, and the same for whatever's being drawn now
 var agHome = false;     // the board has just been sent or cleared, so show the home sky
 var agPlaying = false;     // while you're both here: true on the board, false on the open sky where you draw together
 var agMode = '', apartAt = 0;   // what the two of you last chose, 'play' or 'dance', and when you were last parted
 var agLoaded = false;   // true once we've asked the server what the board is, so Play doesn't flash before it knows
-var agShapeSig = '';   // the last trail from the other person that we've seen
-var agHomeAt = -10;   // when the board last went home, so a submitted trail can fade out quickly
-const AG_MS = 7 * 864e5, AG_TRAIL_MS = 7000, AG_TRAIL_MAX = 120, AG_N = 7, AG_FULL = AG_N * AG_N, AG_GO = 3, AG_OPENING = 2, AG_BRIGHT = 7, AG_WORTH = 3, AG_HEAD = 2, AG_MID = 3;
+const AG_MS = 7 * 864e5, AG_N = 7, AG_FULL = AG_N * AG_N, AG_GO = 3, AG_OPENING = 2, AG_BRIGHT = 7, AG_WORTH = 3, AG_HEAD = 2, AG_MID = 3;
 const agKey = () => ('game:' + roomKey + ':outshine').padEnd(26, '.');
 const agNotify = (game = 'outshine') => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, game }); }).catch(() => {});
 // Saves the board. Resolves to 'ok', 'stale' (the other person got there first, so nothing was written) or 'failed'
@@ -1282,14 +1354,11 @@ function agSky() {
   }
 }
 // A trail: drawn with the finger, then it plays for seven seconds and fades
-function agTrailPts(p) { return p.map(q => ({ x: q[0] * w, y: q[1] * h, t: T, ramp: 0 })); }
 function drawAg() {
   if (!ag) return;
   const g = agGeom();
-  // The board is shown on your turn and after the game ends. It fades out while you draw a trail, and when it's theirs.
-  // On your turn it's bright, and hidden during your trail step. On theirs it's dimmed so you can see where things stand, even during their trail. Hidden on home.
-  const shown = !agHome && (agPlaying || !together);
-  const target = !shown ? 0 : ag.phase === 'done' ? 1 : agMyTurn() ? (ag.phase === 'shape' ? 0 : 1) : 0.8;
+  // Bright on your turn and when it's over, a little dimmer on theirs
+  const target = !boardOn() ? 0 : ag.phase === 'done' ? 1 : agMyTurn() ? 1 : 0.8;
   agVis += (target - agVis) * 0.25;
   if (Math.abs(target - agVis) < 0.002) agVis = target;
   agSky();
@@ -1346,18 +1415,14 @@ function drawAg() {
     }
   }
   fadeMul = 1;
-  // The trail that was just left plays for seven seconds over the sky
-  if (ag.shape && Date.now() - ag.shape.at < AG_TRAIL_MS) {
-    // Once the board has gone home after a submit, the trail fades out within half a second
-    const left = agHome ? Math.max(0, 1 - (Date.now() - agHomeAt) / 500) : 1;
-    const dim = Math.min(left, 1 - (Date.now() - ag.shape.at) / AG_TRAIL_MS);
-    drawComet({ pts: agTrailPts(ag.shape.p).map(q => ({ ...q, ramp: ag.shape.c })), up: 1, fixed: true, size: 1, hue: ag.shape.c, side: 0, dim });
-  }
-  // The trail being drawn, or waiting to be sent
-  const live = agDrag && agDrag.moved && ag.phase === 'shape' && agMyTurn() ? agDrag.path : agSketch ? agSketch.p.map(q => [q[0] * w, q[1] * h]) : null;
-  if (live && live.length > 1) {
-    const pts = Array.isArray(live[0]) ? live.map(q => ({ x: q[0], y: q[1] })) : live;
-    drawComet({ pts: pts.map(q => ({ x: q.x, y: q.y, t: T, ramp: myColour })), up: 1, fixed: true, size: 1, hue: myColour, side: 0, dim: 0.7 });
+}
+// The seven-day clock, borrowed to count your seven seconds. It starts when you touch
+function drawSeconds() {
+  const left = drawing.start ? 7 - (T - drawing.start) : 7;
+  for (let d = 0; d < 7; d++) {
+    drawComet(agDayArc(w / 2, 92, 17, d, 1, myColour, 0.2));
+    const f = clamp(left - d, 0, 1);
+    if (f > 0.01) drawComet(agDayArc(w / 2, 92, 17, d, f, myColour, 1));
   }
 }
 // Sends the move, passes the turn if it's finished, and saves
@@ -1367,23 +1432,30 @@ function agAct(next, passTurn) {
   agCheckWin();
   agShowAll();
   saveAg(ag).then(res => {
-    if (res === 'ok') { agNotify(); sendGame({ act: 'move' }); return bot ? botGo() : firstLightDone(); }
+    if (res === 'ok') { if (!agTell) agNotify(); sendGame({ act: 'move' }); return bot ? botGo() : firstLightDone(); }
+    agTell = false; if (drawing) dropDraw();
     if (res === 'stale') { say('They got there first. Your light wasn’t saved, so here’s the board as it is now.', 5); return loadAg(); }
     ag = prev; agShowAll(); say('Couldn’t save that. Check your connection and try again.', 4);
   });
 }
 // True while a board is on screen
-const boardOn = () => !!ag && !agHome && (agPlaying || !together);
+const waiting = () => !together && !!room && left.has(roomKey);   // they've drawn you something, and it comes before the board
+const boardOn = () => !!ag && !agHome && !drawing && !playing && !waiting() && (agPlaying || !together);
 function agPrompt() {
   const el = $('trail-note');
+  if (drawing) {
+    el.hidden = !!drawing.start;
+    const words = `Draw something for ${shownName()}`, small = 'You have seven seconds, from when you touch';
+    if (el.textContent !== words + small) { el.textContent = words; const d = document.createElement('div'); d.className = 'days'; d.textContent = small; el.append(d); }
+    return;
+  }
   if (el.hidden = !boardOn()) return;
   // Whose move it is, with the score and days left under it
   const who = shownName(), mine = agMyTurn();
   const left = agDue() - agDraft.length, p = agScore(agView()), score = `You ${p.mine} · ${bot ? 'Bot' : who} ${p.theirs}`;
   let small;
   if (ag.phase === 'done') small = ag.winner === me ? 'You won' : `${who} won`;
-  else if (ag.phase === 'place') small = !mine ? bot ? `${who} is thinking…` : !ag.stones.length ? `${who} goes first this time` : `Waiting for ${who}’s move` : left ? `Your move · ${left} ${left === 1 ? 'light' : 'lights'}${agDraft.length ? ' left' : ''}` : 'Happy with that?';
-  else small = mine ? 'Leave a trail · 7 seconds' : `${who} is leaving a trail`;
+  else small = !mine ? bot ? `${who} is thinking…` : !ag.stones.length ? `${who} goes first this time` : `Waiting for ${who}’s move` : left ? `Your move · ${left} ${left === 1 ? 'light' : 'lights'}${agDraft.length ? ' left' : ''}` : 'Happy with that?';
   const days = Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5));
   const won = bot ? null : agTally(), games = won && (won[me] || won[agOther()]) ? `Games won · You ${won[me]} · ${who} ${won[agOther()] || 0}` : '';
   const lines = ag.phase === 'done' ? [score, games] : !ag.stones.length && games ? [games] : [`${score} · ${days} ${days === 1 ? 'day' : 'days'} left`];
@@ -1421,12 +1493,13 @@ function agShowAll() {
   const idle = !GAMES_ON || !(room || bot) || solo;
   // A new board can start once the last one has finished or nothing is open
   const on = boardOn(), over = on && ag.phase === 'done';   // a finished board always offers another
-  $('stars').hidden = !agLoaded || idle || agHome || (over ? false : together ? agPlaying : !!ag && ag.phase !== 'done');
+  $('stars').hidden = !agLoaded || idle || agHome || !!drawing || !!playing || (over ? false : together ? agPlaying : !!ag && ag.phase !== 'done');
   $('stars').textContent = over ? 'Play again' : 'Play'; $('stars').classList.toggle('again', over || together);
   $('help').hidden = idle || agHome || !on;
-  $('skip').hidden = !(on && ag.phase === 'shape' && agMyTurn());
+  $('skip').hidden = !drawing; $('skip').textContent = drawing && drawing.start && !drawing.preview ? 'Done' : 'Skip'; $('skip').classList.toggle('low', !!drawing && drawing.preview);
+  $('send').hidden = $('again').hidden = !drawing || !drawing.preview;
   $('retire').hidden = idle || !on || ag.phase === 'done';
-  $('confirm').hidden = !(on && agMyTurn() && ((ag.phase === 'place' && agDraft.length && agDraft.length === agDue()) || (ag.phase === 'shape' && agSketch)));
+  $('confirm').hidden = !(on && agMyTurn() && (ag.phase === 'place' && agDraft.length && agDraft.length === agDue()));
   // Dance is offered whenever you're both on the board. It steps aside while a go is waiting to be confirmed
   $('dance').hidden = !(together && agPlaying && !agHome) || !$('confirm').hidden || inviteSetUp();
   $('reachbar').classList.toggle('pair', over && !$('dance').hidden);
@@ -1446,6 +1519,8 @@ async function loadAg() {
   if (bot) return loadBot();
   if (!GAMES_ON || solo || !room) return;
   const k = agKey(), a = await boxed([], [k]);
+  // Whatever they've drawn for you comes first, so find out about that before showing the board
+  if (looked && !agLoaded) await Promise.race([looked, new Promise(ok => setTimeout(ok, 1500))]);
   agLoaded = true;
   if (!a) return say('Can’t reach the board right now', 3);   // keep what's on screen rather than clearing it
   const d = a.got && a.got[k] ? read(a.got[k]) : null;
@@ -1456,15 +1531,14 @@ async function loadAg() {
   // Creating an invite goes straight to placing the first light, without the empty Play screen
   const f0 = read(store.get('ft-opening') || '');
   if (!ag && f0 && f0.room === room && !together) startBoard();
-  // A new trail from the other person plays for seven seconds from when it arrives, not from their phone's clock
-  if (ag && ag.shape && ag.shape.by !== me) { const sig = JSON.stringify(ag.shape); if (agShapeSig && sig !== agShapeSig) ag.shape.at = Date.now(); agShapeSig = sig; }
   agCheckWin();
   // Lights you've laid out survive a refresh, as long as the board underneath hasn't changed
   if (!(had && ag && had.began === ag.began && (had.v || 0) === (ag.v || 0) && agMyTurn())) agDraft = [];
-  agDrag = null; agSketch = null;
+  agDrag = null;
   agHome = false;
   agSettle();
   agShowAll();
+  if (ag && ag.phase === 'shape' && ag.turn === me) return agAct({ phase: 'place', shape: null }, true);   // stopped at an earlier version's trail step
   if (agPlayOut()) return;
   if (boardOn() && ag.phase !== 'done' && !ag.stones.some(s => s.who === me)) agFirstHelp();
 }
@@ -1513,7 +1587,7 @@ function startBoard() {
   if (bot) meetBot();
   ag = { g: 'outshine', began: Date.now(), starter: opens, turn: opens, ...(bot ? { name: person.name } : {}), phase: 'place', stones: [], last: [], bright: agPickBright(), head: AG_HEAD, middle: true, shape: null,
     ...(bot ? {} : { tally: agTally() }), ...(was && !bot ? { before: { began: was.began, winner: was.winner, points: [p.mine, p.theirs] } } : {}) };
-  agDraft = []; agSeen = new Map(); agSketch = null; agVis = 0; agHome = false;
+  agDraft = []; agSeen = new Map(); agVis = 0; agHome = false;
   saveAg(ag).then(res => {
     if (res === 'ok') {
       if (bot) return botGo();
@@ -1529,23 +1603,18 @@ function startBoard() {
   agFirstHelp();
 }
 // Back to the contact list, with the board hidden
-function agGoHome() { atHome = true; agHome = true; agPlaying = false; agHomeAt = Date.now(); agShowAll(); showHome(); }
+function agGoHome() { atHome = true; agHome = true; agPlaying = false; agShowAll(); showHome(); }
 function agDown(e) {
   if (!boardOn() || !agMyTurn()) return;
   const p = { x: e.clientX, y: e.clientY };
-  // A touch doesn't wipe the trail you've drawn; only a new trail replaces it
-  agDrag = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, moved: false, path: [p], t0: Date.now() };
+  agDrag = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, moved: false };
 }
 function agMove(e) {
   if (!agDrag || e.pointerId !== agDrag.id) return;
   agDrag.x = e.clientX; agDrag.y = e.clientY;
   if (Math.hypot(agDrag.x - agDrag.x0, agDrag.y - agDrag.y0) > 10) agDrag.moved = true;
-  if (ag && ag.phase === 'shape' && agDrag.moved && Date.now() - agDrag.t0 < AG_TRAIL_MS) {
-    const last = agDrag.path[agDrag.path.length - 1];
-    if (agDrag.path.length < AG_TRAIL_MAX && Math.hypot(agDrag.x - last.x, agDrag.y - last.y) > 4) agDrag.path.push({ x: agDrag.x, y: agDrag.y });
-  }
 }
-// Sends the whole go, then moves on to the trail step, or ends the game
+// Sends the whole go and passes the turn, or ends the game. If they aren't here, you can then draw for them
 function agCommit() {
   const laid = agView(), last = agDraft.map(d => d.x + ',' + d.y), g = agGeom();
   for (const d of agDraft) { const c = agCentre(g, d.x, d.y); bloom(c.x, c.y, 40, 160, myColour); }
@@ -1553,11 +1622,12 @@ function agCommit() {
   agDraft = []; agLastEnd = '';
   const stones = agFinish(laid, agOther(), theirColour) || laid;
   if (stones.length >= AG_FULL) return agAct({ stones, last, shape: null, phase: 'done', winner: agWinner(stones) }, false);
-  // While an invite's first lights are being placed, there's no trail step: the turn just passes
+  // While an invite's first lights are being placed, there's nothing to draw: the turn just passes
   // It stays on screen until the save lands and the invite page takes over
-  // The computer doesn't watch trails either
-  if (inviteSetUp() || bot) return agAct({ stones, last, phase: 'place', shape: null }, true);
-  return agAct({ stones, last, phase: 'shape', shape: null }, false);
+  // If they're here, or it's the computer, the turn passes and that's that
+  const draw = !together && !bot && !inviteSetUp() && !!person && !!person.who;
+  if (draw) { agTell = true; startDraw(); }
+  agAct({ stones, last, phase: 'place', shape: null }, true);
 }
 function agUp(e) {
   const d = agDrag;
@@ -1582,30 +1652,9 @@ function agUp(e) {
     agShowAll();
     return;
   }
-  if (ag.phase === 'shape') {
-    if (!d.moved || d.path.length < 4) return;
-    const p = d.path.map(q => [Math.round(q.x / w * 1e3) / 1e3, Math.round(q.y / h * 1e3) / 1e3]);
-    agSketch = { p };
-    agShowAll();
-  }
 }
 function confirmMove() {
-  if (!ag || !agMyTurn()) return;
-  if (ag.phase === 'place' && agDraft.length && agDraft.length === agDue()) return agCommit();
-  if (ag.phase === 'shape' && agSketch) {
-    const shape = { c: myColour, p: agSketch.p, at: Date.now(), by: me };
-    agSketch = null;
-    agHome = !together;   // home, unless they're here now, in which case you stay and play
-    if (!together) agGoHome();
-    agAct({ phase: 'place', shape }, true);
-  }
-}
-function skipShape() {
-  if (!ag || ag.phase !== 'shape' || !agMyTurn()) return;
-  agSketch = null;
-  agHome = !together;
-  if (!together) agGoHome();
-  agAct({ phase: 'place', shape: null }, true);
+  if (ag && agMyTurn() && ag.phase === 'place' && agDraft.length && agDraft.length === agDue()) agCommit();
 }
 $('stars').onclick = () => {
   if (ag && ag.phase !== 'done' && !agHome) return agGo('play', true);
@@ -1613,7 +1662,9 @@ $('stars').onclick = () => {
 };
 setInterval(() => { if (GAMES_ON && (room || bot) && !solo) agShowAll(); }, 1000);
 $('dance').onclick = () => agGo('dance', true);
-$('skip').onclick = skipShape;
+$('skip').onclick = () => drawing && drawing.start && !drawing.preview ? checkDraw() : skipDraw();
+$('send').onclick = sendDraw;
+$('again').onclick = startDraw;
 $('confirm').onclick = confirmMove;
 $('help').onclick = agHelp;
 $('retire').onclick = () => {
@@ -1621,7 +1672,7 @@ $('retire').onclick = () => {
   if (bot) return ask('Give up this board?', `${shownName()} wins this one, and the board is cleared.`, 'Give up', false, () => { botLevel(false); store.del('ft-bot'); location.href = location.pathname; });
   ask('Retire from this board?', 'The board is cleared for both of you, and either of you can start a new one.', 'Retire', false, () => {
     $('ask').hidden = true;
-    agDrag = null; agDraft = []; agSketch = null;
+    agDrag = null; agDraft = [];
     boxed([], [], [agKey()]);
     sendGame({ act: 'reset' });
     ag = null; agGoHome();
@@ -2250,7 +2301,7 @@ function homeFingers() {
 let checkedAt = Date.now();
 async function freshen() {
   const touching = [...comets.keys()].some(k => /^L\d/.test(k));   // real fingers, not the 7 on the opening screen
-  if (document.hidden || together || touching || intro || playing || feeling || !$('ask').hidden || !$('me').hidden || Date.now() - checkedAt < 5000) return;
+  if (document.hidden || together || touching || intro || playing || drawing || feeling || !$('ask').hidden || !$('me').hidden || Date.now() - checkedAt < 5000) return;
   checkedAt = Date.now();
   try {
     const v = (await (await fetch('version', { cache: 'no-store' })).text()).trim();
@@ -2316,6 +2367,7 @@ function connect() {
     const m = JSON.parse(e.data), key = 'R' + m.id;
     if (m.type === 'joined') { retry = 1000; const was = together; together = m.others > 0; reaching = 0;
       if (together && !was) {
+        if (drawing) { dropDraw(); agTell = false; agHome = false; }   // they're here, so there's no need
         if (Date.now() - apartAt > 6e4) agMode = '';   // a dropped connection carries on where you were. A real return starts fresh
         if (agMode) sendGame({ act: 'is' + agMode }); else agSettle();
       }
@@ -2363,7 +2415,7 @@ function send(type, id, x, y) {
 
 /* ---------- Touch ---------- */
 const moved = new Set();
-// While someone's invite is being set up, the free drawing is off and there's no trail step
+// While someone's invite is being set up, the free drawing is off
 function inviteSetUp() { const f = read(store.get('ft-opening') || ''); return !!f && f.room === room && !together; }
 
 c.addEventListener('pointerdown', e => {
@@ -2425,6 +2477,7 @@ function frame(now) {
   else if (atHome) homeFingers();
   if (carrying) carryKeep();
   if (playing) playTouch();
+  if (drawing) keepDraw();
   weather(dt);
   updateComets(dt);
   for (owed = Math.min(owed + dt, 0.034); owed >= 0.0155; owed -= 1 / 60) stepSmoke(1 / 60);
@@ -2434,6 +2487,7 @@ function frame(now) {
   for (const m of comets.values()) drawComet(m);
   drawPiece();
   drawAg();
+  if (drawing && !drawing.preview) drawSeconds();
   if (!atHome) updateChords(dt); else drawKin();
   drawThreads(); drawEmbers(T);
   for (const m of comets.values()) drawHead(m);
@@ -2461,7 +2515,8 @@ $('leave').onclick = () => {
   if (bot) { location.href = location.pathname; return; }
   if (inviteSetUp()) { cancelInviteSetUp(); location.href = location.pathname; return; }
   // On a board, Back drops any move in progress and returns to the contact list
-  if (ag && !agHome && boardOn()) { agDrag = null; agDraft = []; agSketch = null; agGoHome(); return; }
+  if (drawing) return skipDraw();
+  if (ag && !agHome && boardOn()) { agDrag = null; agDraft = []; agGoHome(); return; }
   if (!solo) { store.del('ft-room'); store.set('ft-left', '1'); } location.href = location.pathname;
 };
 if (document.fullscreenEnabled && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) {
