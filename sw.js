@@ -44,7 +44,7 @@ const run = async (store, mode, fn) => {
   return new Promise((ok, no) => { const q = fn(d.transaction(store, mode).objectStore(store)); q.onsuccess = () => ok(q.result); q.onerror = e => { e.preventDefault(); no(q.error); }; });
 };
 const show = (title, body, room, extra) => self.registration.showNotification(title, {
-  body, badge: 'badge-96.png?v=1', tag: 'seven-' + room, vibrate: [12, 80, 12], data: { room }, ...extra
+  body, badge: 'badge-96.png?v=1', tag: 'seven-' + room, vibrate: [12, 80, 12], renotify: true, data: { room }, ...extra   // renotify: replacing an unread one still buzzes
 });
 
 async function arrived(d) {
@@ -59,23 +59,27 @@ async function arrived(d) {
   let blocked = false;
   try { blocked = await run('blocked', 'readonly', s => s.get(room)); } catch (err) {}
   if (blocked) {   // someone you removed: phones insist something is shown, so it appears silently and goes
-    await show('Seven', '', room, { silent: true, vibrate: undefined });
+    await show('Seven', '', room, { silent: true, vibrate: undefined, renotify: false });
     for (const n of await self.registration.getNotifications({ tag: 'seven-' + room })) n.close();
     return;
   }
   if (d.game) {
     for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ touched: true });   // an open first screen catches up
-    if (d.game === 'gaveup') return show(`${d.name || 'Your person'} gave up`, 'You win this one', room);
-    // A move on a shared board. Each new move replaces the last unread one, because they share a topic
-    if (d.game === 'light') return show(`${d.name || 'Your person'} made a move`, 'And drew you something. Put your finger down to see it.', room);
-    if (d.game === 'again') return show(`${d.name || 'Your person'} wants another game`, 'You go first', room);
-    return show(`${d.name || 'Your person'} made a move`, 'Tap to see the board', room);
+    const who = d.name || 'Your person';
+    const [title, body] = {
+      light: ['Your go', `${who}’s played, and drew you something`],
+      over: [`${who}’s finished the board`, 'See who won'],
+      again: [`${who} wants another game`, 'You go first'],
+      gaveup: [`${who} gave up`, 'You win this one'],
+      nudge: [`${who}’s waiting for your go`, 'Tap to see the board']
+    }[d.game] || ['Your go', `${who}’s played`];
+    return show(title, body, room);
   }
   if (d.touch) {
     for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ touched: true });
-    return show(`${d.name || 'Your person'} left you a light`, 'It’s waiting for your finger.', room);
+    return show(`${d.name || 'Your person'} drew you something`, 'Put your finger down to see it', room);
   }
-  return show(`${d.name || 'Your person'} is signalling you`, 'Signal back', room);
+  return show(`${d.name || 'Your person'} is signalling you`, 'They’re here now', room);
 }
 self.addEventListener('push', e => {
   let d = {};

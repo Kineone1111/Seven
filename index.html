@@ -51,7 +51,7 @@
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   .sym { position: fixed !important; left: 50%; transform: translateX(-50%); bottom: calc(34px + env(safe-area-inset-bottom)); width: 58px !important; height: 58px; border-radius: 50% !important; padding: 0 !important; font-size: 24px; line-height: 58px; text-align: center; z-index: 2; }
-  #stars.sym, #dance.sym, #send.sym, #again.sym, #skip.sym { width: auto !important; min-width: 96px; height: 42px; line-height: 42px; padding: 0 24px !important; border-radius: 999px !important; font-size: 16px; letter-spacing: .02em; left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
+  #stars.sym, #dance.sym, #send.sym, #again.sym, #skip.sym, #nudge.sym { width: auto !important; min-width: 96px; height: 42px; line-height: 42px; padding: 0 24px !important; border-radius: 999px !important; font-size: 16px; letter-spacing: .02em; left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
   #trail-note { position: fixed; top: calc(112px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 18px; letter-spacing: .04em; color: var(--cream); opacity: .85; pointer-events: none; }
   .plus { position: fixed; z-index: 1; width: 60px; margin: -14px 0 0 -30px; text-align: center; font-size: 24px; font-weight: 500; line-height: 28px; text-shadow: 0 0 6px #000, 0 0 12px #000; pointer-events: none; animation: plus 1.5s ease-out both; }
   @keyframes plus { 0% { opacity: 0; transform: translateY(-8px) scale(.6); } 18% { opacity: 1; transform: translateY(-26px) scale(1.1); } 60% { opacity: 1; transform: translateY(-34px); } 100% { opacity: 0; transform: translateY(-46px); } }
@@ -74,7 +74,7 @@
   #bot::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: radial-gradient(circle, rgba(255,196,96,.5) 0, rgba(228,123,18,.32) 28%, rgba(150,58,10,.16) 50%, rgba(57,44,35,0) 71%); animation: breathe 2.4s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { #bot::before { animation: none; } }
   #home.intro ~ #bot { opacity: 0; pointer-events: none; }
-  #stars.again, #dance.sym, #send.sym, #again.sym, #skip.sym { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
+  #stars.again, #dance.sym, #send.sym, #again.sym, #skip.sym, #nudge.sym { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
   /* Play again and Dance sit side by side on a finished board */
   #reachbar.pair #stars { transform: translateX(calc(-100% - 6px)); } #reachbar.pair #dance, #again.sym { transform: translateX(6px); }
   #send.sym { transform: translateX(calc(-100% - 6px)); }
@@ -185,6 +185,7 @@
   <button id="send" class="btn primary sym" hidden>Send</button>
   <button id="again" class="btn primary sym" hidden>Draw again</button>
   <button id="skip" class="btn primary sym" hidden>Skip</button>
+  <button id="nudge" class="btn primary sym" hidden>Nudge</button>
   <button id="help" class="btn primary sym" hidden aria-label="How to play">?</button>
   <button id="retire" class="btn primary sym" hidden aria-label="Give up this board">⚑</button>
 </div>
@@ -207,7 +208,7 @@
 </div></div>
 <div id="ask" hidden><div class="step">
   <p class="lead" id="ask-title"></p>
-  <div class="note" id="ask-note" hidden><img src="icon-192.png?v=3" alt=""><div><b id="note-who"></b><span>Signal back</span></div></div>
+  <div class="note" id="ask-note" hidden><img src="icon-192.png?v=3" alt=""><div><b id="note-who"></b><span>They’re here now</span></div></div>
   <p class="small" id="ask-text"></p>
   <div id="ask-how" hidden></div>
   <div id="ask-pay" hidden><div id="pay-lights" aria-hidden="true"></div><input type="range" id="pay-range" min="1" max="7" step="1" aria-label="How much to pay"></div>
@@ -876,20 +877,27 @@ async function reachOut() {
   if (!canReach()) return offerSeven();
   reaching = T + 20; showReach(); buzz(12);
   setTimeout(showReach, 20500);
-  let state = await post({ card: person, name: myName(), room: roomKey });
-  if (state === 'off') {
-    // Their details may have changed since we last met. Look for newer ones and try once more
-    const old = mark(person.sub);
-    await syncCards();
-    if (person && person.sub && mark(person.sub) !== old) state = await post({ card: person, name: myName(), room: roomKey });
-    if (state === 'off' && person && person.sub) { person.off = mark(person.sub); boxed([{ k: `dead:${person.room}:${person.who}`, v: person.off }]); }
-  }
+  const state = await notify(person, {});
   if (state === 'sent') countReach();
   if (state === 'sent' || state === 'wait' || together) return;
   reaching = 0;
   if (state === 'off') { say(`${shownName()} can’t be signalled just now`, 5); delete person.sub; save(); }
   else say('That didn’t go through. Try again in a moment.', 5);
   showReach();
+}
+// Sends a notification. If theirs have stopped working, looks for newer details and tries once more, then leaves word so their phone can mend it
+async function notify(p, what) {
+  const go = () => post({ card: p, name: myName(), room: p.room, ...what });
+  if (!p || !p.sub) return 'none';
+  let state = await go();
+  if (state !== 'off') return state;
+  const old = mark(p.sub);
+  await syncCards();
+  const now = people.find(q => q.room === p.room) || p;
+  if (now !== p) { p.sub = now.sub; p.key = now.key; }
+  if (p.sub && mark(p.sub) !== old) state = await go();
+  if (state === 'off' && p.sub) { now.off = p.off = mark(p.sub); boxed([{ k: `dead:${p.room}:${p.who}`, v: p.off }]); }
+  return state;
 }
 async function post(data) {
   try {
@@ -939,8 +947,8 @@ function whyNotify(who) {
   if (!store.get('ft-name')) return askLamp('What should they call you?', 'This is the name your people will see.', 'Next', afterLamp, who, skipLamp);
   if (Notification.permission === 'granted') return lightLamp();
   if (Notification.permission === 'denied' && !skipLamp) return ask('Notifications are blocked', apple ? 'Open your phone’s Settings, then Notifications, find Seven and allow them. Then come back and try again.' : 'Press and hold the Seven icon, tap App info, then Notifications, and allow them. In the browser, tap the icon beside the web address, then Permissions. Then come back and try again.', 'OK', false, null);
-  ask(who ? `How will you know when ${who} signals you?` : 'How will you know when someone signals you?',
-    'With a soft tap. Only your seven can send one, and it’s how you’ll know when they signal back. No adverts or reminders, and you can turn your lamp off whenever you like.', 'Allow notifications', false, lightLamp);
+  ask(who ? `How will you hear from ${who}?` : 'How will you hear from your people?',
+    'With a soft tap, when they signal you or when it’s your go. Only your seven can send one. No adverts or automatic reminders, and you can turn your lamp off whenever you like.', 'Allow notifications', false, lightLamp);
   $('note-who').textContent = `${who || 'Your person'} is signalling you`; $('ask-note').hidden = false;
   if (skipLamp) $('ask-no').onclick = () => { const go = skipLamp; skipLamp = null; go(); };
 }
@@ -1021,7 +1029,7 @@ async function sendDraw() {
   if (!a || !a.kept.includes(k)) return say('That didn’t send. Try again in a moment.', 5);
   const now = people.find(x => x.room === p.room) || p;
   now.left = Date.now(); save();
-  if (!tellThem(true) && now.sub) post({ card: now, name: myName(), room: now.room, touch: true });
+  if (!tellThem(true)) notify(now, { touch: true });
   buzz([10, 60, 10]); dropDraw(); agGoHome(); say(`Your light is waiting for ${shownName()}`, 5);
 }
 function offerTouch() {
@@ -1197,6 +1205,13 @@ async function syncGoes() {
   }
   if (atHome && JSON.stringify([[...goes], [...left]]) !== was) showHome();
 }
+// Once you're in Seven you can see it all for yourself, so anything still in the phone's notification list goes
+async function tidyNotes() {
+  if (document.hidden || !('serviceWorker' in navigator)) return;
+  try { const g = await navigator.serviceWorker.getRegistration(); for (const n of g && g.getNotifications ? await g.getNotifications() : []) n.close(); } catch (e) {}
+}
+document.addEventListener('visibilitychange', tidyNotes);
+tidyNotes();
 setInterval(() => { if (atHome && !document.hidden && !solo && !invite && !bot) syncGoes(); }, 20000);
 // Why a board you were playing isn't there any more
 let agLost = '';
@@ -1210,7 +1225,8 @@ function agVanished() {
 }
 // Adds one to a daily total. Only the kind of thing that happened, never who or where
 const tick = what => { fetch('count', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what }), keepalive: true }).catch(() => {}); };
-const agNotify = (game = 'outshine') => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, game }); }).catch(() => {});
+// Nothing's sent while you're both here, because they can see it. If their phone locks, you're parted at once and it starts again
+const agNotify = (game = 'outshine') => { if (!bot && !together) notify(person, { game }).catch(() => {}); };
 // Saves the board. Resolves to 'ok', 'stale' (the other person got there first, so nothing was written) or 'failed'
 async function saveAg(full) {
   if (bot) { full.v = (full.v || 0) + 1; store.set('ft-bot', JSON.stringify(full)); return 'ok'; }
@@ -1573,6 +1589,17 @@ function agSettle() {
   if (!together || agMode) return;
   agPlaying = !!ag && !agHome && (ag.phase !== 'done' || Date.now() - (ag.lastAt || 0) < 864e5);
 }
+// If they've gone quiet, you can let them know you're waiting. It's offered six hours after the last go, and once a day at most
+const canNudge = () => boardOn() && !bot && !together && ag.phase === 'place' && !agMyTurn() && !!person && !!person.sub
+  && Date.now() - (ag.lastAt || Date.now()) > 6 * 36e5 && Date.now() - Number(store.get('ft-nudge-' + room) || 0) > 864e5;
+async function sendNudge() {
+  if (!canNudge()) return;
+  store.set('ft-nudge-' + room, String(Date.now())); agShowAll(); buzz(12);
+  const state = await notify(person, { game: 'nudge' });
+  if (state === 'sent') { tick('nudge_sent'); return say(`${shownName()} will know you’re waiting`, 4); }
+  if (state === 'off') return say(`${shownName()}’s notifications are off just now`, 5);
+  store.del('ft-nudge-' + room); agShowAll(); say('That didn’t go through. Try again in a moment.', 5);
+}
 function agShowAll() {
   if (!$('stars')) return;
   const idle = !GAMES_ON || !(room || bot) || solo;
@@ -1580,6 +1607,7 @@ function agShowAll() {
   const on = boardOn(), over = on && ag.phase === 'done';   // a finished board always offers another
   $('stars').hidden = !agLoaded || idle || agHome || !!drawing || !!playing || !!seeking || waiting() || (over ? false : together ? agPlaying : !!ag && ag.phase !== 'done');
   $('stars').textContent = over ? 'Play again' : 'Play'; $('stars').classList.toggle('again', over || together);
+  $('nudge').hidden = !canNudge();
   $('help').hidden = idle || agHome || !on;
   $('skip').hidden = !drawing; $('skip').textContent = drawing && drawing.start && !drawing.preview ? 'Done' : 'Skip'; $('skip').classList.toggle('low', !!drawing && drawing.preview);
   $('send').hidden = $('again').hidden = !drawing || !drawing.preview;
@@ -1598,7 +1626,7 @@ function agShowAll() {
 function agPlayOut() {
   const stones = ag && ag.phase === 'place' && agMyTurn() && agFinish(ag.stones, me, agColour());
   if (!stones) return false;
-  agAct({ stones, shape: null, phase: 'done', winner: agWinner(stones) }, false);
+  agAct({ stones, shape: null, phase: 'done', winner: agWinner(stones) }, false, 'over');
   return true;
 }
 async function loadAg() {
@@ -1713,7 +1741,7 @@ function agCommit() {
   agDraft = []; agLastEnd = '';
   const stones = agFinish(laid, agOther(), theirColour) || laid;
   if (stones.length >= AG_FULL && !bot) tick('board_finished');
-  if (stones.length >= AG_FULL) return agAct({ stones, last, shape: null, phase: 'done', winner: agWinner(stones) }, false);
+  if (stones.length >= AG_FULL) return agAct({ stones, last, shape: null, phase: 'done', winner: agWinner(stones) }, false, 'over');
   // While an invite's first lights are being placed, there's nothing to draw: the turn just passes
   // It stays on screen until the save lands and the invite page takes over
   // If they're here, or it's the computer, the turn passes and that's that
@@ -1753,6 +1781,7 @@ $('stars').onclick = () => {
   startBoard();
 };
 setInterval(() => { if (GAMES_ON && (room || bot) && !solo) agShowAll(); }, 1000);
+$('nudge').onclick = sendNudge;
 $('dance').onclick = () => agGo('dance', true);
 $('skip').onclick = () => drawing && drawing.start && !drawing.preview ? checkDraw() : skipDraw();
 $('send').onclick = sendDraw;
@@ -2234,7 +2263,7 @@ async function endBoardWith(p) {
   if (!d || !Array.isArray(d.stones) || d.phase === 'done') return;
   if (d.stones.length <= AG_OPENING) return boxed([], [], [k]);
   await boxed([{ k, v: JSON.stringify({ ...d, v: (d.v || 0) + 1, phase: 'done', winner: p.who, gaveUp: me, lastAt: Date.now() }), until: d.began + AG_MS }]);
-  if (p.sub) post({ card: p, name: myName(), room: p.room, game: 'gaveup' });
+  notify(p, { game: 'gaveup' });
 }
 function remove(o) {
   const gone = () => {

@@ -131,7 +131,7 @@ function count(event, n = 1) {
   tally.set(k, (tally.get(k) || 0) + n);
 }
 // Things only the app can see, like a board being finished. It sends the kind of thing and nothing else
-const FROM_APP = ['board_started', 'go_played', 'board_finished', 'board_again', 'board_given_up', 'board_ran_out', 'dance_started', 'star_started', 'star_finished'];
+const FROM_APP = ['board_started', 'go_played', 'board_finished', 'board_again', 'board_given_up', 'board_ran_out', 'dance_started', 'star_started', 'star_finished', 'nudge_sent'];
 function addOne(req, res) {
   readJson(req, res, async (d, answer) => {
     if (d && FROM_APP.includes(d.what) && !tooMany(req, 'count', 300)) count(d.what);
@@ -280,6 +280,8 @@ async function openInvite(req, res, raw) {
    Only the real notification services can be contacted. */
 const PUSH_HOSTS = /^(fcm\.googleapis\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)*notify\.windows\.com)$/;
 const recent = new Map(); // address -> time of last reach
+// While a phone's off, a newer notification replaces an older one on the same topic. One topic per person, so people never replace each other
+const topicOf = (kind, room) => crypto.createHash('sha256').update(`${kind} ${String(room).slice(0, 32)}`).digest('base64url').slice(0, 32);
 
 function reach(req, res) {
   let body = '';
@@ -300,9 +302,9 @@ function reach(req, res) {
       if (to.protocol !== 'https:' || to.port || !PUSH_HOSTS.test(to.hostname)) return done(400, 'bad');
       const now = Date.now();
       for (const [k, t] of recent) if (now - t > 15000) recent.delete(k);
-      // One notification per connection every 15 seconds, so nobody can be pestered
-      const once = to.href + ' ' + String(join ? join.code : room).slice(0, 40) + (touch ? ' touch' : '') + (game ? ' game' : '');
-      if (recent.has(once)) return done(429, 'wait');
+      // One notification per connection every 15 seconds, so nobody can be pestered. Goes on a board can come quicker, so theirs is 3
+      const once = to.href + ' ' + String(join ? join.code : room).slice(0, 40) + (touch ? ' touch' : '') + (game ? ' game ' + String(game).slice(0, 12) : '');
+      if (now - (recent.get(once) || 0) < (game ? 3000 : 15000)) return done(429, 'wait');
       recent.set(once, now);
       const text = (v, n) => String(v || '').slice(0, n);
       const out = { name: text(name, 24), room: text(room, 32) };
@@ -317,7 +319,7 @@ function reach(req, res) {
         { endpoint: to.href, keys: { p256dh: String(card.sub.p256dh), auth: String(card.sub.auth) } },
         JSON.stringify(out),
         { vapidDetails: { subject: SITE, publicKey: ecdh.getPublicKey().toString('base64url'), privateKey: String(card.key) },
-          TTL: join || touch ? 7 * 86400 : game ? 86400 : 120, urgency: 'high', timeout: 8000, ...(join ? {} : { topic: touch ? 'touch' : game ? 'game' : 'reach' }) }
+          TTL: join || touch || game ? 7 * 86400 : 120, urgency: 'high', timeout: 8000, ...(join ? {} : { topic: topicOf(touch ? 'touch' : game ? 'game' : 'reach', room) }) }
       );
       if (touch) count('touch_notified');
       if (join) count('invite_accepted');
@@ -445,7 +447,7 @@ const STAT_EVENTS = ['visit', ...FROM_APP, 'phone_joined', 'room_paired', 'room_
   'touch_notified', 'reach_sent', 'reach_off', 'reach_wait', 'reach_failed', 'invite_made', 'invite_opened',
   'invite_accepted', 'invite_closed', 'gift_made', 'gift_redeemed'];
 const STAT_LABELS = { visit: 'Opened', board_started: 'Boards started', go_played: 'Goes played', board_finished: 'Boards finished', board_again: 'Play again',
-  board_given_up: 'Boards given up', board_ran_out: 'Boards ran out', dance_started: 'Dances', star_started: 'Star games started', star_finished: 'Star games finished', phone_joined: 'Phones in a room', room_paired: 'Rooms with two',
+  board_given_up: 'Boards given up', board_ran_out: 'Boards ran out', dance_started: 'Dances', star_started: 'Star games started', star_finished: 'Star games finished', nudge_sent: 'Nudges', phone_joined: 'Phones in a room', room_paired: 'Rooms with two',
   room_full: 'Turned away, room full', live_touch_started: 'Live touches started', touch_left: 'Drawings left',
   touch_notified: 'Drawing notifications', reach_sent: 'Notifications sent', reach_off: 'Notifications, phone off',
   reach_wait: 'Notifications held back', reach_failed: 'Notifications failed', invite_made: 'Invites made',
