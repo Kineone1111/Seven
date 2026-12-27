@@ -134,6 +134,10 @@
   .btn.text { background: none; color: var(--soft); padding: 12px; margin: 4px 0; }
   #ask input, #me-name { width: 100%; box-sizing: border-box; padding: 10px 6px 12px; font: inherit; font-size: 25px; font-weight: 300; text-align: center; color: #fff5e8; border: 0; border-radius: 0; outline: 0; background: linear-gradient(#5a4637, #5a4637) bottom / 100% 1px no-repeat; -webkit-user-select: text; user-select: text; }
   #ask input { margin-bottom: 14px; }
+  #ask-how .pair { display: flex; align-items: center; justify-content: center; gap: 14px; }
+  #ask-how svg { width: min(29vw, 14vh, 118px); height: auto; display: block; overflow: visible; }
+  #ask-how .to { width: 18px; }
+  #ask-how .small { margin: 8px 0 20px; }
   #ask input::placeholder, #me-name::placeholder { color: #8f745e; }
 </style>
 </head>
@@ -178,6 +182,7 @@
   <p class="lead" id="ask-title"></p>
   <div class="note" id="ask-note" hidden><img src="icon-192.png?v=3" alt=""><div><b id="note-who"></b><span>Signal back</span></div></div>
   <p class="small" id="ask-text"></p>
+  <div id="ask-how" hidden></div>
   <input id="ask-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
   <button class="btn primary" id="ask-yes"></button>
   <button class="btn" id="ask-alt" hidden></button>
@@ -828,7 +833,7 @@ async function post(data) {
 
 let onYes = null;
 function ask(title, text, yes, withName, action) {
-  $('ask-alt').hidden = true; $('ask-note').hidden = true; $('ask-no').onclick = () => { $('ask').hidden = true; };
+  $('ask-alt').hidden = true; $('ask-note').hidden = true; $('ask-how').hidden = true; $('ask-no').onclick = () => { $('ask').hidden = true; };
   $('ask-name').placeholder = 'Your name'; $('ask-name').autocomplete = 'given-name';
   $('ask-title').textContent = title; $('ask-text').textContent = text; $('ask-yes').textContent = yes;
   $('ask-name').hidden = !withName; $('ask-no').hidden = !action; $('ask-no').textContent = 'Not now'; $('ask-yes').disabled = false;
@@ -1359,8 +1364,26 @@ function onGame(m) {
 }
 // Boards end after seven days, whether or not anyone has moved
 setInterval(() => { if (ag && Date.now() >= ag.began + AG_MS) { ag = null; showReach(); } }, 60000);
+// A small three by three board for the rules, in both people's real colours. m is yours, t is theirs, M is the one you've just placed
+function agPicture(cells) {
+  const ink = (n, t) => `rgb(${rampAt(RAMPS[n], t).map(Math.round)})`, mine = agColour(), other = agTheirs(theirColour);
+  let out = '';
+  for (let i = 0; i < 16; i++) out += `<circle cx="${(i % 4) * 30 + 5}" cy="${(i >> 2) * 30 + 5}" r="1.5" fill="#fff" opacity=".6"/>`;
+  [...cells].forEach((q, i) => {
+    if (q === '.') return;
+    const n = q === 't' ? other : mine, at = `cx="${(i % 3) * 30 + 20}" cy="${((i / 3) | 0) * 30 + 20}"`;
+    out += `<circle ${at} r="12" fill="${ink(n, 0.45)}" opacity=".28"/><circle ${at} r="8" fill="${ink(n, 0.4)}"/><circle ${at} r="4" fill="${ink(n, 0.05)}"/>`;
+    if (q === 'M') out += `<circle ${at} r="13.5" fill="none" stroke="${ink(n, 0.15)}" stroke-width="1.5"/>`;
+  });
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">${out}</svg>`;
+}
 function agHelp() {
-  ask('How to play Seven', 'Each go, place three lights on any empty squares. The very first go is two. A light changes sides when the other side’s lights touching it outnumber its own side’s by two or more. Diagonals don’t count. When the board is full, most lights wins. The board lasts seven days.', 'Got it', false, null);
+  ask('How to play Seven', 'Place three lights each go, on any empty squares. The very first go is two.', 'Got it', false, null);
+  const pair = (a, b, words) => `<div class="pair">${agPicture(a)}<svg class="to" viewBox="0 0 18 12" aria-hidden="true"><path d="M1 6h15M11 1l5 5-5 5" fill="none" stroke="#c9a27c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${agPicture(b)}</div><p class="small">${words}</p>`;
+  $('ask-how').innerHTML = pair('.m..t....', '.m..mM...', 'Two of yours beside a lone light turn it to your side. Diagonals don’t count.')
+    + pair('.m.tt....', '.m.ttM...', 'If it has one of its own beside it, two aren’t enough. You need three.')
+    + '<p class="small">When the board is full, most lights wins. You have seven days.</p>';
+  $('ask-how').hidden = false;
 }
 // The rules show themselves once on each phone
 function agFirstHelp() {
