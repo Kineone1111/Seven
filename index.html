@@ -795,7 +795,7 @@ function showReach() {
   const alone = !together, busy = T < reaching;
   $('reach').hidden = !(alone && person && person.sub) || !!ag; $('reach').disabled = busy;
   $('reach').textContent = busy ? `Signalling ${shownName()}…` : `Signal ${shownName()}`;
-  $('light').hidden = !(together && here && !(lamp && given[roomKey] === here));
+  $('light').hidden = boardOn() || !(together && here && !(lamp && given[roomKey] === here));
   $('light').textContent = person && person.who === here ? `Let ${shownName()} signal you` : 'Let them signal you';
 }
 /* ---------- Seven free days, then one reach a day ----------
@@ -1413,6 +1413,7 @@ function agShowAll() {
   $('retire').hidden = idle || !on || ag.phase === 'done';
   $('confirm').hidden = !(on && agMyTurn() && ((ag.phase === 'place' && agDraft.length && agDraft.length === agDue()) || (ag.phase === 'shape' && agSketch)));
   if (ag && $('reach')) $('reach').hidden = true;
+  if (on) $('light').hidden = true;   // the board's own buttons use that spot
   agPrompt();
 }
 // A board from an earlier version can be waiting for you to fill the last squares. This finishes it
