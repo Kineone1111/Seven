@@ -836,7 +836,7 @@ function countReach() {
   if (!store.get('ft-first')) store.set('ft-first', String(Date.now()));
   store.set('ft-reached', reachDay());
 }
-// You choose what to pay, in whole US dollars, and get the same whatever you choose. Dogecoin is charged at whatever that's worth on the day
+// You choose what to pay, in whole US dollars, and get the same whatever you choose.
 const PAY_FROM = 2, PAY_TO = 7;
 let paying = 5;
 function choosePay() {
@@ -850,15 +850,13 @@ $('pay-range').oninput = e => {
   if (paying !== was) buzz(6);
   choosePay();
 };
-// Asks for payment. how is 'card' or 'doge'
 function askPay(title, text, pay, same = 'You get the same whatever you pay.') {
   paying = 5;
-  ask(title, `${text} Pay what feels right, from $${PAY_FROM} to $${PAY_TO}, once. ${same} This is a test version, so nothing is charged.`, '', false, () => pay('card'));
+  ask(title, `${text} Pay what feels right, from $${PAY_FROM} to $${PAY_TO}, once. ${same} This is a test version, so nothing is charged.`, '', false, pay);
   $('ask-pay').hidden = false; choosePay();
-  $('ask-alt').textContent = 'Pay in Dogecoin'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => pay('doge');
 }
 function buySeven(title, text, no, then) {
-  const paid = how => { store.set('ft-paid', `${how} ${paying}`); $('ask').hidden = true; say('Thanks. You can signal anyone in your seven, any time.', 5.5); then(); };
+  const paid = () => { store.set('ft-paid', `card ${paying}`); $('ask').hidden = true; say('Thanks. You can signal anyone in your seven, any time.', 5.5); then(); };
   askPay(title, text, paid);
   $('ask-no').textContent = no;
 }
@@ -2229,9 +2227,9 @@ function give() {
 }
 function buyGift() {
   const pay = async () => {
-    $('ask-yes').disabled = $('ask-alt').disabled = true; $('ask-text').textContent = 'Wrapping it…';
+    $('ask-yes').disabled = true; $('ask-text').textContent = 'Wrapping it…';
     const { code } = await gifting('/gift', {});
-    $('ask-yes').disabled = $('ask-alt').disabled = false;
+    $('ask-yes').disabled = false;
     if (!code) { $('ask-text').textContent = 'That didn’t work, and nothing was charged. Try again in a moment.'; return; }
     store.set('ft-gifts', JSON.stringify([...(load('ft-gifts') || []), code]));
     ask(spaced(code), 'This is their gift. The code works once, and you’ll find it in your profile until you need it.', navigator.share ? 'Send it' : 'Copy it', false, () => sendGift(code));
