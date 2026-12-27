@@ -56,8 +56,6 @@
   .plus { position: fixed; z-index: 1; width: 60px; margin: -14px 0 0 -30px; text-align: center; font-size: 24px; font-weight: 500; line-height: 28px; text-shadow: 0 0 6px #000, 0 0 12px #000; pointer-events: none; animation: plus 1.5s ease-out both; }
   @keyframes plus { 0% { opacity: 0; transform: translateY(-8px) scale(.6); } 18% { opacity: 1; transform: translateY(-26px) scale(1.1); } 60% { opacity: 1; transform: translateY(-34px); } 100% { opacity: 0; transform: translateY(-46px); } }
   @media (prefers-reduced-motion: reduce) { .plus { animation-name: plus-still; } @keyframes plus-still { 0%, 70% { opacity: 1; transform: translateY(-30px); } 100% { opacity: 0; transform: translateY(-30px); } } }
-  /* True: about 9,000 stars are bright enough to see, and half of them are above you at any time */
-  #sky { position: fixed; bottom: calc(9px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 13px; color: var(--soft); opacity: .6; pointer-events: none; }
   #trail-note .days { font-size: 14px; opacity: .6; margin-top: 6px; letter-spacing: .03em; }
   #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
@@ -170,7 +168,6 @@
 <div id="piece-day" hidden></div>
 <div id="trail-note" hidden aria-live="polite"></div>
 <div id="label" role="status"></div>
-<div id="sky" hidden>✦ About 4,500 stars above you tonight</div>
 <button id="leave" class="corner" hidden>Back</button>
 <button id="fs" class="corner" hidden>Full screen</button>
 <div id="solo" hidden>Their fingers
@@ -819,7 +816,7 @@ let playing = null;                      // a touch being felt
 const left = new Set();                  // rooms where a touch is waiting for you
 const taken = () => people.length + invites.length;
 function showReach() {
-  $('reachbar').hidden = solo || !(room || bot) || (!!playing && !playing.preview) || waiting();
+  $('reachbar').hidden = solo || agHome || !(room || bot) || (!!playing && !playing.preview) || waiting();
   agShowAll();
   const alone = !together, busy = T < reaching;
   $('reach').hidden = !(alone && person && person.sub) || !!ag; $('reach').disabled = busy;
@@ -1001,7 +998,7 @@ function keepDraw() {
   }
   if (T - o.start >= 7) checkDraw();
 }
-// Time's up, or you're done early. It plays round and round until you send it or start again
+// Time's up. It plays round and round until you send it or start again
 function checkDraw() {
   if (!drawing || !drawing.all.length) return;
   drawing.preview = true; quietUntil = 0;
@@ -1033,16 +1030,12 @@ async function sendDraw() {
   buzz([10, 60, 10]); dropDraw(); agGoHome(); say(`Your light is waiting for ${shownName()}`, 5);
 }
 function offerTouch() {
-  if (!room || together || playing || !left.has(roomKey)) return;
+  if (!room || agHome || together || playing || !left.has(roomKey)) return;
   reaching = 0; showReach(); say(`${shownName()} left you a light. Put your finger down to see it.`);
 }
 let feeling = false;
 async function feelTouch() {
-  if (bot && ag && ag.gift && !playing) {
-    playing = playable(ag.gift, 0.15);
-    delete ag.gift; saveAg(ag); buzz([10, 60, 10]); return showReach();
-  }
-  if (feeling || playing || together || !person || !left.has(roomKey)) return;
+  if (feeling || playing || agHome || together || !person || !left.has(roomKey)) return;
   feeling = true; say('');
   const k = `touch:${roomKey}:${person.who}`, a = await boxed([], [], [k]);
   feeling = false;
@@ -1530,7 +1523,7 @@ function agAct(next, passTurn, tell) {
   });
 }
 // True while a board is on screen
-const waiting = () => bot ? !!(ag && ag.gift) : !together && !!room && left.has(roomKey);   // they've drawn you something, and it comes before the board
+const waiting = () => !together && !!room && left.has(roomKey);   // they've drawn you something, and it comes before the board
 const boardOn = () => !!ag && !agHome && !drawing && !playing && !seeking && !waiting() && (agPlaying || !together);
 function agPrompt() {
   const el = $('trail-note');
@@ -1540,7 +1533,7 @@ function agPrompt() {
     if (el.textContent !== words + small) { el.textContent = words; const d = document.createElement('div'); d.className = 'days'; d.textContent = small; el.append(d); }
     return;
   }
-  const note = seeking ? ['Looking for a star…', 'Played by Seven'] : bot && waiting() && !playing ? [`${shownName()} drew you something`, 'Put your finger down to see it'] : null;
+  const note = seeking ? ['Looking for a star…', 'Played by Seven'] : null;
   if (note) {
     el.hidden = false;
     if (el.textContent !== note.join('')) { el.textContent = note[0]; const d = document.createElement('div'); d.className = 'days'; d.textContent = note[1]; el.append(d); }
@@ -1609,7 +1602,7 @@ function agShowAll() {
   $('stars').textContent = over ? 'Play again' : 'Play'; $('stars').classList.toggle('again', over || together);
   $('nudge').hidden = !canNudge();
   $('help').hidden = idle || agHome || !on;
-  $('skip').hidden = !drawing; $('skip').textContent = drawing && drawing.start && !drawing.preview ? 'Done' : 'Skip'; $('skip').classList.toggle('low', !!drawing && drawing.preview);
+  $('skip').hidden = !drawing || (!!drawing.start && !drawing.preview); $('skip').classList.toggle('low', !!drawing && drawing.preview);
   $('send').hidden = $('again').hidden = !drawing || !drawing.preview;
   $('retire').hidden = idle || !on || ag.phase === 'done';
   $('confirm').hidden = !(on && agMyTurn() && (ag.phase === 'place' && agDraft.length && agDraft.length === agDue()));
@@ -1619,7 +1612,6 @@ function agShowAll() {
   $('reachbar').classList.toggle('lift', together && !on && !$('stars').hidden);
   if (ag && $('reach')) $('reach').hidden = true;
   if (on) $('light').hidden = true;   // the board's own buttons use that spot
-  $('sky').hidden = !bot;
   agPrompt();
 }
 // A board from an earlier version can be waiting for you to fill the last squares. This finishes it
@@ -1631,6 +1623,7 @@ function agPlayOut() {
 }
 async function loadAg() {
   if (bot) return loadBot();
+  if (agHome) return syncGoes();   // you've left the board, so only the word under their name changes
   if (!GAMES_ON || solo || !room) return;
   const k = agKey(), a = await boxed([], [k]);
   // Whatever they've drawn for you comes first, so find out about that before showing the board
@@ -1721,7 +1714,17 @@ function startBoard(found) {
   agFirstHelp();
 }
 // Back to the contact list, with the board hidden
-function agGoHome() { if (room && ag) learnGo(room, ag); atHome = true; agHome = true; agPlaying = false; agShowAll(); showHome(); }
+// Going home really leaves the room, so they're told you've gone, their next go notifies you, and nothing draws over your first screen
+function agGoHome() {
+  if (room && ag) learnGo(room, ag);
+  atHome = true; agHome = true; agPlaying = false; agMode = '';
+  clearTimeout(again);
+  const s = ws; ws = null; if (s) s.close();
+  dropRemote(); together = false; here = ''; agLost = '';
+  store.del('ft-room'); store.set('ft-left', '1');
+  history.replaceState(null, '', location.pathname); $('manifest').href = 'manifest.json';
+  showReach(); showHome(); lookOut();
+}
 function agDown(e) {
   if (!boardOn() || !agMyTurn()) return;
   const p = { x: e.clientX, y: e.clientY };
@@ -1783,7 +1786,7 @@ $('stars').onclick = () => {
 setInterval(() => { if (GAMES_ON && (room || bot) && !solo) agShowAll(); }, 1000);
 $('nudge').onclick = sendNudge;
 $('dance').onclick = () => agGo('dance', true);
-$('skip').onclick = () => drawing && drawing.start && !drawing.preview ? checkDraw() : skipDraw();
+$('skip').onclick = skipDraw;
 $('send').onclick = sendDraw;
 $('again').onclick = startDraw;
 $('confirm').onclick = confirmMove;
@@ -1936,29 +1939,6 @@ function botDither(stones) {
   const laid = agLay(stones, open[Math.floor(Math.random() * open.length)], 'bot', theirColour);
   return laid.some(s => s.t) ? null : laid;
 }
-// What a star draws for you. Each is a few strokes: when it starts and how long it takes, in seconds, and where the finger is as u goes from 0 to 1
-const STAR_LIGHTS = [
-  [[0, 2.6, u => [Math.sin(u * TAU) * 0.8, -Math.cos(u * TAU) * 0.8]], [3, 0.25, () => [-0.28, -0.2]], [3.6, 0.25, () => [0.28, -0.2]], [4.2, 1.2, u => [-0.4 + 0.8 * u, 0.2 + 0.22 * Math.sin(u * Math.PI)]]],   // a smile
-  [[0, 4.2, u => { const a = u * TAU; return [0.052 * 16 * Math.sin(a) ** 3, -0.052 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))]; }]],   // a heart
-  [[0, 5.2, u => { const a = u * TAU * 3, r = 0.08 + 0.78 * u; return [Math.cos(a) * r, Math.sin(a) * r]; }]],   // a spiral
-  [[0, 4.4, u => { const k = Math.min(4, Math.floor(u * 5)), f = u * 5 - k, p = i => { const a = i * 2 * TAU * 2 / 5 / 2 - Math.PI / 2; return [Math.cos(a) * 0.85, Math.sin(a) * 0.85]; }, a = p(k), b = p(k + 1); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }]],   // a five-pointed star
-  [[0, 2.2, u => { const a = -2.3 + 4.6 * u; return [Math.cos(a) * -0.75, Math.sin(a) * 0.8]; }], [2.5, 1.8, u => { const a = 2.3 - 4.6 * u; return [0.42 - Math.cos(a) * 0.62 - 0.1, Math.sin(a) * 0.62 * 0.98]; }]],   // a moon
-  [[0, 1.7, u => [-0.85 + 1.7 * u, -0.3 + 0.13 * Math.sin(u * TAU * 1.5)]], [2, 1.7, u => [0.85 - 1.7 * u, 0.05 + 0.13 * Math.sin(u * TAU * 1.5)]], [4, 1.7, u => [-0.85 + 1.7 * u, 0.4 + 0.13 * Math.sin(u * TAU * 1.5)]]]   // the sea
-];
-function starLight() {
-  const size = Math.min(w * 0.36, h * 0.24) * rand(0.85, 1.1), tilt = rand(-0.14, 0.14), ox = w / 2 + rand(-0.05, 0.05) * w, oy = h * 0.46, seed = rand(0, 99);
-  return STAR_LIGHTS[Math.floor(Math.random() * STAR_LIGHTS.length)].map(([at, long, where]) => {
-    const n = Math.max(4, Math.round(long * BEAT));
-    let t = '';
-    for (let i = 0; i <= n; i++) {
-      // A hand eases in and out of a line, and is never quite steady
-      const f = i / n, u = f * f * (3 - 2 * f) * 0.5 + f * 0.5, [x, y] = where(u), shake = 0.018;
-      const px = x + shake * agNoise(i * 0.35, seed), py = y + shake * agNoise(i * 0.35, seed + 40);
-      t += tiny((ox + (px * Math.cos(tilt) - py * Math.sin(tilt)) * size) / w) + tiny((oy + (px * Math.sin(tilt) + py * Math.cos(tilt)) * size) / h);
-    }
-    return [Math.round(at * BEAT), t];
-  });
-}
 // It mulls the board over, sometimes at length, then puts its lights down one by one at an uneven pace
 function botGo() {
   if (ag && ag.phase === 'done') {
@@ -1985,10 +1965,8 @@ function botGo() {
       if (last.length < due) { ag = { ...ag, stones, last: [...last] }; agShowAll(); return light(); }
       botBusy = false; buzz(8);
       stones = agFinish(stones, me, agColour()) || stones;
-      // Now and then it leaves you a light, as a person would
-      const gift = stones.length < AG_FULL && ag.stones.length > 8 && !ag.gave && Math.random() < 0.3 ? starLight() : undefined;
       if (stones.length >= AG_FULL) return agAct({ stones, last, phase: 'done', winner: agWinner(stones) }, false);
-      ag = { ...ag, stones, last, turn: me, gave: !!gift, ...(gift ? { gift } : {}) };
+      ag = { ...ag, stones, last, turn: me };
       agShowAll(); saveAg(ag);
     }, Math.max(0, mull - (performance.now() - began))));
   };
@@ -2196,10 +2174,11 @@ function glow(n, state) {
 }
 function showHome() {
   $('home').hidden = !atHome || !taken(); $('gate').hidden = !atHome || !!taken(); $('bot').hidden = !atHome || !GAMES_ON;
+  if (atHome) $('leave').hidden = true;
   showInstall();
   if (!atHome) return;
   $('fs').style.display = taken() ? 'none' : '';
-  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Left you a light' : online.has(p.room) ? ['Here now', goWords(p.room)].filter(Boolean).join(' · ') : goWords(p.room) || (p.left ? 'Light waiting' : p.sub ? '' : 'Not connected yet'),
+  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Left you a light' : online.has(p.room) ? (goWords(p.room) ? 'Here · ' + goWords(p.room).toLowerCase() : 'Here now') : goWords(p.room) || (p.left ? 'Light waiting' : p.sub ? '' : 'Not connected yet'),
     cls: (online.has(p.room) ? 'here' : 'idle') + (left.has(p.room) ? ' left' : goes.has(p.room) && goes.get(p.room).is !== 'theirs' ? ' go' : '') })),
     ...invites.map(i => ({ i, text: i.name || 'Invited', small: 'Signalling…', cls: 'dim' }))];
   if (list.length < PLACES) list.push({ text: 'Someone new', small: '', cls: 'add' });
@@ -2602,7 +2581,7 @@ function connect() {
 // Leaving the app leaves the room, so the other phone never thinks you're there when you aren't
 document.addEventListener('visibilitychange', () => {
   if (!gl) return;
-  if (!room) { if (!document.hidden) collect(); return; }
+  if (!room || agHome) { if (!document.hidden) collect(); return; }
   clearTimeout(again);
   if (document.hidden) { const s = ws; ws = null; if (s) s.close(); dropRemote(); together = false; here = ''; showReach(); }
   else { collect(); if (!ws) { retry = 1000; connect(); } }
