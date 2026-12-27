@@ -131,6 +131,18 @@
   .row[aria-checked=true] em { background: rgb(var(--g3)); } .row[aria-checked=true] em::after { left: 23px; background: #fff4de; }
   #me-gifts { display: flex; justify-content: space-around; } #me-gifts button { background: none; border: 0; color: var(--soft); font: inherit; font-size: 16px; padding: 12px 4px; } #me-gifts button:active { opacity: .6; }
   #me-version { margin: 10px 0 0; font-size: 13px; color: #8f745e; }
+  #lesson { position: fixed; inset: 0; z-index: 5; text-align: center; animation: arrive .45s ease-out; touch-action: manipulation; }
+  body.learning :is(#leave, #fs, #trail-note, #reachbar, #label, #piece-day, #home, #bot, #install) { visibility: hidden; }
+  body.learning :is(#leave, #fs, #trail-note, #reachbar, #label, #piece-day, #home, #bot, #install) * { visibility: hidden; }
+  #lesson-words { position: absolute; left: 24px; right: 24px; top: 0; height: calc(27vh - 8px); min-height: 150px; box-sizing: border-box; padding-top: calc(44px + env(safe-area-inset-top)); display: flex; flex-direction: column; justify-content: center; align-items: center; }
+  #lesson-title { font-size: 24px; font-weight: 300; line-height: 1.2; color: var(--cream); margin: 0 0 8px; }
+  #lesson-text { font-size: 16px; line-height: 1.4; color: var(--soft); margin: 0; max-width: 340px; text-wrap: balance; }
+  #lesson-skip { right: 8px; }
+  #lesson-foot { position: absolute; left: 0; right: 0; bottom: calc(22px + env(safe-area-inset-bottom)); }
+  #lesson-next { width: 200px; margin: 0 auto; }
+  #lesson-dots { display: flex; justify-content: center; margin-bottom: 8px; }
+  #lesson-dots button { background: none; border: 0; padding: 14px 9px; } #lesson-dots button::before { content: ''; display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--soft); opacity: .35; transition: opacity .25s; } #lesson-dots button.on::before { opacity: 1; background: var(--cream); }
+  @media (max-height: 640px) { #lesson-words { padding-top: calc(30px + env(safe-area-inset-top)); } #lesson-title { font-size: 20px; margin-bottom: 4px; } #lesson-text { font-size: 14px; line-height: 1.3; } #lesson-foot { bottom: calc(10px + env(safe-area-inset-bottom)); } #lesson-dots { margin-bottom: 0; } #lesson-dots button { padding: 8px 9px; } #lesson-next { padding: 12px; } }
   #ask.soft { background: linear-gradient(rgba(0,0,0,0) 48%, rgba(0,0,0,.85) 58%); align-items: flex-end; padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
   #ask { position: fixed; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; background: #000; animation: arrive .45s ease-out; }
   @keyframes arrive { from { opacity: 0; } }
@@ -154,12 +166,6 @@
   #pay-lights i.on::before { background: radial-gradient(circle, #fff4de 0 11%, #ffc460 21%, rgba(228,123,18,.6) 40%, rgba(150,58,10,.24) 58%, rgba(57,44,35,0) 71%); }
   #ask #pay-range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
   #ask-pay:focus-within { outline: 1.5px solid rgba(var(--g1),.6); outline-offset: 2px; border-radius: 30px; }
-  #ask-how .pair { display: flex; align-items: center; justify-content: center; gap: 14px; }
-  #ask-how svg { width: min(29vw, 12vh, 118px); height: auto; display: block; overflow: visible; }
-  @media (max-height: 640px) { #ask-how svg { width: 9.5vh; } #ask-how .small { margin: 4px 0 10px; } }
-  #ask-how svg.to { width: 18px; }
-  #ask-how svg.star { display: inline-block; width: 17px; vertical-align: -2px; }
-  #ask-how .small { margin: 8px 0 20px; }
   #ask input::placeholder, #me-name::placeholder { color: #8f745e; }
 </style>
 </head>
@@ -203,11 +209,15 @@
   <button class="btn" id="me-done">Done</button>
   <p id="me-version"></p>
 </div></div>
+<div id="lesson" hidden role="dialog" aria-label="How to play Seven">
+  <div id="lesson-words" aria-live="polite"><p id="lesson-title"></p><p id="lesson-text"></p></div>
+  <button id="lesson-skip" class="corner">Skip</button>
+  <div id="lesson-foot"><div id="lesson-dots"></div><button id="lesson-next" class="btn primary"></button></div>
+</div>
 <div id="ask" hidden><div class="step">
   <p class="lead" id="ask-title"></p>
   <div class="note" id="ask-note" hidden><img src="icon-192.png?v=3" alt=""><div><b id="note-who"></b><span>They’re here now</span></div></div>
   <p class="small" id="ask-text"></p>
-  <div id="ask-how" hidden></div>
   <div id="ask-pay" hidden><div id="pay-lights" aria-hidden="true"></div><input type="range" id="pay-range" min="1" max="7" step="1" aria-label="How much to pay"></div>
   <input id="ask-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
   <button class="btn primary" id="ask-yes"></button>
@@ -905,7 +915,7 @@ async function post(data) {
 
 let onYes = null;
 function ask(title, text, yes, withName, action) {
-  $('ask-alt').hidden = true; $('ask-note').hidden = true; $('ask-how').hidden = true; $('ask-pay').hidden = true; $('ask-no').onclick = () => { $('ask').hidden = true; };
+  $('ask-alt').hidden = true; $('ask-note').hidden = true; $('ask-pay').hidden = true; $('ask-no').onclick = () => { $('ask').hidden = true; };
   $('ask-name').placeholder = 'Your name'; $('ask-name').autocomplete = 'given-name';
   $('ask-title').textContent = title; $('ask-text').textContent = text; $('ask-yes').textContent = yes;
   $('ask-name').hidden = !withName; $('ask-no').hidden = !action; $('ask-no').textContent = 'Not now'; $('ask-yes').disabled = false;
@@ -1166,6 +1176,7 @@ var agDrag = null;      // a finger on the board: { id, x0, y0, x, y, moved }
 var agDraft = [];       // the lights laid out this go but not yet confirmed: [{ x, y }]
 var agSeen = new Map(); // what each square last showed, so a light can swell in or change sides on screen
 
+let lesson = null;   // the how to play board, while it's open
 var agVis = 0, fadeMul = 1;   // how far the board has faded in, 0 to 1, and the same for whatever's being drawn now
 var agHome = false;     // the board has just been sent or cleared, so show the home sky
 var agPlaying = false;     // while you're both here: true on the board, false on the open sky where you draw together
@@ -1439,7 +1450,7 @@ function drawAg() {
   if (!ag) return;
   const g = agGeom();
   // Bright on your turn and when it's over, a little dimmer on theirs
-  const target = !boardOn() ? 0 : ag.phase === 'done' ? 1 : agMyTurn() ? 1 : 0.8;
+  const target = lesson ? 1 : !boardOn() ? 0 : ag.phase === 'done' ? 1 : agMyTurn() ? 1 : 0.8;
   agVis += (target - agVis) * 0.25;
   if (Math.abs(target - agVis) < 0.002) agVis = target;
   agSky();
@@ -1490,6 +1501,7 @@ function drawAg() {
     }
     (ag.bright || []).forEach((k, i) => { const [x, y] = k.split(',').map(Number); agDrawBright(agCentre(g, x, y), g.cell, i, agSeen.has(k)); });
     // A clock above the board: seven segments, one per day, going dark as each day passes
+    if (lesson) { fadeMul = 1; return; }
     const cx = w / 2, cy = 92, r = 17;
     const remaining = Math.min(7, Math.max(0, (ag.began + AG_MS - Date.now()) / 864e5));
     for (let d = 0; d < 7; d++) {
@@ -1613,6 +1625,7 @@ function agShowAll() {
   if (ag && $('reach')) $('reach').hidden = true;
   if (on) $('light').hidden = true;   // the board's own buttons use that spot
   agPrompt();
+  agFirstHelp();
 }
 // A board from an earlier version can be waiting for you to fill the last squares. This finishes it
 function agPlayOut() {
@@ -1649,7 +1662,6 @@ async function loadAg() {
   agShowAll();
   if (ag && ag.phase === 'shape' && ag.turn === me) return agAct({ phase: 'place', shape: null }, true);   // stopped at an earlier version's trail step
   if (agPlayOut()) return;
-  if (boardOn() && ag.phase !== 'done' && !ag.stones.some(s => s.who === me)) agFirstHelp();
 }
 function onGame(m) {
   if (!GAMES_ON || m.g !== 'outshine') return;
@@ -1661,32 +1673,101 @@ function onGame(m) {
 }
 // Boards end after seven days, whether or not anyone has moved
 setInterval(() => { if (ag && Date.now() >= ag.began + AG_MS) { ag = null; if (room) agVanished(); showReach(); } }, 60000);
-// A small three by three board for the rules, in both people's real colours. m is yours, t is theirs, M is the one you've just placed
-function agPicture(cells) {
-  const ink = (n, t) => `rgb(${rampAt(RAMPS[n], t).map(Math.round)})`, mine = agColour(), other = agTheirs(theirColour);
-  let out = '';
-  for (let i = 0; i < 16; i++) out += `<circle cx="${(i % 4) * 30 + 5}" cy="${(i >> 2) * 30 + 5}" r="1.5" fill="#fff" opacity=".6"/>`;
-  [...cells].forEach((q, i) => {
-    if (q === '.') return;
-    const n = q === 't' ? other : mine, at = `cx="${(i % 3) * 30 + 20}" cy="${((i / 3) | 0) * 30 + 20}"`;
-    out += `<circle ${at} r="12" fill="${ink(n, 0.45)}" opacity=".28"/><circle ${at} r="8" fill="${ink(n, 0.4)}"/><circle ${at} r="4" fill="${ink(n, 0.05)}"/>`;
-    if (q === 'M') out += `<circle ${at} r="13.5" fill="none" stroke="${ink(n, 0.15)}" stroke-width="1.5"/>`;
-  });
-  return `<svg viewBox="0 0 100 100" aria-hidden="true">${out}</svg>`;
+/* How to play, shown on a real board rather than told. Each step plays itself on a loop with a finger placing the lights, using
+   the game's own rules, and near the end you take a star yourself. It draws a pretend board, so nothing here touches a real game.
+   A step's plays are [seconds in, who, x, y]. */
+const LESSON = [
+  { title: 'Fill the middle row first', text: 'Take turns placing lights: two on the very first go, then three each. Once the row is full, play anywhere.', middle: true, breathe: true,
+    plays: [[1, 1, 2, 3], [1.8, 1, 3, 3], [3, 0, 4, 3], [3.4, 0, 5, 3], [3.8, 0, 6, 3], [5.2, 1, 1, 3], [6, 1, 0, 3], [7.4, 1, 2, 1]] },
+  { title: 'Turn their lights into yours', text: 'Put two of yours beside a light on its own and it joins you. Up, down, left and right count. Diagonals don’t.', from: [[0, 3, 3]],
+    plays: [[1.1, 1, 2, 3], [2.5, 1, 3, 2]] },
+  { title: 'Lights look after each other', text: 'If their light has a friend beside it, two of yours aren’t enough. You need three.', from: [[0, 3, 3], [0, 4, 3]],
+    plays: [[1, 1, 2, 3], [2, 1, 3, 2], [3.8, 1, 3, 4]] },
+  { title: 'Stars are worth three', text: 'Every other square is worth one. Take their star and the points come to you, but they can take it back.', stars: true, from: [[0, 5, 4], [1, 4, 4]],
+    plays: [[1.1, 1, 2, 2], [3, 1, 5, 5]] },
+  { title: 'Now you try', text: 'They have a star, and you’ve one light beside it. Tap a square next to theirs to take it.', stars: true, from: [[0, 5, 4], [1, 4, 4]], plays: [], taps: true },
+  { title: 'The most points wins', text: 'It ends when the board is full. Whoever goes second starts two ahead, to keep it fair. You have seven days, so take your time.', stars: true, full: true, plays: [] },
+];
+const LESSON_STARS = ['2,2', '5,1', '0,1', '5,4', '1,5', '3,6', '6,6'];
+const LESSON_END = ['1111000', '1110000', '1111001', '1111011', '0111111', '0011110', '0011100'];
+function startLesson() {
+  if (lesson) return;
+  $('lesson-dots').replaceChildren(...LESSON.map((st, i) => {
+    const b = document.createElement('button');
+    b.setAttribute('aria-label', `Step ${i + 1}: ${st.title}`); b.onclick = () => lessonStep(i);
+    return b;
+  }));
+  lesson = { vis: 0, gone: [] }; agDrag = null;
+  $('lesson').hidden = false; document.body.classList.add('learning');
+  lessonStep(0);
 }
-function agHelp() {
-  ask('How to play Seven', 'Place three lights each go, two on the very first. Fill the middle row first, then play anywhere.', 'Got it', false, null);
-  const pair = (a, b, words) => `<div class="pair">${agPicture(a)}<svg class="to" viewBox="0 0 18 12" aria-hidden="true"><path d="M1 6h15M11 1l5 5-5 5" fill="none" stroke="#c9a27c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${agPicture(b)}</div><p class="small">${words}</p>`;
-  $('ask-how').innerHTML = pair('.m..t....', '.m..mM...', 'Two of yours beside a lone light turn it to your side. Diagonals don’t count.')
-    + pair('.m.tt....', '.m.ttM...', 'If it has one of its own beside it, two aren’t enough. You need three.')
-    + '<p class="small"><svg class="star" viewBox="-10 -10 20 20" role="img" aria-label="Star"><path d="M0-9L1.8-1.8 9 0 1.8 1.8 0 9-1.8 1.8-9 0-1.8-1.8z" fill="#fff5e8"/></svg> Bright squares count as three. Whoever goes second starts two ahead. When the board is full, the higher score wins.</p>';
-  if (bot) $('ask-how').lastElementChild.append(' Stars are played by Seven, for when your people are away.');
-  $('ask-how').hidden = false;
+function lessonStep(i) {
+  const st = LESSON[i];
+  // The other side's colour, which has to look different from yours
+  const them = [theirColour, ...COLOURS.keys()].find(n => Number.isInteger(n) && n !== agColour() && n !== myColour);
+  Object.assign(lesson, { i, them, tapped: null, seen: new Map(), gone: [], count: -1 });
+  lessonBegin();
+  lessonWords(st.title, st.text);
+  [...$('lesson-dots').children].forEach((d, k) => { d.classList.toggle('on', k === i); if (k === i) d.setAttribute('aria-current', 'step'); else d.removeAttribute('aria-current'); });
+  $('lesson-next').textContent = i === LESSON.length - 1 ? 'Got it' : 'Next';
+  $('lesson-skip').hidden = i === LESSON.length - 1;
 }
-// The rules show themselves once on each phone
+function lessonWords(title, text) { $('lesson-title').textContent = title; $('lesson-text').textContent = text; }
+const lessonLight = ([mine, x, y]) => ({ x, y, c: mine ? agColour() : lesson.them, who: mine ? me : 'them' });
+function lessonBegin() {
+  const st = LESSON[lesson.i];
+  lesson.at = T; lesson.count = 0;
+  lesson.ag = { g: 'outshine', began: Date.now(), starter: me, turn: 'them', phase: 'place', stones: (st.from || []).map(lessonLight), last: [], bright: st.stars ? LESSON_STARS : [], head: 0, middle: !!st.middle };
+}
+const lessonLay = (mine, x, y) => { const q = lessonLight([mine, x, y]); lesson.ag.stones = agLay(lesson.ag.stones.map(({ t, ...o }) => o), q, q.who, q.c); };
+function endLesson() {
+  lesson = null; store.set('ft-outshine-seen3', '1');
+  $('lesson').hidden = true; document.body.classList.remove('learning');
+  agSeen = new Map(); agShowAll();
+}
+function drawLesson() {
+  const st = LESSON[lesson.i], end = st.plays.length ? st.plays[st.plays.length - 1][0] : 0, now = T - lesson.at;
+  if (end && now > end + 3.2) lessonBegin();   // round again
+  const at = T - lesson.at;
+  while (lesson.count < st.plays.length && st.plays[lesson.count][0] <= at) lessonLay(...st.plays[lesson.count++].slice(1));
+  // The last step fills a whole board, light by light
+  if (st.full) while (lesson.count < AG_FULL && at > 0.3 + lesson.count * 0.045) {
+    const k = lesson.count++ * 18 % AG_FULL, x = k % AG_N, y = (k / AG_N) | 0;
+    lesson.ag.stones = [...lesson.ag.stones, lessonLight([+LESSON_END[y][x], x, y])];
+  }
+  const next = st.plays[lesson.count];
+  lesson.ag.turn = st.breathe && next && next[1] ? me : 'them';   // the squares you can play breathe on your go
+  // The real board is put aside while this one is drawn, and put straight back
+  const kept = [ag, agDraft, agSeen, agGone, agVis];
+  try { ag = lesson.ag; agDraft = []; agSeen = lesson.seen; agGone = lesson.gone; agVis = lesson.vis; drawAg(); }
+  finally { lesson.seen = agSeen; lesson.gone = agGone; lesson.vis = agVis; [ag, agDraft, agSeen, agGone, agVis] = kept; }
+  lessonFinger(st, at);
+}
+// A fingertip that glides to each square you play, presses, and moves on
+function lessonFinger(st, at) {
+  const mine = st.plays.filter(p => p[1]), k = mine.findIndex(p => p[0] + 0.35 > at), g = agGeom();
+  if (k < 0) return;
+  const [when, , x, y] = mine[k], to = agCentre(g, x, y), was = k && when - mine[k - 1][0] < 2.2 ? agCentre(g, mine[k - 1][2], mine[k - 1][3]) : { x: to.x + g.cell * 0.9, y: to.y + g.cell * 1.5 };
+  const f = clamp((at - when + 0.75) / 0.6, 0, 1), ease = f * f * (3 - 2 * f), press = clamp(1 - Math.abs(at - when) / 0.16, 0, 1);
+  if (!f && was.y > to.y + g.cell) return;
+  const px = was.x + (to.x - was.x) * ease, py = was.y + (to.y - was.y) * ease, a = Math.min(1, f * 4 + (k ? 1 : 0)) * clamp((when + 0.35 - at) / 0.2, 0, 1);
+  stamp(CREAM, px, py, g.cell * (0.62 - 0.2 * press), 0.55 * a, HALO);
+  stamp(CREAM, px, py, g.cell * 0.34, 0.35 * a);
+}
+$('lesson-next').onclick = () => lesson.i === LESSON.length - 1 ? endLesson() : lessonStep(lesson.i + 1);
+$('lesson-skip').onclick = endLesson;
+$('lesson').addEventListener('click', e => {
+  if (!lesson || !LESSON[lesson.i].taps || lesson.tapped || e.target.closest('button')) return;
+  const q = agSquareAt(e.clientX, e.clientY);
+  if (!q || agAt(lesson.ag.stones, q.x, q.y)) return;
+  if (Math.abs(q.x - 5) + Math.abs(q.y - 4) !== 1) return lessonWords('Not quite', 'Pick a square touching their light: above it, below it, or to its right.');
+  lesson.tapped = q; lessonLay(1, q.x, q.y); buzz([10, 60, 10]);
+  lessonWords('You took it', 'That’s three points to you. A light you turn can help turn the next one too, so one good move can spread.');
+});
+// It shows itself once on each phone, when you're about to play for the first time
 function agFirstHelp() {
-  if (store.get('ft-outshine-seen3') || !$('ask').hidden) return;
-  store.set('ft-outshine-seen3', '1'); agHelp();
+  if (lesson || store.get('ft-outshine-seen3') || !$('ask').hidden || !boardOn() || ag.phase === 'done' || ag.stones.some(o => o.who === me)) return;
+  startLesson();
 }
 // Starts an empty board. Whoever starts opens with two lights
 function startBoard(found) {
@@ -1711,7 +1792,6 @@ function startBoard(found) {
     ag = was; agShowAll(); say('Couldn’t start the board. Check your connection and try again.', 4);
   });
   agShowAll();
-  agFirstHelp();
 }
 // Back to the contact list, with the board hidden
 // Going home really leaves the room, so they're told you've gone, their next go notifies you, and nothing draws over your first screen
@@ -1790,7 +1870,7 @@ $('skip').onclick = skipDraw;
 $('send').onclick = sendDraw;
 $('again').onclick = startDraw;
 $('confirm').onclick = confirmMove;
-$('help').onclick = agHelp;
+$('help').onclick = startLesson;
 $('retire').onclick = () => {
   if (!ag) return;
   if (bot) return ask('Give up this board?', `${shownName()} wins this one, and the board is cleared.`, 'Give up', false, () => { botLevel(false); store.del('ft-bot'); location.href = location.pathname; });
@@ -1857,7 +1937,7 @@ function loadBot() {
   // A board from before the middle row rule gives way to a new one, unless it's already finished
   if (!d || !Array.isArray(d.stones) || d.began + AG_MS <= Date.now() || (!d.middle && d.phase !== 'done')) return startBoard();
   meetBot(d.name); ag = d;
-  agShowAll(); agFirstHelp();
+  agShowAll();
   if (!agPlayOut()) botGo();
 }
 // Whose light number n is, counting from 0: two for whoever opens, then three each. 0 is the opener
@@ -2667,7 +2747,7 @@ function frame(now) {
   vn = tn = 0;
   for (const m of comets.values()) drawComet(m);
   drawPiece();
-  drawAg();
+  if (lesson) drawLesson(); else drawAg();
   if (drawing && !drawing.preview) drawSeconds();
   if (!atHome) updateChords(dt); else drawKin();
   drawThreads(); drawEmbers(T);
