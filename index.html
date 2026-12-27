@@ -56,7 +56,7 @@
   .plus { position: fixed; z-index: 1; width: 60px; margin: -14px 0 0 -30px; text-align: center; font-size: 24px; font-weight: 500; line-height: 28px; text-shadow: 0 0 6px #000, 0 0 12px #000; pointer-events: none; animation: plus 1.5s ease-out both; }
   @keyframes plus { 0% { opacity: 0; transform: translateY(-8px) scale(.6); } 18% { opacity: 1; transform: translateY(-26px) scale(1.1); } 60% { opacity: 1; transform: translateY(-34px); } 100% { opacity: 0; transform: translateY(-46px); } }
   @media (prefers-reduced-motion: reduce) { .plus { animation-name: plus-still; } @keyframes plus-still { 0%, 70% { opacity: 1; transform: translateY(-30px); } 100% { opacity: 0; transform: translateY(-30px); } } }
-  #trail-note .days { font-size: 14px; opacity: .6; margin-top: 6px; letter-spacing: .03em; }
+  #trail-note .days { padding: 0 20px; font-size: 14px; opacity: .6; margin-top: 6px; letter-spacing: .03em; }
   #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
@@ -807,7 +807,8 @@ if (person && paint(person.colour) !== null) theirColour = person.colour;
 const myName = () => store.get('ft-name') || (lamp && lamp.name) || '';
 let went = false, here = '', reaching = 0;                 // here = who is in the room right now
 const nameOf = p => p.called || p.name;   // your own name for someone wins over the one they gave
-const shownName = () => (person && nameOf(person)) || 'them';
+const invitedName = () => (invites.find(i => i.room && i.room === room) || {}).name || '';   // before they've joined
+const shownName = () => (person && nameOf(person)) || invitedName() || 'them';
 
 function giveLamp() {
   if (!lamp || !here) return;
@@ -1580,8 +1581,12 @@ function agPrompt() {
   else small = !mine ? bot ? `${who} is thinking…` : !ag.stones.length ? `${who} goes first this time` : `Waiting for ${who}’s go` : left ? `Your go · ${left} ${left === 1 ? 'light' : 'lights'}${agDraft.length ? ' left' : ''}` : 'Happy with that?';
   const days = Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5));
   const won = bot ? null : agTally(), games = won && (won[me] || won[agOther()]) ? `Games won · You ${won[me]} · ${who} ${won[agOther()] || 0}` : '';
-  const lines = ag.phase === 'done' ? [score, games] : !ag.stones.length && games ? [games] : [`${score} · ${days} ${days === 1 ? 'day' : 'days'} left`];
-  if (agLastEnd && ag.phase !== 'done') lines.push(agLastEnd);
+  // While you're setting up an invite there's no score yet, so it says where these lights are going instead
+  const setUp = !bot && ag.phase !== 'done' && inviteSetUp(), to = setUp && invitedName().length <= 12 ? invitedName() : '';   // a long name wouldn't fit a small phone
+  if (setUp) small = !mine ? 'Ready to send' : !left ? 'Happy with that?' : agDraft.length ? `${left} more ${left === 1 ? 'light' : 'lights'}` : `Place your first ${left} lights`;
+  const lines = setUp ? [mine && left ? `They’ll be sent ${to ? `to ${to} ` : ''}with your invite` : `${mine ? 'Tap ✓, then send' : 'Now send'} ${to ? `${to} ` : ''}your invite`]
+    : ag.phase === 'done' ? [score, games] : !ag.stones.length && games ? [games] : [`${score} · ${days} ${days === 1 ? 'day' : 'days'} left`];
+  if (agLastEnd && ag.phase !== 'done' && !setUp) lines.push(agLastEnd);
   if (el.textContent === small + lines.join('')) return;   // checked every second, so only touch it when something changed
   el.textContent = small;
   for (const words of lines.filter(Boolean)) {
