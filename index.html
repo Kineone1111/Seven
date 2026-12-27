@@ -56,12 +56,14 @@
   .plus { position: fixed; z-index: 1; width: 60px; margin: -14px 0 0 -30px; text-align: center; font-size: 24px; font-weight: 500; line-height: 28px; text-shadow: 0 0 6px #000, 0 0 12px #000; pointer-events: none; animation: plus 1.5s ease-out both; }
   @keyframes plus { 0% { opacity: 0; transform: translateY(-8px) scale(.6); } 18% { opacity: 1; transform: translateY(-26px) scale(1.1); } 60% { opacity: 1; transform: translateY(-34px); } 100% { opacity: 0; transform: translateY(-46px); } }
   @media (prefers-reduced-motion: reduce) { .plus { animation-name: plus-still; } @keyframes plus-still { 0%, 70% { opacity: 1; transform: translateY(-30px); } 100% { opacity: 0; transform: translateY(-30px); } } }
+  /* True: about 9,000 stars are bright enough to see, and half of them are above you at any time */
+  #sky { position: fixed; bottom: calc(9px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 13px; color: var(--soft); opacity: .6; pointer-events: none; }
   #trail-note .days { font-size: 14px; opacity: .6; margin-top: 6px; letter-spacing: .03em; }
   #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
   [hidden] { display: none !important; }
-  #label { position: fixed; top: calc(60px + env(safe-area-inset-top)); left: 24px; right: 24px; text-align: center; z-index: 2;
+  #label { position: fixed; top: calc(47px + env(safe-area-inset-top)); left: 24px; right: 24px; text-align: center; z-index: 2;
     color: #c9a27c; font-size: 15px; pointer-events: none; opacity: 0; transition: opacity 1s; }
   #label.on { opacity: 1; }
   .corner { position: fixed; top: calc(10px + env(safe-area-inset-top)); z-index: 2; background: none; border: 0; color: var(--soft);
@@ -159,6 +161,7 @@
 <div id="piece-day" hidden></div>
 <div id="trail-note" hidden aria-live="polite"></div>
 <div id="label" role="status"></div>
+<div id="sky" hidden>✦ About 4,500 stars above you tonight</div>
 <button id="leave" class="corner" hidden>Back</button>
 <button id="fs" class="corner" hidden>Full screen</button>
 <div id="solo" hidden>Their fingers
@@ -179,7 +182,7 @@
 <div id="home" hidden>
   <div id="orbs"></div>
 </div>
-<button id="bot" class="corner" hidden aria-label="Play against the computer"></button>
+<button id="bot" class="corner" hidden aria-label="Play a star"></button>
 <div id="install" hidden><img src="icon-192.png?v=3" alt=""><span id="install-text"></span><button id="install-yes"></button><button id="install-no" aria-label="Not now">×</button></div>
 <div id="me" hidden role="dialog" aria-label="Your profile"><div class="step">
   <i id="me-light"></i>
@@ -1001,6 +1004,10 @@ function offerTouch() {
 }
 let feeling = false;
 async function feelTouch() {
+  if (bot && ag && ag.gift && !playing) {
+    playing = playable(ag.gift, 0.15);
+    delete ag.gift; saveAg(ag); buzz([10, 60, 10]); return showReach();
+  }
   if (feeling || playing || together || !person || !left.has(roomKey)) return;
   feeling = true; say('');
   const k = `touch:${roomKey}:${person.who}`, a = await boxed([], [], [k]);
@@ -1127,6 +1134,7 @@ function carryKeep() {
    If they aren't here, you can then draw them a light. A board lasts seven days. */
 var GAMES_ON = true;
 var ag = null;          // { g: 'outshine', began, starter, turn, phase: 'place'|'done', stones: [{ x, y, c, who, t }], last: ['x,y'], bright: ['x,y'], head: points whoever goes second starts with, tally: { who: games won }, before: how the last board ended, middle: true if the middle row comes first, shape: { c, p, at } | null, winner, lastAt }
+var agGone = [];        // lights just taken back, shrinking away
 var agDrag = null;      // a finger on the board: { id, x0, y0, x, y, moved }
 var agDraft = [];       // the lights laid out this go but not yet confirmed: [{ x, y }]
 var agSeen = new Map(); // what each square last showed, so a light can swell in or change sides on screen
@@ -1389,6 +1397,9 @@ function drawAg() {
       }
       now.colour = colour; now.c = agCentre(g, s.x, s.y); agSeen.set(k, now);
     }
+    for (const [k, o] of old) if (!agSeen.has(k) && old.shown && o.c && T >= o.at) agGone.push({ c: o.c, colour: o.colour, mine: o.who === me, at: T });
+    agGone = agGone.filter(o => T - o.at < 0.25);
+    for (const o of agGone) agDrawStone(o.c, g.cell * (1 - (T - o.at) / 0.25), o.colour, o.mine, 0);
     agLinks(on, g.cell);
     for (const [k, now] of agSeen) {
       const { c, colour } = now, mine = now.who === me, age = T - now.at;
@@ -1439,8 +1450,8 @@ function agAct(next, passTurn) {
   });
 }
 // True while a board is on screen
-const waiting = () => !together && !!room && left.has(roomKey);   // they've drawn you something, and it comes before the board
-const boardOn = () => !!ag && !agHome && !drawing && !playing && !waiting() && (agPlaying || !together);
+const waiting = () => bot ? !!(ag && ag.gift) : !together && !!room && left.has(roomKey);   // they've drawn you something, and it comes before the board
+const boardOn = () => !!ag && !agHome && !drawing && !playing && !seeking && !waiting() && (agPlaying || !together);
 function agPrompt() {
   const el = $('trail-note');
   if (drawing) {
@@ -1449,10 +1460,16 @@ function agPrompt() {
     if (el.textContent !== words + small) { el.textContent = words; const d = document.createElement('div'); d.className = 'days'; d.textContent = small; el.append(d); }
     return;
   }
+  const note = seeking ? ['Looking for a star…', 'Played by Seven'] : bot && waiting() && !playing ? [`${shownName()} drew you something`, 'Put your finger down to see it'] : null;
+  if (note) {
+    el.hidden = false;
+    if (el.textContent !== note.join('')) { el.textContent = note[0]; const d = document.createElement('div'); d.className = 'days'; d.textContent = note[1]; el.append(d); }
+    return;
+  }
   if (el.hidden = !boardOn()) return;
   // Whose move it is, with the score and days left under it
   const who = shownName(), mine = agMyTurn();
-  const left = agDue() - agDraft.length, p = agScore(agView()), score = `You ${p.mine} · ${bot ? 'Bot' : who} ${p.theirs}`;
+  const left = agDue() - agDraft.length, p = agScore(agView()), score = bot ? `You ${p.mine} – ${p.theirs} ${who}` : `You ${p.mine} · ${who} ${p.theirs}`;
   let small;
   if (ag.phase === 'done') small = ag.winner === me ? 'You won' : `${who} won`;
   else small = !mine ? bot ? `${who} is thinking…` : !ag.stones.length ? `${who} goes first this time` : `Waiting for ${who}’s move` : left ? `Your move · ${left} ${left === 1 ? 'light' : 'lights'}${agDraft.length ? ' left' : ''}` : 'Happy with that?';
@@ -1493,7 +1510,7 @@ function agShowAll() {
   const idle = !GAMES_ON || !(room || bot) || solo;
   // A new board can start once the last one has finished or nothing is open
   const on = boardOn(), over = on && ag.phase === 'done';   // a finished board always offers another
-  $('stars').hidden = !agLoaded || idle || agHome || !!drawing || !!playing || (over ? false : together ? agPlaying : !!ag && ag.phase !== 'done');
+  $('stars').hidden = !agLoaded || idle || agHome || !!drawing || !!playing || !!seeking || waiting() || (over ? false : together ? agPlaying : !!ag && ag.phase !== 'done');
   $('stars').textContent = over ? 'Play again' : 'Play'; $('stars').classList.toggle('again', over || together);
   $('help').hidden = idle || agHome || !on;
   $('skip').hidden = !drawing; $('skip').textContent = drawing && drawing.start && !drawing.preview ? 'Done' : 'Skip'; $('skip').classList.toggle('low', !!drawing && drawing.preview);
@@ -1506,6 +1523,7 @@ function agShowAll() {
   $('reachbar').classList.toggle('lift', together && !on && !$('stars').hidden);
   if (ag && $('reach')) $('reach').hidden = true;
   if (on) $('light').hidden = true;   // the board's own buttons use that spot
+  $('sky').hidden = !bot;
   agPrompt();
 }
 // A board from an earlier version can be waiting for you to fill the last squares. This finishes it
@@ -1571,6 +1589,7 @@ function agHelp() {
   $('ask-how').innerHTML = pair('.m..t....', '.m..mM...', 'Two of yours beside a lone light turn it to your side. Diagonals don’t count.')
     + pair('.m.tt....', '.m.ttM...', 'If it has one of its own beside it, two aren’t enough. You need three.')
     + '<p class="small"><svg class="star" viewBox="-10 -10 20 20" role="img" aria-label="Star"><path d="M0-9L1.8-1.8 9 0 1.8 1.8 0 9-1.8 1.8-9 0-1.8-1.8z" fill="#fff5e8"/></svg> Bright squares count as three. Whoever goes second starts two ahead. When the board is full, the higher score wins.</p>';
+  if (bot) $('ask-how').lastElementChild.append(' Stars are played by Seven, for when your people are away.');
   $('ask-how').hidden = false;
 }
 // The rules show themselves once on each phone
@@ -1579,15 +1598,16 @@ function agFirstHelp() {
   store.set('ft-outshine-seen3', '1'); agHelp();
 }
 // Starts an empty board. Whoever starts opens with two lights
-function startBoard() {
+function startBoard(found) {
   if (!GAMES_ON || !(room || bot) || solo || (ag && ag.phase !== 'done')) return;
+  if (bot && !found) return seeking ? undefined : seekStar(() => startBoard(true));
   agPlaying = true; agMode = 'play';
   // You open the first board, then it's whoever didn't open the last one, whichever of you asks for another
   const was = ag, opens = was && was.starter === me && agOther() || me, p = was && agScore(was.stones);
   if (bot) meetBot();
   ag = { g: 'outshine', began: Date.now(), starter: opens, turn: opens, ...(bot ? { name: person.name } : {}), phase: 'place', stones: [], last: [], bright: agPickBright(), head: AG_HEAD, middle: true, shape: null,
     ...(bot ? {} : { tally: agTally() }), ...(was && !bot ? { before: { began: was.began, winner: was.winner, points: [p.mine, p.theirs] } } : {}) };
-  agDraft = []; agSeen = new Map(); agVis = 0; agHome = false;
+  agDraft = []; agSeen = new Map(); agGone = []; agVis = 0; agHome = false;
   saveAg(ag).then(res => {
     if (res === 'ok') {
       if (bot) return botGo();
@@ -1679,10 +1699,36 @@ $('retire').onclick = () => {
   });
 };
 
-/* ---------- Playing the computer ----------
-   Each board is against a new one, named after a real star in the astronomers' catalogues. It plays the rest of the game
+/* ---------- Playing a star ----------
+   Each board is against a new one, played by the computer and named after a real star in the astronomers' catalogues. It plays the rest of the game
    out many times in its head from every square, and picks the square that wins most often. It gets sharper each time you
    win and eases off when you lose. The board is kept on this phone only. */
+let seeking = null;     // { start, for, colour }: looking for a star to play
+function seekStar(then) {
+  const o = seeking = { start: T, for: rand(2, 6), colour: (myColour + 4) % 7 };
+  showReach();
+  setTimeout(() => {
+    if (seeking !== o) return;
+    seeking = null;
+    for (const k of [...comets.keys()]) if (k.startsWith('Rseek')) release(k);
+    bloom(w / 2, h * 0.47, 40, 170, o.colour); buzz(8);
+    then(); say(`${shownName()} is here`, 3);
+  }, o.for * 1000);
+}
+// A few lights drift by, each in its own time, until one turns towards you and settles
+function drawSeek() {
+  const t = T - seeking.start, end = seeking.for - 1.1;
+  for (let i = 0; i < 4; i++) {
+    const key = 'Rseek' + i, at = i * 0.55, u = (t - at) / 1.9, side = i % 2 ? 1 : -1;
+    if (u < 0 || u > 1 || at + 1.9 > end + 0.6) { release(key); continue; }
+    const x = w * (0.5 + side * (u * 1.24 - 0.62)), y = h * (0.3 + 0.13 * i + 0.05 * Math.sin(u * 5 + i));
+    const m = comets.get(key);
+    if (m) { m.tx = x; m.ty = y; } else { touch(key, x, y, (myColour + 1 + i * 2) % 7); comets.get(key).size = 0.4; }
+  }
+  if (t < end) return;
+  const u = clamp((t - end) / 1, 0, 1), e = 1 - (1 - u) ** 3, x = w * (1.05 - 0.55 * e), y = h * (0.2 + 0.27 * e) + Math.sin(e * 3.1) * 40, m = comets.get('RseekStar');
+  if (m) { m.tx = x; m.ty = y; } else { touch('RseekStar', x, y, seeking.colour); comets.get('RseekStar').size = 0.8; }
+}
 const BOT_NAMES = ['HD 189733', 'HD 209458', 'HD 40307', 'HD 10180', 'HD 69830', 'HR 8799', 'HIP 13044', 'GJ 1214', 'GJ 667C', 'LHS 1140', 'LHS 3844', 'LP 890-9', 'TOI-700', 'TOI-1452', 'K2-18', 'K2-141', 'TRAPPIST-1', 'WASP-12', 'WASP-76', 'HAT-P-7', 'Kepler-186', 'Kepler-452', 'Kepler-90', 'CoRoT-7', 'Wolf 359', 'Ross 128', 'Luyten 726-8', 'Gliese 436', 'Gliese 581', 'BD+20 307'];
 var botBusy = false;
 function meetBot(name) {
@@ -1777,6 +1823,36 @@ function botThink(stones, done) {
   };
   burst();
 }
+// A light it might have placed: somewhere quiet, that wouldn't turn anything or land on a bright square
+function botDither(stones) {
+  const open = agOpen(stones).filter(q => !(ag.bright || []).includes(q.x + ',' + q.y));
+  if (open.length < 3) return null;
+  const laid = agLay(stones, open[Math.floor(Math.random() * open.length)], 'bot', theirColour);
+  return laid.some(s => s.t) ? null : laid;
+}
+// What a star draws for you. Each is a few strokes: when it starts and how long it takes, in seconds, and where the finger is as u goes from 0 to 1
+const STAR_LIGHTS = [
+  [[0, 2.6, u => [Math.sin(u * TAU) * 0.8, -Math.cos(u * TAU) * 0.8]], [3, 0.25, () => [-0.28, -0.2]], [3.6, 0.25, () => [0.28, -0.2]], [4.2, 1.2, u => [-0.4 + 0.8 * u, 0.2 + 0.22 * Math.sin(u * Math.PI)]]],   // a smile
+  [[0, 4.2, u => { const a = u * TAU; return [0.052 * 16 * Math.sin(a) ** 3, -0.052 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a))]; }]],   // a heart
+  [[0, 5.2, u => { const a = u * TAU * 3, r = 0.08 + 0.78 * u; return [Math.cos(a) * r, Math.sin(a) * r]; }]],   // a spiral
+  [[0, 4.4, u => { const k = Math.min(4, Math.floor(u * 5)), f = u * 5 - k, p = i => { const a = i * 2 * TAU * 2 / 5 / 2 - Math.PI / 2; return [Math.cos(a) * 0.85, Math.sin(a) * 0.85]; }, a = p(k), b = p(k + 1); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }]],   // a five-pointed star
+  [[0, 2.2, u => { const a = -2.3 + 4.6 * u; return [Math.cos(a) * -0.75, Math.sin(a) * 0.8]; }], [2.5, 1.8, u => { const a = 2.3 - 4.6 * u; return [0.42 - Math.cos(a) * 0.62 - 0.1, Math.sin(a) * 0.62 * 0.98]; }]],   // a moon
+  [[0, 1.7, u => [-0.85 + 1.7 * u, -0.3 + 0.13 * Math.sin(u * TAU * 1.5)]], [2, 1.7, u => [0.85 - 1.7 * u, 0.05 + 0.13 * Math.sin(u * TAU * 1.5)]], [4, 1.7, u => [-0.85 + 1.7 * u, 0.4 + 0.13 * Math.sin(u * TAU * 1.5)]]]   // the sea
+];
+function starLight() {
+  const size = Math.min(w * 0.36, h * 0.24) * rand(0.85, 1.1), tilt = rand(-0.14, 0.14), ox = w / 2 + rand(-0.05, 0.05) * w, oy = h * 0.46, seed = rand(0, 99);
+  return STAR_LIGHTS[Math.floor(Math.random() * STAR_LIGHTS.length)].map(([at, long, where]) => {
+    const n = Math.max(4, Math.round(long * BEAT));
+    let t = '';
+    for (let i = 0; i <= n; i++) {
+      // A hand eases in and out of a line, and is never quite steady
+      const f = i / n, u = f * f * (3 - 2 * f) * 0.5 + f * 0.5, [x, y] = where(u), shake = 0.018;
+      const px = x + shake * agNoise(i * 0.35, seed), py = y + shake * agNoise(i * 0.35, seed + 40);
+      t += tiny((ox + (px * Math.cos(tilt) - py * Math.sin(tilt)) * size) / w) + tiny((oy + (px * Math.sin(tilt) + py * Math.cos(tilt)) * size) / h);
+    }
+    return [Math.round(at * BEAT), t];
+  });
+}
 // It mulls the board over, sometimes at length, then puts its lights down one by one at an uneven pace
 function botGo() {
   if (ag && ag.phase === 'done') {
@@ -1789,15 +1865,24 @@ function botGo() {
   botBusy = true;
   const due = agDue(), last = [];
   let stones = ag.stones.map(({ t, ...s }) => s);
-  const light = () => {
-    const began = performance.now(), mull = last.length ? rand(500, 2300) : Math.random() < 0.15 ? rand(5500, 8500) : rand(1400, 4800);
+  const light = sure => {
+    // Sometimes it puts a light down, thinks better of it and takes it back
+    const maybe = !sure && Math.random() < 0.28 ? botDither(stones) : null;
+    if (maybe) return setTimeout(() => {
+      const was = ag;
+      ag = { ...ag, stones: maybe }; agShowAll();
+      setTimeout(() => { ag = was; agShowAll(); setTimeout(() => light(true), rand(400, 900)); }, rand(600, 1100));
+    }, rand(700, 1900));
+    const began = performance.now(), mull = sure ? rand(200, 700) : last.length ? rand(500, 2000) : Math.random() < 0.15 ? rand(5500, 8500) : rand(1400, 4800);
     botThink(stones, sq => setTimeout(() => {
       stones = agLay(stones.map(({ t, ...s }) => s), sq, 'bot', theirColour); last.push(sq.x + ',' + sq.y);
       if (last.length < due) { ag = { ...ag, stones, last: [...last] }; agShowAll(); return light(); }
       botBusy = false; buzz(8);
       stones = agFinish(stones, me, agColour()) || stones;
+      // Now and then it leaves you a light, as a person would
+      const gift = stones.length < AG_FULL && ag.stones.length > 8 && !ag.gave && Math.random() < 0.3 ? starLight() : undefined;
       if (stones.length >= AG_FULL) return agAct({ stones, last, phase: 'done', winner: agWinner(stones) }, false);
-      ag = { ...ag, stones, last, turn: me };
+      ag = { ...ag, stones, last, turn: me, gave: !!gift, ...(gift ? { gift } : {}) };
       agShowAll(); saveAg(ag);
     }, Math.max(0, mull - (performance.now() - began))));
   };
@@ -2478,6 +2563,7 @@ function frame(now) {
   if (carrying) carryKeep();
   if (playing) playTouch();
   if (drawing) keepDraw();
+  if (seeking) drawSeek();
   weather(dt);
   updateComets(dt);
   for (owed = Math.min(owed + dt, 0.034); owed >= 0.0155; owed -= 1 / 60) stepSmoke(1 / 60);
