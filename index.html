@@ -1047,7 +1047,7 @@ function carryKeep() {
    because going first is an advantage. When the board is full, the higher score wins; the points add up to 65, so nobody draws. You lay out the whole go, see what it turns, then confirm it once.
    After that you can leave a light trail, which plays for seven seconds. A board lasts seven days. */
 var GAMES_ON = true;
-var ag = null;          // { g: 'outshine', began, starter, turn, phase: 'place'|'shape'|'done', stones: [{ x, y, c, who, t }], last: ['x,y'], bright: ['x,y'], head: points whoever goes second starts with, middle: true if the middle row comes first, shape: { c, p, at } | null, winner, lastAt }
+var ag = null;          // { g: 'outshine', began, starter, turn, phase: 'place'|'shape'|'done', stones: [{ x, y, c, who, t }], last: ['x,y'], bright: ['x,y'], head: points whoever goes second starts with, tally: { who: games won }, before: how the last board ended, middle: true if the middle row comes first, shape: { c, p, at } | null, winner, lastAt }
 var agDrag = null;      // a finger on the board: { id, x0, y0, x, y, moved, path, t0 }
 var agDraft = [];        // the lights laid out this go but not yet confirmed: [{ x, y }]
 var agSeen = new Map(); // what each square last showed, so a light can swell in or change sides on screen
@@ -1062,7 +1062,7 @@ var agShapeSig = '';   // the last trail from the other person that we've seen
 var agHomeAt = -10;   // when the board last went home, so a submitted trail can fade out quickly
 const AG_MS = 7 * 864e5, AG_TRAIL_MS = 7000, AG_TRAIL_MAX = 120, AG_N = 7, AG_FULL = AG_N * AG_N, AG_GO = 3, AG_OPENING = 2, AG_BRIGHT = 7, AG_WORTH = 3, AG_HEAD = 2, AG_MID = 3;
 const agKey = () => ('game:' + roomKey + ':outshine').padEnd(26, '.');
-const agNotify = () => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, game: 'outshine' }); }).catch(() => {});
+const agNotify = (game = 'outshine') => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, game }); }).catch(() => {});
 // Saves the board. Resolves to 'ok', 'stale' (the other person got there first, so nothing was written) or 'failed'
 async function saveAg(full) {
   if (bot) { full.v = (full.v || 0) + 1; store.set('ft-bot', JSON.stringify(full)); return 'ok'; }
@@ -1092,9 +1092,36 @@ function agPalette() {
 }
 function agColour() { const pal = agPalette(); return pal[pal.length - 1]; }
 // Winning on this device unlocks a colour once per board, and celebrates it
+/* The two of you have a running tally. Every board carries it, { person: games won }, as it stood before that board, and both
+   phones keep the highest they've seen. So it never counts a game twice, and still adds up if one of you missed the ending. */
+const agGames = n => Number.isInteger(n) && n > 0 ? Math.min(n, 9999) : 0;
+function agTally() {
+  const key = 'ft-tally-' + room, kept = read(store.get(key) || '') || {}, them = agOther(), now = { [me]: agGames(kept[me]) };
+  if (them) now[them] = agGames(kept[them]);
+  if (ag) for (const id of Object.keys(now)) now[id] = Math.max(now[id], agGames((ag.tally || {})[id]) + (ag.phase === 'done' && ag.winner === id ? 1 : 0));
+  const text = JSON.stringify(now);
+  if (text !== store.get(key)) store.set(key, text);
+  return now;
+}
+// If they started another board before you saw how the last one ended, you're told, and a win still counts
+var agLastEnd = '';   // stays under the score until your next go is sent
+function agMissed() {
+  const last = ag && ag.before;
+  if (ag && ag.phase === 'done') store.set('ft-ended-' + room, String(ag.began));
+  if (!last || !last.began || store.get('ft-ended-' + room) === String(last.began)) return;
+  store.set('ft-ended-' + room, String(last.began));
+  const won = last.winner === me, p = last.points || {}, high = Math.max(p[0] || 0, p[1] || 0), low = Math.min(p[0] || 0, p[1] || 0);
+  agLastEnd = `${won ? 'You' : shownName()} won the last one, ${high}–${low}`;
+  if (won) agWon(last.began);
+}
 function agCheckWin() {
-  if (bot || !ag || ag.phase !== 'done' || ag.winner !== me || store.get('ft-won-' + ag.began)) return;
-  store.set('ft-won-' + ag.began, '1');
+  if (bot || !ag) return;
+  agTally(); agMissed();
+  if (ag.phase === 'done' && ag.winner === me) agWon(ag.began);
+}
+function agWon(began) {
+  if (store.get('ft-won-' + began)) return;
+  store.set('ft-won-' + began, '1');
   store.set('ft-gomoku-wins', String(agWins() + 1));
   const pal = agPalette(), fresh = pal[pal.length - 1];
   agCelebrate(fresh);
@@ -1350,15 +1377,19 @@ function agPrompt() {
   const left = agDue() - agDraft.length, p = agScore(agView()), score = `You ${p.mine} · ${bot ? 'Bot' : who} ${p.theirs}`;
   let small;
   if (ag.phase === 'done') small = ag.winner === me ? 'You won' : `${who} won`;
-  else if (ag.phase === 'place') small = !mine ? bot ? `${who} is thinking…` : `Waiting for ${who}’s move` : left ? `Your move · ${left} ${left === 1 ? 'light' : 'lights'}${agDraft.length ? ' left' : ''}` : 'Happy with that?';
+  else if (ag.phase === 'place') small = !mine ? bot ? `${who} is thinking…` : !ag.stones.length ? `${who} goes first this time` : `Waiting for ${who}’s move` : left ? `Your move · ${left} ${left === 1 ? 'light' : 'lights'}${agDraft.length ? ' left' : ''}` : 'Happy with that?';
   else small = mine ? 'Leave a trail · 7 seconds' : `${who} is leaving a trail`;
   const days = Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5));
-  const under = `${score} · ${days} ${days === 1 ? 'day' : 'days'} left`;
-  if (el.textContent === small + under) return;   // checked every second, so only touch it when something changed
+  const won = bot ? null : agTally(), games = won && (won[me] || won[agOther()]) ? `Games won · You ${won[me]} · ${who} ${won[agOther()] || 0}` : '';
+  const lines = ag.phase === 'done' ? [score, games] : !ag.stones.length && games ? [games] : [`${score} · ${days} ${days === 1 ? 'day' : 'days'} left`];
+  if (agLastEnd && ag.phase !== 'done') lines.push(agLastEnd);
+  if (el.textContent === small + lines.join('')) return;   // checked every second, so only touch it when something changed
   el.textContent = small;
-  const line = document.createElement('div');
-  line.className = 'days'; line.textContent = under;
-  el.append(line);
+  for (const words of lines.filter(Boolean)) {
+    const line = document.createElement('div');
+    line.className = 'days'; line.textContent = words;
+    el.append(line);
+  }
 }
 // A new contact's board has its first light down: go home and send their invite
 function firstLightDone() {
@@ -1374,9 +1405,9 @@ function agShowAll() {
   // A new board can start once the last one has finished or nothing is open
   // With both connected, Play waits until neither of you has touched the screen for a few seconds
   const quiet = Date.now() - lastTouchAt > 4000 && Date.now() - lastRemoteTouchAt > 4000;
-  const on = boardOn();
-  $('stars').hidden = !agLoaded || idle || agHome || (together ? agPlaying || !quiet : (!!ag && (ag.phase !== 'done' || ag.starter === me)));
-  if (bot) { $('stars').hidden = !agLoaded || (!!ag && ag.phase !== 'done'); $('stars').textContent = 'Play again'; $('stars').classList.add('again'); }
+  const on = boardOn(), over = on && ag.phase === 'done';   // a finished board always offers another
+  $('stars').hidden = !agLoaded || idle || agHome || (over ? false : together ? agPlaying || !quiet : !!ag && ag.phase !== 'done');
+  $('stars').textContent = over ? 'Play again' : 'Play'; $('stars').classList.toggle('again', over);
   $('help').hidden = idle || agHome || !on;
   $('skip').hidden = !(on && ag.phase === 'shape' && agMyTurn());
   $('retire').hidden = idle || !on || ag.phase === 'done';
@@ -1418,6 +1449,7 @@ async function loadAg() {
 }
 function onGame(m) {
   if (!GAMES_ON || m.g !== 'outshine') return;
+  if (m.act === 'again') say(`${shownName()} wants another. You go first.`, 5);
   loadAg();
 }
 // Boards end after seven days, whether or not anyone has moved
@@ -1450,17 +1482,23 @@ function agFirstHelp() {
 }
 // Starts an empty board. Whoever starts opens with two lights
 function startBoard() {
-  if (!GAMES_ON || !(room || bot) || solo || (ag && (ag.phase !== 'done' || (ag.starter === me && !bot)))) return;
+  if (!GAMES_ON || !(room || bot) || solo || (ag && ag.phase !== 'done')) return;
   agPlaying = true;
-  // Against the computer you open the first board, then take it in turns
-  const opens = bot && ag && ag.starter === me ? 'bot' : me;
+  // You open the first board, then it's whoever didn't open the last one, whichever of you asks for another
+  const was = ag, opens = was && was.starter === me && agOther() || me, p = was && agScore(was.stones);
   if (bot) meetBot();
-  ag = { g: 'outshine', began: Date.now(), starter: opens, turn: opens, ...(bot ? { name: person.name } : {}), phase: 'place', stones: [], last: [], bright: agPickBright(), head: AG_HEAD, middle: true, shape: null };
+  ag = { g: 'outshine', began: Date.now(), starter: opens, turn: opens, ...(bot ? { name: person.name } : {}), phase: 'place', stones: [], last: [], bright: agPickBright(), head: AG_HEAD, middle: true, shape: null,
+    ...(bot ? {} : { tally: agTally() }), ...(was && !bot ? { before: { began: was.began, winner: was.winner, points: [p.mine, p.theirs] } } : {}) };
   agDraft = []; agSeen = new Map(); agSketch = null; agVis = 0; agHome = false;
   saveAg(ag).then(res => {
-    if (res === 'ok') return bot ? botGo() : undefined;   // nothing goes to them until the first light is placed
+    if (res === 'ok') {
+      if (bot) return botGo();
+      // If you're opening, nothing goes to them until your first go is down. If they are, they need to know
+      if (opens !== me) { agNotify('again'); sendGame({ act: 'again' }); }
+      return;
+    }
     if (res === 'stale') { say('There’s already a board going. Here it is.', 4); return loadAg(); }
-    ag = null; agShowAll(); say('Couldn’t start the board. Check your connection and try again.', 4);
+    ag = was; agShowAll(); say('Couldn’t start the board. Check your connection and try again.', 4);
   });
   agShowAll();
   agFirstHelp();
@@ -1487,7 +1525,7 @@ function agCommit() {
   const laid = agView(), last = agDraft.map(d => d.x + ',' + d.y), g = agGeom();
   for (const d of agDraft) { const c = agCentre(g, d.x, d.y); bloom(c.x, c.y, 40, 160, myColour); }
   buzz([10, 60, 10]);
-  agDraft = [];
+  agDraft = []; agLastEnd = '';
   const stones = agFinish(laid, agOther(), theirColour) || laid;
   if (stones.length >= AG_FULL) return agAct({ stones, last, shape: null, phase: 'done', winner: agWinner(stones) }, false);
   // While an invite's first lights are being placed, there's no trail step: the turn just passes
