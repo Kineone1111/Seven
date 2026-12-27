@@ -51,7 +51,7 @@
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
   .sym { position: fixed !important; left: 50%; transform: translateX(-50%); bottom: calc(34px + env(safe-area-inset-bottom)); width: 58px !important; height: 58px; border-radius: 50% !important; padding: 0 !important; font-size: 24px; line-height: 58px; text-align: center; z-index: 2; }
-  #stars.sym { width: auto !important; min-width: 96px; height: 42px; line-height: 42px; padding: 0 24px !important; border-radius: 999px !important; font-size: 16px; letter-spacing: .02em; left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
+  #stars.sym, #dance.sym { width: auto !important; min-width: 96px; height: 42px; line-height: 42px; padding: 0 24px !important; border-radius: 999px !important; font-size: 16px; letter-spacing: .02em; left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
   #trail-note { position: fixed; top: calc(112px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 18px; letter-spacing: .04em; color: var(--cream); opacity: .85; pointer-events: none; }
   .plus { position: fixed; z-index: 1; width: 60px; margin: -14px 0 0 -30px; text-align: center; font-size: 24px; font-weight: 500; line-height: 28px; text-shadow: 0 0 6px #000, 0 0 12px #000; pointer-events: none; animation: plus 1.5s ease-out both; }
   @keyframes plus { 0% { opacity: 0; transform: translateY(-8px) scale(.6); } 18% { opacity: 1; transform: translateY(-26px) scale(1.1); } 60% { opacity: 1; transform: translateY(-34px); } 100% { opacity: 0; transform: translateY(-46px); } }
@@ -73,7 +73,10 @@
   #bot::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: radial-gradient(circle, rgba(255,196,96,.5) 0, rgba(228,123,18,.32) 28%, rgba(150,58,10,.16) 50%, rgba(57,44,35,0) 71%); animation: breathe 2.4s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { #bot::before { animation: none; } }
   #home.intro ~ #bot { opacity: 0; pointer-events: none; }
-  #stars.again { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
+  #stars.again, #dance.sym { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
+  /* Play again and Dance sit side by side on a finished board */
+  #reachbar.pair #stars { transform: translateX(calc(-100% - 6px)); } #reachbar.pair #dance { transform: translateX(6px); }
+  #reachbar.lift #light { margin-bottom: 72px; background: none; color: var(--soft); font-size: 16px; padding: 12px 24px; }
   #solo { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 2; text-align: center;
     color: var(--soft); font-size: 14px; transition: opacity .6s; pointer-events: none; }
   #solo button { pointer-events: auto; width: 48px; height: 48px; margin: 0 4px; border-radius: 50%; border: 0; background: rgba(var(--umber),.5); color: var(--cream); font: inherit; font-size: 17px; }
@@ -163,6 +166,7 @@
 <div id="reachbar" hidden>
   <button id="reach" hidden></button>
   <button id="light" hidden>Let them signal you</button>
+  <button id="dance" class="btn primary sym" hidden aria-label="Leave the board and draw together">Dance</button>
   <button id="stars" class="btn primary sym" hidden aria-label="Play a board">Play</button>
   <button id="confirm" class="btn primary sym" hidden aria-label="Confirm move">✓</button>
   <button id="skip" class="btn primary sym" hidden aria-label="Skip the shape">↷</button>
@@ -1055,8 +1059,8 @@ var agSketch = null;    // a trail drawn but not yet submitted: { p, at }
 
 var agVis = 0, fadeMul = 1;   // how far the board has faded in, 0 to 1, and the same for whatever's being drawn now
 var agHome = false;     // the board has just been sent or cleared, so show the home sky
-var agPlaying = false;     // true once you've opened the board. When both are connected, you start in shared drawing instead
-var lastTouchAt = 0, lastRemoteTouchAt = 0;   // when either person last touched the screen, so Play can wait for a quiet moment
+var agPlaying = false;     // while you're both here: true on the board, false on the open sky where you draw together
+var agMode = '', apartAt = 0;   // what the two of you last chose, 'play' or 'dance', and when you were last parted
 var agLoaded = false;   // true once we've asked the server what the board is, so Play doesn't flash before it knows
 var agShapeSig = '';   // the last trail from the other person that we've seen
 var agHomeAt = -10;   // when the board last went home, so a submitted trail can fade out quickly
@@ -1073,7 +1077,8 @@ async function saveAg(full) {
   if (seen && seen.began !== full.began && live) return 'stale';
   if (seen && seen.began === full.began && (seen.v || 0) > (full.v || 0)) return 'stale';
   const v = (seen && seen.began === full.began ? seen.v || 0 : 0) + 1;
-  const put = await boxed([{ k, v: JSON.stringify({ ...full, v, lastAt: Date.now() }), until: full.began + AG_MS }]);
+  full.lastAt = Date.now();
+  const put = await boxed([{ k, v: JSON.stringify({ ...full, v }), until: full.began + AG_MS }]);
   if (!put || !(put.kept || []).includes(k)) return 'failed';
   full.v = v;
   return 'ok';
@@ -1399,19 +1404,33 @@ function firstLightDone() {
   store.del('ft-room'); store.set('ft-left', '1');   // home, not back into this room
   location.href = location.pathname;
 }
+/* While you're both here you're always in the same place: on the board, or dancing, which is drawing together on the open sky.
+   Either of you can move you both. A go you've started laying out is still there when you come back. */
+function agGo(mode, tell) {
+  agMode = mode; agPlaying = mode === 'play'; agDrag = null;
+  if (tell) sendGame({ act: mode });
+  showReach();
+}
+// When you both arrive with nothing chosen yet: the board if one's being played, or finished in the last day, and otherwise the sky
+function agSettle() {
+  if (!together || agMode) return;
+  agPlaying = !!ag && !agHome && (ag.phase !== 'done' || Date.now() - (ag.lastAt || 0) < 864e5);
+}
 function agShowAll() {
   if (!$('stars')) return;
   const idle = !GAMES_ON || !(room || bot) || solo;
   // A new board can start once the last one has finished or nothing is open
-  // With both connected, Play waits until neither of you has touched the screen for a few seconds
-  const quiet = Date.now() - lastTouchAt > 4000 && Date.now() - lastRemoteTouchAt > 4000;
   const on = boardOn(), over = on && ag.phase === 'done';   // a finished board always offers another
-  $('stars').hidden = !agLoaded || idle || agHome || (over ? false : together ? agPlaying || !quiet : !!ag && ag.phase !== 'done');
-  $('stars').textContent = over ? 'Play again' : 'Play'; $('stars').classList.toggle('again', over);
+  $('stars').hidden = !agLoaded || idle || agHome || (over ? false : together ? agPlaying : !!ag && ag.phase !== 'done');
+  $('stars').textContent = over ? 'Play again' : 'Play'; $('stars').classList.toggle('again', over || together);
   $('help').hidden = idle || agHome || !on;
   $('skip').hidden = !(on && ag.phase === 'shape' && agMyTurn());
   $('retire').hidden = idle || !on || ag.phase === 'done';
   $('confirm').hidden = !(on && agMyTurn() && ((ag.phase === 'place' && agDraft.length && agDraft.length === agDue()) || (ag.phase === 'shape' && agSketch)));
+  // Dance is offered whenever you're both on the board. It steps aside while a go is waiting to be confirmed
+  $('dance').hidden = !(together && agPlaying && !agHome) || !$('confirm').hidden || inviteSetUp();
+  $('reachbar').classList.toggle('pair', over && !$('dance').hidden);
+  $('reachbar').classList.toggle('lift', together && !on && !$('stars').hidden);
   if (ag && $('reach')) $('reach').hidden = true;
   if (on) $('light').hidden = true;   // the board's own buttons use that spot
   agPrompt();
@@ -1432,7 +1451,7 @@ async function loadAg() {
   const d = a.got && a.got[k] ? read(a.got[k]) : null;
   // Someone else's new board is only shown to you once its first light is down
   const had = ag;
-  const shown = d && d.began + AG_MS > Date.now() && (d.starter === me || d.stones.length > 0 || d.phase === 'done');
+  const shown = d && d.began + AG_MS > Date.now() && (d.starter === me || d.stones.length > 0 || d.phase === 'done' || (together && agMode === 'play'));
   ag = shown ? d : null;
   // Creating an invite goes straight to placing the first light, without the empty Play screen
   const f0 = read(store.get('ft-opening') || '');
@@ -1444,13 +1463,17 @@ async function loadAg() {
   if (!(had && ag && had.began === ag.began && (had.v || 0) === (ag.v || 0) && agMyTurn())) agDraft = [];
   agDrag = null; agSketch = null;
   agHome = false;
+  agSettle();
   agShowAll();
   if (agPlayOut()) return;
   if (boardOn() && ag.phase !== 'done' && !ag.stones.some(s => s.who === me)) agFirstHelp();
 }
 function onGame(m) {
   if (!GAMES_ON || m.g !== 'outshine') return;
-  if (m.act === 'again') say(`${shownName()} wants another. You go first.`, 5);
+  const is = /^is/.test(m.act), mode = m.act.replace(/^is/, '');   // 'is' only tells someone who's just arrived
+  if (mode === 'dance') { if (is && agMode) return; if (!is && agPlaying) say(`${shownName()} wants to dance`, 4); return agGo('dance'); }
+  if (mode === 'play' && !(is && agMode)) agGo('play');
+  if (m.act === 'again') { agGo('play'); say(`${shownName()} wants another. You go first.`, 5); }
   loadAg();
 }
 // Boards end after seven days, whether or not anyone has moved
@@ -1484,7 +1507,7 @@ function agFirstHelp() {
 // Starts an empty board. Whoever starts opens with two lights
 function startBoard() {
   if (!GAMES_ON || !(room || bot) || solo || (ag && ag.phase !== 'done')) return;
-  agPlaying = true;
+  agPlaying = true; agMode = 'play';
   // You open the first board, then it's whoever didn't open the last one, whichever of you asks for another
   const was = ag, opens = was && was.starter === me && agOther() || me, p = was && agScore(was.stones);
   if (bot) meetBot();
@@ -1496,6 +1519,7 @@ function startBoard() {
       if (bot) return botGo();
       // If you're opening, nothing goes to them until your first go is down. If they are, they need to know
       if (opens !== me) { agNotify('again'); sendGame({ act: 'again' }); }
+      else if (together) sendGame({ act: 'play' });   // they come to the board with you and see it's yours to open
       return;
     }
     if (res === 'stale') { say('There’s already a board going. Here it is.', 4); return loadAg(); }
@@ -1507,7 +1531,7 @@ function startBoard() {
 // Back to the contact list, with the board hidden
 function agGoHome() { atHome = true; agHome = true; agPlaying = false; agHomeAt = Date.now(); agShowAll(); showHome(); }
 function agDown(e) {
-  if (!ag || !agMyTurn()) return;
+  if (!boardOn() || !agMyTurn()) return;
   const p = { x: e.clientX, y: e.clientY };
   // A touch doesn't wipe the trail you've drawn; only a new trail replaces it
   agDrag = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, moved: false, path: [p], t0: Date.now() };
@@ -1584,10 +1608,11 @@ function skipShape() {
   agAct({ phase: 'place', shape: null }, true);
 }
 $('stars').onclick = () => {
-  if (ag && ag.phase !== 'done' && !agHome) { agPlaying = true; agShowAll(); return; }
+  if (ag && ag.phase !== 'done' && !agHome) return agGo('play', true);
   startBoard();
 };
 setInterval(() => { if (GAMES_ON && (room || bot) && !solo) agShowAll(); }, 1000);
+$('dance').onclick = () => agGo('dance', true);
 $('skip').onclick = skipShape;
 $('confirm').onclick = confirmMove;
 $('help').onclick = agHelp;
@@ -2289,7 +2314,11 @@ function connect() {
   let full = false;
   s.onmessage = e => {
     const m = JSON.parse(e.data), key = 'R' + m.id;
-    if (m.type === 'joined') { retry = 1000; const was = together; together = m.others > 0; if (together && !was) agPlaying = false; reaching = 0;
+    if (m.type === 'joined') { retry = 1000; const was = together; together = m.others > 0; reaching = 0;
+      if (together && !was) {
+        if (Date.now() - apartAt > 6e4) agMode = '';   // a dropped connection carries on where you were. A real return starts fresh
+        if (agMode) sendGame({ act: 'is' + agMode }); else agSettle();
+      }
       if (together) { say(person && nameOf(person) ? `There you are, ${nameOf(person)}` : 'There you are', 3); s.send(JSON.stringify({ type: 'hello', who: me, colour: myColour })); }
       else {
         const fresh = params.has('new');
@@ -2303,13 +2332,14 @@ function connect() {
     else if (m.type === 'card') onCard(m.card);
     else if (m.type === 'game') onGame(m);
     else if (m.type === 'full') { full = true; say('This room already has two people.'); }
-    else if (m.type === 'left') { dropRemote(); together = false; here = ''; showReach(); say(person ? `${shownName()} has left` : 'They have left', 5.5); }
-    else if (m.type === 'down') { lastRemoteTouchAt = Date.now(); touch(key, m.x * w, m.y * h); }
-    else if (m.type === 'move') { lastRemoteTouchAt = Date.now(); const k = comets.get(key); if (k) { k.tx = m.x * w; k.ty = m.y * h; } }
+    else if (m.type === 'left') { dropRemote(); if (together) apartAt = Date.now(); together = false; here = ''; showReach(); say(person ? `${shownName()} has left` : 'They have left', 5.5); }
+    else if (m.type === 'down') touch(key, m.x * w, m.y * h);
+    else if (m.type === 'move') { const k = comets.get(key); if (k) { k.tx = m.x * w; k.ty = m.y * h; } }
     else if (m.type === 'up') release(key);
   };
   s.onclose = () => {
     if (s !== ws) return;
+    if (together) apartAt = Date.now();
     dropRemote(); together = false; here = ''; showReach();
     if (document.hidden) return;
     clearTimeout(again); again = setTimeout(connect, full ? 5000 : retry);
@@ -2341,7 +2371,7 @@ c.addEventListener('pointerdown', e => {
   if (inviteSetUp()) return;
   try { c.setPointerCapture(e.pointerId); } catch (err) {}
   touch('L' + e.pointerId, e.clientX, e.clientY);
-  lastTouchAt = Date.now(); sendLive('down', e.pointerId, e.clientX, e.clientY);
+  sendLive('down', e.pointerId, e.clientX, e.clientY);
   feelTouch();
   startCarry();
 });
@@ -2349,7 +2379,7 @@ c.addEventListener('pointermove', e => {
   const m = comets.get('L' + e.pointerId);
   if (!m) return;
   for (const q of e.getCoalescedEvents ? e.getCoalescedEvents() : []) m.path.push({ x: q.clientX, y: q.clientY });
-  m.tx = e.clientX; m.ty = e.clientY; moved.add(e.pointerId); lastTouchAt = Date.now();
+  m.tx = e.clientX; m.ty = e.clientY; moved.add(e.pointerId);
   agMove(e);
 });
 function lift(e) {
