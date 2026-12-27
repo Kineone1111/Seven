@@ -145,7 +145,7 @@
   #ask input { margin-bottom: 14px; }
   #ask-how .pair { display: flex; align-items: center; justify-content: center; gap: 14px; }
   #ask-how svg { width: min(29vw, 12vh, 118px); height: auto; display: block; overflow: visible; }
-  @media (max-height: 640px) { #ask-how svg { width: 10vh; } #ask-how .small { margin: 5px 0 12px; } }
+  @media (max-height: 640px) { #ask-how svg { width: 9.5vh; } #ask-how .small { margin: 4px 0 10px; } }
   #ask-how svg.to { width: 18px; }
   #ask-how svg.star { display: inline-block; width: 17px; vertical-align: -2px; }
   #ask-how .small { margin: 8px 0 20px; }
@@ -1031,11 +1031,12 @@ function carryKeep() {
 /* ---------- Seven (the board game) ----------
    A seven by seven board. Each go is three lights on any empty squares, except the very first go, which is two. A light changes
    sides when the other side's lights touching it (no diagonals) outnumber its own side's by two or more, and one changing can
-   set off the next. Seven bright squares, in new places on every board, are worth three. Whoever goes second starts two ahead,
+   set off the next. The middle row has to be filled before anywhere else, so the two of you meet there
+   and not along an edge, where pairs can never be turned. Seven bright squares, in new places on every board but never in the middle row, are worth three. Whoever goes second starts two ahead,
    because going first is an advantage. When the board is full, the higher score wins; the points add up to 65, so nobody draws. You lay out the whole go, see what it turns, then confirm it once.
    After that you can leave a light trail, which plays for seven seconds. A board lasts seven days. */
 var GAMES_ON = true;
-var ag = null;          // { g: 'outshine', began, starter, turn, phase: 'place'|'shape'|'done', stones: [{ x, y, c, who, t }], last: ['x,y'], bright: ['x,y'], head: points whoever goes second starts with, shape: { c, p, at } | null, winner, lastAt }
+var ag = null;          // { g: 'outshine', began, starter, turn, phase: 'place'|'shape'|'done', stones: [{ x, y, c, who, t }], last: ['x,y'], bright: ['x,y'], head: points whoever goes second starts with, middle: true if the middle row comes first, shape: { c, p, at } | null, winner, lastAt }
 var agDrag = null;      // a finger on the board: { id, x0, y0, x, y, moved, path, t0 }
 var agDraft = [];        // the lights laid out this go but not yet confirmed: [{ x, y }]
 var agSeen = new Map(); // what each square last showed, so a light can swell in or change sides on screen
@@ -1048,7 +1049,7 @@ var lastTouchAt = 0, lastRemoteTouchAt = 0;   // when either person last touched
 var agLoaded = false;   // true once we've asked the server what the board is, so Play doesn't flash before it knows
 var agShapeSig = '';   // the last trail from the other person that we've seen
 var agHomeAt = -10;   // when the board last went home, so a submitted trail can fade out quickly
-const AG_MS = 7 * 864e5, AG_TRAIL_MS = 7000, AG_TRAIL_MAX = 120, AG_N = 7, AG_FULL = AG_N * AG_N, AG_GO = 3, AG_OPENING = 2, AG_BRIGHT = 7, AG_WORTH = 3, AG_HEAD = 2;
+const AG_MS = 7 * 864e5, AG_TRAIL_MS = 7000, AG_TRAIL_MAX = 120, AG_N = 7, AG_FULL = AG_N * AG_N, AG_GO = 3, AG_OPENING = 2, AG_BRIGHT = 7, AG_WORTH = 3, AG_HEAD = 2, AG_MID = 3;
 const agKey = () => ('game:' + roomKey + ':outshine').padEnd(26, '.');
 const agNotify = () => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, game: 'outshine' }); }).catch(() => {});
 // Saves the board. Resolves to 'ok', 'stale' (the other person got there first, so nothing was written) or 'failed'
@@ -1128,6 +1129,13 @@ function agLay(stones, sq, who, colour) {
     for (const s of turning) { s.who = who; s.c = colour; s.t = wave; }
   }
 }
+// The squares that can be played now: the middle row until it's full, then anywhere empty
+function agOpen(stones) {
+  const all = [];
+  for (let y = 0; y < AG_N; y++) for (let x = 0; x < AG_N; x++) if (!agAt(stones, x, y)) all.push({ x, y });
+  const middle = ag.middle ? all.filter(q => q.y === AG_MID) : [];
+  return middle.length ? middle : all;
+}
 // The board as you'd leave it: what's saved, plus the lights you've laid out this go
 function agView() {
   if (!agDraft.length) return ag.stones;
@@ -1154,7 +1162,7 @@ function agFinish(stones, who, colour) {
 }
 const agWinner = stones => { const p = agScore(stones); return p.mine > p.theirs ? me : agOther() || 'them'; };
 function agPickBright() {
-  const all = Array.from({ length: AG_FULL }, (_, i) => `${i % AG_N},${Math.floor(i / AG_N)}`), out = [];
+  const all = Array.from({ length: AG_FULL }, (_, i) => `${i % AG_N},${Math.floor(i / AG_N)}`).filter(k => !k.endsWith(',' + AG_MID)), out = [];
   while (out.length < AG_BRIGHT) out.push(...all.splice(Math.floor(Math.random() * all.length), 1));
   return out;
 }
@@ -1236,13 +1244,13 @@ function drawAg() {
       stamp(rampAt(WHITE, 0.3), gx, gy, g.cell * (0.16 + 0.12 * pulse), 0.12 + 0.3 * pulse);
       stamp(rampAt(WHITE, 0), gx, gy, g.cell * (0.07 + 0.04 * pulse), 0.55 + 0.45 * pulse);
     }
-    // On your go, every empty square holds a faint ember to say it's open
+    // On your go, every square you can play holds a faint ember
     const choosing = ag.phase === 'place' && agMyTurn(), view = agView();
     if (choosing && agDraft.length < agDue()) {
-      for (let i = 0; i < AG_N; i++) for (let j = 0; j < AG_N; j++) {
-        if (agAt(view, i, j)) continue;
-        const c = agCentre(g, i, j), breath = 0.5 + 0.5 * Math.sin(T * 2 + i * 1.3 - j * 0.9);
-        stamp(rampAt(RAMPS[myColour], 0.6), c.x, c.y, g.cell * (0.16 + 0.05 * breath), 0.16 + 0.16 * breath);
+      const open = agOpen(view), row = ag.middle && open.length <= AG_N && open.every(q => q.y === AG_MID) ? 1.9 : 1;   // brighter while it's the middle row only
+      for (const { x, y } of open) {
+        const c = agCentre(g, x, y), breath = 0.5 + 0.5 * Math.sin(T * 2 + x * 1.3 - y * 0.9);
+        stamp(rampAt(RAMPS[myColour], 0.6), c.x, c.y, g.cell * (0.16 + 0.05 * breath) * row, (0.16 + 0.16 * breath) * row);
       }
     }
     const old = agSeen; agSeen = new Map(); agSeen.shown = true;
@@ -1393,7 +1401,7 @@ function agPicture(cells) {
   return `<svg viewBox="0 0 100 100" aria-hidden="true">${out}</svg>`;
 }
 function agHelp() {
-  ask('How to play Seven', 'Place three lights each go, on any empty squares. The very first go is two.', 'Got it', false, null);
+  ask('How to play Seven', 'Place three lights each go, two on the very first. Fill the middle row first, then play anywhere.', 'Got it', false, null);
   const pair = (a, b, words) => `<div class="pair">${agPicture(a)}<svg class="to" viewBox="0 0 18 12" aria-hidden="true"><path d="M1 6h15M11 1l5 5-5 5" fill="none" stroke="#c9a27c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${agPicture(b)}</div><p class="small">${words}</p>`;
   $('ask-how').innerHTML = pair('.m..t....', '.m..mM...', 'Two of yours beside a lone light turn it to your side. Diagonals don’t count.')
     + pair('.m.tt....', '.m.ttM...', 'If it has one of its own beside it, two aren’t enough. You need three.')
@@ -1402,8 +1410,8 @@ function agHelp() {
 }
 // The rules show themselves once on each phone
 function agFirstHelp() {
-  if (store.get('ft-outshine-seen2') || !$('ask').hidden) return;
-  store.set('ft-outshine-seen2', '1'); agHelp();
+  if (store.get('ft-outshine-seen3') || !$('ask').hidden) return;
+  store.set('ft-outshine-seen3', '1'); agHelp();
 }
 // Starts an empty board. Whoever starts opens with two lights
 function startBoard() {
@@ -1412,7 +1420,7 @@ function startBoard() {
   // Against the computer you open the first board, then take it in turns
   const opens = bot && ag && ag.starter === me ? 'bot' : me;
   if (bot) meetBot();
-  ag = { g: 'outshine', began: Date.now(), starter: opens, turn: opens, ...(bot ? { name: person.name } : {}), phase: 'place', stones: [], last: [], bright: agPickBright(), head: AG_HEAD, shape: null };
+  ag = { g: 'outshine', began: Date.now(), starter: opens, turn: opens, ...(bot ? { name: person.name } : {}), phase: 'place', stones: [], last: [], bright: agPickBright(), head: AG_HEAD, middle: true, shape: null };
   agDraft = []; agSeen = new Map(); agSketch = null; agVis = 0; agHome = false;
   saveAg(ag).then(res => {
     if (res === 'ok') return bot ? botGo() : undefined;   // nothing goes to them until the first light is placed
@@ -1463,9 +1471,15 @@ function agUp(e) {
     const sq = agSquareAt(e.clientX, e.clientY);
     if (!sq) return;
     // Tapping a light you've just laid out takes it back
-    if (agDraft.some(q => q.x === sq.x && q.y === sq.y)) agDraft = agDraft.filter(q => q.x !== sq.x || q.y !== sq.y);
+    if (agDraft.some(q => q.x === sq.x && q.y === sq.y)) {
+      // Taking one back from the middle row can close the rest of the board again, so anything that no longer fits comes back too
+      const rest = agDraft.filter(q => q.x !== sq.x || q.y !== sq.y);
+      agDraft = [];
+      for (const q of rest) if (agOpen(agView()).some(o => o.x === q.x && o.y === q.y)) agDraft.push(q);
+    }
     else if (agAt(ag.stones, sq.x, sq.y)) return say('Pick an empty square', 2);
     else if (agDraft.length >= agDue()) return say('That’s all your lights. Tap one to take it back.', 3);
+    else if (!agOpen(agView()).some(o => o.x === sq.x && o.y === sq.y)) return say('Fill the middle row first', 2.5);
     else { agDraft = [...agDraft, sq]; buzz(8); }
     agShowAll();
     return;
@@ -1568,7 +1582,14 @@ function botThink(stones, done) {
   for (const s of stones) start[s.y * AG_N + s.x] = s.who === ag.starter ? 1 : 2;
   const worth = new Int8Array(AG_FULL).fill(1), head = ag.head || 0;
   for (const k of ag.bright || []) { const [x, y] = k.split(',').map(Number); worth[y * AG_N + x] = AG_WORTH; }
-  const top = { at: -1, n: 0, won: 0, next: null };
+  const top = { at: -1, n: 0, won: 0, next: null }, first = AG_MID * AG_N;
+  // Fills `empty` with the squares that can be played now, and says how many there are
+  const open = () => {
+    let e = 0;
+    if (ag.middle) for (let i = first; i < first + AG_N; i++) if (!b[i]) empty[e++] = i;
+    if (!e) for (let i = 0; i < AG_FULL; i++) if (!b[i]) empty[e++] = i;
+    return e;
+  };
   let games = 0;
   const playOne = () => {
     b.set(start);
@@ -1583,12 +1604,10 @@ function botThink(stones, done) {
     }
     if (n < AG_FULL && (node.n || node === top)) {
       node.next = [];
-      for (let i = 0; i < AG_FULL; i++) if (!b[i]) node.next.push({ at: i, n: 0, won: 0, next: null });
+      for (let i = 0, e = open(); i < e; i++) node.next.push({ at: empty[i], n: 0, won: 0, next: null });
       step(node.next[Math.floor(Math.random() * node.next.length)]);
     }
-    let e = 0;
-    for (let i = 0; i < AG_FULL; i++) if (!b[i]) empty[e++] = i;
-    while (e) { const k = Math.floor(Math.random() * e), at = empty[k]; empty[k] = empty[--e]; botLay(b, at, botOwner(n++) + 1); }
+    for (let e = open(); e; e = e || open()) { const k = Math.floor(Math.random() * e), at = empty[k]; empty[k] = empty[--e]; botLay(b, at, botOwner(n++) + 1); }
     let lead = -head;
     for (let i = 0; i < AG_FULL; i++) lead += b[i] === 1 ? worth[i] : -worth[i];
     const winner = lead > 0 ? 1 : 2;
