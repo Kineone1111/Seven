@@ -66,6 +66,9 @@
   .corner { position: fixed; top: calc(10px + env(safe-area-inset-top)); z-index: 2; background: none; border: 0; color: var(--soft);
     padding: 12px; font: inherit; font-size: 14px; transition: opacity .6s; }
   #fs { right: 8px; } #leave { left: 8px; }
+  #bot { right: 8px; font-size: 24px; line-height: 1; min-width: 48px; min-height: 48px; }
+  #home.intro ~ #bot { opacity: 0; pointer-events: none; }
+  #stars.again { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
   #solo { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 2; text-align: center;
     color: var(--soft); font-size: 14px; transition: opacity .6s; pointer-events: none; }
   #solo button { pointer-events: auto; width: 48px; height: 48px; margin: 0 4px; border-radius: 50%; border: 0; background: rgba(var(--umber),.5); color: var(--cream); font: inherit; font-size: 17px; }
@@ -165,6 +168,7 @@
 <div id="home" hidden>
   <div id="orbs"></div>
 </div>
+<button id="bot" class="corner" hidden aria-label="Play against the computer">🤖</button>
 <div id="install" hidden><img src="icon-192.png?v=3" alt=""><span id="install-text"></span><button id="install-yes"></button><button id="install-no" aria-label="Not now">×</button></div>
 <div id="me" hidden role="dialog" aria-label="Your profile"><div class="step">
   <i id="me-light"></i>
@@ -688,6 +692,7 @@ function say(text, seconds) {
 /* ---------- Rooms ---------- */
 const params = new URLSearchParams(location.search);
 const solo = params.has('solo');
+const bot = params.has('bot');   // a board against the computer. It never leaves this phone
 const unpack = t => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0))));
 // An invite that hasn't been used yet comes first, then a room, then your people
 const invite = (() => {
@@ -696,7 +701,7 @@ const invite = (() => {
 })();
 const known = (() => { try { return JSON.parse(store.get('ft-people') || '[]').length > 0; } catch (e) { return false; } })()
   || (() => { try { return Object.keys(localStorage).some(k => k.startsWith('ft-person:')); } catch (e) { return false; } })();
-const room = solo || invite ? '' : params.get('room') || (known ? '' : store.get('ft-room') || (store.get('ft-left') ? '' : params.get('home'))) || '';
+const room = solo || bot || invite ? '' : params.get('room') || (known ? '' : store.get('ft-room') || (store.get('ft-left') ? '' : params.get('home'))) || '';
 // tomlibby, TomLibby and TOML-IBBY all mean the same room
 const roomKey = solo ? 'solo' : room.toUpperCase().replace(/[^A-Z0-9]/g, '') || room;
 let ws = null, retry = 1000, together = false, again = 0;
@@ -766,7 +771,7 @@ let leaving = null, playing = null;      // a touch being left, or one being fel
 const left = new Set();                  // rooms where a touch is waiting for you
 const taken = () => people.length + invites.length;
 function showReach() {
-  $('reachbar').hidden = solo || !room || !!leaving || !!playing || (!together && left.has(roomKey));
+  $('reachbar').hidden = solo || !(room || bot) || !!leaving || !!playing || (!together && left.has(roomKey));
   $('linger').hidden = true;   // 'Leave a light for later' is gone; offline, you go straight to the game
   agShowAll();
   const alone = !together, busy = T < reaching;
@@ -1090,6 +1095,7 @@ const agKey = () => ('game:' + roomKey + ':outshine').padEnd(26, '.');
 const agNotify = () => Promise.resolve().then(() => { if (person && person.sub) return post({ card: person, name: myName(), room: person.room, game: 'outshine' }); }).catch(() => {});
 // Saves the board. Resolves to 'ok', 'stale' (the other person got there first, so nothing was written) or 'failed'
 async function saveAg(full) {
+  if (bot) { full.v = (full.v || 0) + 1; store.set('ft-bot', JSON.stringify(full)); return 'ok'; }
   const k = agKey(), cur = await boxed([], [k]);
   if (!cur) return 'failed';
   const seen = cur.got && cur.got[k] ? read(cur.got[k]) : null;
@@ -1118,14 +1124,18 @@ function agColour() { const pal = agPalette(); return pal[pal.length - 1]; }
 function agCheckWin() {
   if (!ag || ag.phase !== 'done' || ag.winner !== me || store.get('ft-won-' + ag.began)) return;
   store.set('ft-won-' + ag.began, '1');
+  if (bot) return agFireworks(myColour);   // colours are only unlocked with someone real
   store.set('ft-gomoku-wins', String(gomokuWins() + 1));
   const pal = agPalette(), fresh = pal[pal.length - 1];
   agCelebrate(fresh);
 }
-function agCelebrate(c) {
+function agFireworks(c) {
   const g = agGeom(), x = w / 2, y = g.top + ((g.y1 - g.y0 + 1) * g.cell) / 2;
   for (let k = 0; k < 4; k++) setTimeout(() => bloom(x + rand(-40, 40), y + rand(-40, 40), 40, 260, c), k * 260);
   buzz([20, 60, 20, 60, 30]);
+}
+function agCelebrate(c) {
+  agFireworks(c);
   ask('A new colour', `You won, so your lights are now ${COLOURS[c]}.`, 'Nice', false, null);
 }
 
@@ -1188,7 +1198,7 @@ function agRing(cx, cy, r, colour, dim) {
 function agTheirs(c) { return [c, theirColour, ...COLOURS.keys()].find(n => n !== agColour() && n !== myColour); }
 function agDrawStone(c, cell, colour, mine, ring) {
   // A glowing orb, like the ones on the home screen. Yours is bigger. Theirs breathes like the home screen does when they're here
-  const here = !mine && person && online.has(person.room);
+  const here = !mine && (bot ? botBusy : person && online.has(person.room));
   const breath = here ? 1 + 0.09 * (0.5 - 0.5 * Math.cos(T * TAU / 2.4)) : 1;
   const z = (mine ? 1.5 : 1.25) * breath, a = mine || here ? 1 : 0.85;
   stamp(rampAt(RAMPS[colour], 0.5), c.x, c.y, cell * 0.95 * z, 0.22 * a);
@@ -1285,7 +1295,7 @@ function agAct(next, passTurn) {
   agCheckWin();
   agShowAll();
   saveAg(ag).then(res => {
-    if (res === 'ok') { agNotify(); sendGame({ act: 'move' }); return firstLightDone(); }
+    if (res === 'ok') { agNotify(); sendGame({ act: 'move' }); return bot ? botGo() : firstLightDone(); }
     if (res === 'stale') { say('They got there first. Your light wasn’t saved, so here’s the board as it is now.', 5); return loadAg(); }
     ag = prev; agShowAll(); say('Couldn’t save that. Check your connection and try again.', 4);
   });
@@ -1298,10 +1308,10 @@ function agPrompt() {
   if (!boardOn()) { el.hidden = true; $('trail-note').hidden = true; return; }
   // Words only, with the days left under them
   const who = shownName(), mine = agMyTurn();
-  const left = agDue() - agDraft.length, view = agView(), ours = agCount(view, me), score = `You ${ours} · ${who} ${view.length - ours}`;
+  const left = agDue() - agDraft.length, view = agView(), ours = agCount(view, me), score = `You ${ours} · ${bot ? 'Bot' : who} ${view.length - ours}`;
   let small;
   if (ag.phase === 'done') small = ag.winner === me ? 'You won' : `${who} won`;
-  else if (ag.phase === 'place') small = !mine ? `Waiting for ${who}’s move` : left ? `Your move · ${left} ${left === 1 ? 'light' : 'lights'}${agDraft.length ? ' left' : ''}` : 'Happy with that?';
+  else if (ag.phase === 'place') small = !mine ? bot ? `🤖 ${who} is thinking…` : `Waiting for ${who}’s move` : left ? `Your move · ${left} ${left === 1 ? 'light' : 'lights'}${agDraft.length ? ' left' : ''}` : 'Happy with that?';
   else small = mine ? 'Leave a trail · 7 seconds' : `${who} is leaving a trail`;
   const days = Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5));
   el.hidden = true;
@@ -1321,12 +1331,13 @@ function firstLightDone() {
 }
 function agShowAll() {
   if (!$('stars')) return;
-  const idle = !GAMES_ON || !room || solo;
+  const idle = !GAMES_ON || !(room || bot) || solo;
   // A new board can start once the last one has finished or nothing is open
   // With both connected, Play waits until neither of you has touched the screen for a few seconds
   const quiet = Date.now() - lastTouchAt > 4000 && Date.now() - lastRemoteTouchAt > 4000;
   const on = boardOn();
   $('stars').hidden = !agLoaded || idle || agHome || (together ? agPlaying || !quiet : (!!ag && (ag.phase !== 'done' || ag.starter === me)));
+  if (bot) { $('stars').hidden = !agLoaded || (!!ag && ag.phase !== 'done'); $('stars').textContent = 'Play again'; $('stars').classList.add('again'); }
   $('help').hidden = idle || agHome || !on;
   $('skip').hidden = !(on && ag.phase === 'shape' && agMyTurn());
   $('retire').hidden = idle || !on || ag.phase === 'done';
@@ -1336,6 +1347,7 @@ function agShowAll() {
   agPrompt();
 }
 async function loadAg() {
+  if (bot) return loadBot();
   if (!GAMES_ON || solo || !room) return;
   const k = agKey(), a = await boxed([], [k]);
   agLoaded = true;
@@ -1392,12 +1404,15 @@ function agFirstHelp() {
 }
 // Starts an empty board. Whoever starts opens with two lights
 function startBoard() {
-  if (!GAMES_ON || !room || solo || (ag && (ag.phase !== 'done' || ag.starter === me))) return;
+  if (!GAMES_ON || !(room || bot) || solo || (ag && (ag.phase !== 'done' || (ag.starter === me && !bot)))) return;
   agPlaying = true;
-  ag = { g: 'outshine', began: Date.now(), starter: me, turn: me, phase: 'place', stones: [], last: [], shape: null };
+  // Against the computer you open the first board, then take it in turns
+  const opens = bot && ag && ag.starter === me ? 'bot' : me;
+  if (bot) meetBot();
+  ag = { g: 'outshine', began: Date.now(), starter: opens, turn: opens, ...(bot ? { name: person.name } : {}), phase: 'place', stones: [], last: [], shape: null };
   agDraft = []; agSeen = new Map(); agSketch = null; agVis = 0; agHome = false;
   saveAg(ag).then(res => {
-    if (res === 'ok') return;   // nothing goes to them until the first light is placed
+    if (res === 'ok') return bot ? botGo() : undefined;   // nothing goes to them until the first light is placed
     if (res === 'stale') { say('There’s already a board going. Here it is.', 4); return loadAg(); }
     ag = null; agShowAll(); say('Couldn’t start the board. Check your connection and try again.', 4);
   });
@@ -1430,7 +1445,8 @@ function agCommit() {
   if (stones.length >= AG_FULL) return agAct({ stones, last, shape: null, phase: 'done', winner: agCount(stones, me) * 2 > AG_FULL ? me : agOther() || 'them' }, false);
   // While an invite's first lights are being placed, there's no trail step: the turn just passes
   // It stays on screen until the save lands and the invite page takes over
-  if (inviteSetUp()) return agAct({ stones, last, phase: 'place', shape: null }, true);
+  // The computer doesn't watch trails either
+  if (inviteSetUp() || bot) return agAct({ stones, last, phase: 'place', shape: null }, true);
   return agAct({ stones, last, phase: 'shape', shape: null }, false);
 }
 function agUp(e) {
@@ -1479,12 +1495,13 @@ $('stars').onclick = () => {
   if (ag && ag.phase !== 'done' && !agHome) { agPlaying = true; agShowAll(); return; }
   startBoard();
 };
-setInterval(() => { if (GAMES_ON && room && !solo) agShowAll(); }, 1000);
+setInterval(() => { if (GAMES_ON && (room || bot) && !solo) agShowAll(); }, 1000);
 $('skip').onclick = skipShape;
 $('confirm').onclick = confirmMove;
 $('help').onclick = agHelp;
 $('retire').onclick = () => {
   if (!ag) return;
+  if (bot) return ask('Give up this board?', `${shownName()} wins this one, and the board is cleared.`, 'Give up', false, () => { botLevel(false); store.del('ft-bot'); location.href = location.pathname; });
   ask('Retire from this board?', 'The board is cleared for both of you, and either of you can start a new one.', 'Retire', false, () => {
     $('ask').hidden = true;
     agDrag = null; agDraft = []; agSketch = null;
@@ -1493,6 +1510,113 @@ $('retire').onclick = () => {
     ag = null; agGoHome();
   });
 };
+
+/* ---------- Playing the computer ----------
+   Each board is against a new one, named after a real star in the astronomers' catalogues. It plays the rest of the game
+   out many times in its head from every square, and picks the square that wins most often. It gets sharper each time you
+   win and eases off when you lose. The board is kept on this phone only. */
+const BOT_NAMES = ['HD 189733', 'HD 209458', 'HD 40307', 'HD 10180', 'HD 69830', 'HR 8799', 'HIP 13044', 'GJ 1214', 'GJ 667C', 'LHS 1140', 'LHS 3844', 'LP 890-9', 'TOI-700', 'TOI-1452', 'K2-18', 'K2-141', 'TRAPPIST-1', 'WASP-12', 'WASP-76', 'HAT-P-7', 'Kepler-186', 'Kepler-452', 'Kepler-90', 'CoRoT-7', 'Wolf 359', 'Ross 128', 'Luyten 726-8', 'Gliese 436', 'Gliese 581', 'BD+20 307'];
+var botBusy = false;
+function meetBot(name) {
+  const fresh = BOT_NAMES.filter(n => n !== (person && person.name));
+  person = { who: 'bot', room: '', name: name || fresh[Math.floor(Math.random() * fresh.length)], colour: (myColour + 4) % 7 };
+  theirColour = person.colour;
+}
+// How many games it plays out before each light: from a beginner's 30 up to 4000
+function botLevel(won) {
+  const now = Number(store.get('ft-bot-level')) || 60;
+  if (won === undefined) return now;
+  store.set('ft-bot-level', String(Math.round(clamp(now * (won ? 2 : 0.7), 30, 4000))));
+}
+function loadBot() {
+  agLoaded = true;
+  const d = read(store.get('ft-bot') || '');
+  if (!d || !Array.isArray(d.stones) || d.began + AG_MS <= Date.now()) return startBoard();
+  meetBot(d.name); ag = d;
+  agShowAll(); agFirstHelp(); botGo();
+}
+// Whose light number n is, counting from 0: two for whoever opens, then three each. 0 is the opener
+const botOwner = n => n < AG_OPENING ? 0 : (1 + Math.floor((n - AG_OPENING) / AG_GO)) & 1;
+const botNear = Array.from({ length: AG_FULL }, (_, i) => {
+  const x = i % AG_N, y = Math.floor(i / AG_N), out = [];
+  if (x) out.push(i - 1); if (x < AG_N - 1) out.push(i + 1); if (y) out.push(i - AG_N); if (y < AG_N - 1) out.push(i + AG_N);
+  return out;
+});
+// The same rule as agLay, on a plain list of numbers so it's quick: 0 is empty, 1 the opener, 2 the other
+function botLay(b, at, who) {
+  b[at] = who;
+  for (let again = true; again;) {
+    again = false;
+    const turning = [];
+    for (let i = 0; i < AG_FULL; i++) {
+      if (!b[i] || b[i] === who) continue;
+      let more = 0;
+      for (const k of botNear[i]) if (b[k]) more += b[k] === who ? 1 : -1;
+      if (more >= 2) turning.push(i);
+    }
+    for (const i of turning) { b[i] = who; again = true; }
+  }
+}
+// Works in short bursts between frames, so the lights keep moving while it thinks
+function botThink(stones, done) {
+  const start = new Int8Array(AG_FULL), b = new Int8Array(AG_FULL), empty = new Int8Array(AG_FULL), most = botLevel(), stop = performance.now() + 2500;
+  for (const s of stones) start[s.y * AG_N + s.x] = s.who === ag.starter ? 1 : 2;
+  const top = { at: -1, n: 0, won: 0, next: null };
+  let games = 0;
+  const playOne = () => {
+    b.set(start);
+    let node = top, n = stones.length;
+    const path = [[top, 0]];
+    const step = o => { const who = botOwner(n++) + 1; botLay(b, o.at, who); path.push([o, who]); return o; };
+    while (node.next && node.next.length) {
+      const seen = Math.log(node.n + 1);
+      let best = null, top1 = -1;
+      for (const o of node.next) { const v = o.n ? o.won / o.n + 0.5 * Math.sqrt(seen / o.n) : 10 + Math.random(); if (v > top1) { top1 = v; best = o; } }
+      node = step(best);
+    }
+    if (n < AG_FULL && (node.n || node === top)) {
+      node.next = [];
+      for (let i = 0; i < AG_FULL; i++) if (!b[i]) node.next.push({ at: i, n: 0, won: 0, next: null });
+      step(node.next[Math.floor(Math.random() * node.next.length)]);
+    }
+    let e = 0;
+    for (let i = 0; i < AG_FULL; i++) if (!b[i]) empty[e++] = i;
+    while (e) { const k = Math.floor(Math.random() * e), at = empty[k]; empty[k] = empty[--e]; botLay(b, at, botOwner(n++) + 1); }
+    let ones = 0;
+    for (let i = 0; i < AG_FULL; i++) if (b[i] === 1) ones++;
+    const winner = ones * 2 > AG_FULL ? 1 : 2;
+    for (const [o, who] of path) { o.n++; if (who === winner) o.won++; }
+  };
+  const burst = () => {
+    const until = performance.now() + 5;
+    while (games < most && performance.now() < until) { playOne(); games++; }
+    if (games < most && performance.now() < stop) return setTimeout(burst, 4);
+    const at = top.next.reduce((a, o) => o.n > a.n ? o : a).at;
+    done({ x: at % AG_N, y: Math.floor(at / AG_N) });
+  };
+  burst();
+}
+// It mulls the board over, sometimes at length, then puts its lights down one by one at an uneven pace
+function botGo() {
+  if (ag && ag.phase === 'done') { if (!store.get('ft-bot-done-' + ag.began)) { store.set('ft-bot-done-' + ag.began, '1'); botLevel(ag.winner === me); } return; }
+  if (botBusy || !ag || ag.turn !== 'bot') return;
+  botBusy = true;
+  const due = agDue(), last = [];
+  let stones = ag.stones.map(({ t, ...s }) => s);
+  const light = () => {
+    const began = performance.now(), mull = last.length ? rand(500, 2300) : Math.random() < 0.15 ? rand(5500, 8500) : rand(1400, 4800);
+    botThink(stones, sq => setTimeout(() => {
+      stones = agLay(stones.map(({ t, ...s }) => s), sq, 'bot', theirColour); last.push(sq.x + ',' + sq.y);
+      if (last.length < due) { ag = { ...ag, stones, last: [...last] }; agShowAll(); return light(); }
+      botBusy = false; buzz(8);
+      if (stones.length >= AG_FULL) return agAct({ stones, last, phase: 'done', winner: agCount(stones, me) * 2 > AG_FULL ? me : 'bot' }, false);
+      ag = { ...ag, stones, last, turn: me };
+      agShowAll(); saveAg(ag);
+    }, Math.max(0, mull - (performance.now() - began))));
+  };
+  agShowAll(); light();
+}
+$('bot').onclick = () => { location.href = location.pathname + '?bot'; };
 
 /* ---------- Leaving things for each other ----------
    Your lamp's details can change, for example if you reinstall. Each phone keeps its latest in
@@ -1693,7 +1817,7 @@ function glow(n, state) {
   return `radial-gradient(circle, ${c(0, 1)} 0 10%, ${c(1, 1)} 19%, ${c(2, 0.62)} 37%, ${c(3, 0.27)} 56%, ${c(4, 0)} 71%)`;
 }
 function showHome() {
-  $('home').hidden = !atHome || !taken(); $('gate').hidden = !atHome || !!taken();
+  $('home').hidden = !atHome || !taken(); $('gate').hidden = !atHome || !!taken(); $('bot').hidden = !atHome || !GAMES_ON;
   showInstall();
   if (!atHome) return;
   $('fs').style.display = taken() ? 'none' : '';
@@ -2180,13 +2304,14 @@ function cancelInviteSetUp() {
   boxed([], [], [agKey()]);
 }
 $('leave').onclick = () => {
+  if (bot) { location.href = location.pathname; return; }
   if (inviteSetUp()) { cancelInviteSetUp(); location.href = location.pathname; return; }
   // On a board, Back drops any move in progress and returns to the contact list
   if (ag && !agHome && boardOn()) { agDrag = null; agDraft = []; agSketch = null; agGoHome(); return; }
   if (!solo) { store.del('ft-room'); store.set('ft-left', '1'); } location.href = location.pathname;
 };
 if (document.fullscreenEnabled && !matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) {
-  $('fs').hidden = !(room || solo);
+  $('fs').hidden = !(room || solo || bot);
   $('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
 }
 
@@ -2198,6 +2323,7 @@ if (gl) {
   c.addEventListener('webglcontextrestored', () => { initGL(); setSize(); });
 } else say('This phone’s browser is too old to show the trails. Try updating it.');
 if (solo) { $('solo').hidden = $('leave').hidden = false; $('leave').textContent = 'Back'; }
+else if (bot) { $('leave').hidden = false; loadAg(); showReach(); }
 else if (invite) openInvite();
 else if (room) { store.set('ft-room', room); store.del('ft-left'); $('manifest').href = 'manifest.json?room=' + encodeURIComponent(room); showReach(); $('leave').hidden = false; connect(); if (FINISH_ON) loadPiece(); if (GAMES_ON) loadAg(); }
 else atHome = true;
