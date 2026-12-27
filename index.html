@@ -68,12 +68,10 @@
   .corner { position: fixed; top: calc(10px + env(safe-area-inset-top)); z-index: 2; background: none; border: 0; color: var(--soft);
     padding: 12px; font: inherit; font-size: 14px; transition: opacity .6s; }
   #fs { right: 8px; } #leave { left: 8px; }
-  /* A small star that breathes at the same pace as someone who's here now, with a tiny comet wandering round it like theirs (drawn by homeFingers) */
+  /* A small light that breathes at the same pace as someone who's here now, with a tiny comet wandering round it like theirs (drawn by homeFingers) */
   #bot { right: 10px; width: 56px; height: 56px; padding: 0; }
   #bot::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: radial-gradient(circle, rgba(255,196,96,.5) 0, rgba(228,123,18,.32) 28%, rgba(150,58,10,.16) 50%, rgba(57,44,35,0) 71%); animation: breathe 2.4s ease-in-out infinite; }
-  #bot svg { position: absolute; inset: 14px; width: 28px; height: 28px; animation: twinkle 2.4s ease-in-out infinite; }
-  @keyframes twinkle { 0%, 100% { transform: scale(.86); opacity: .85; } 50% { transform: scale(1.08); opacity: 1; } }
-  @media (prefers-reduced-motion: reduce) { #bot::before, #bot svg { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #bot::before { animation: none; } }
   #home.intro ~ #bot { opacity: 0; pointer-events: none; }
   #stars.again { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
   #solo { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 2; text-align: center;
@@ -174,7 +172,7 @@
 <div id="home" hidden>
   <div id="orbs"></div>
 </div>
-<button id="bot" class="corner" hidden aria-label="Play against the computer"><svg viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0-10C.9-2.4 2.4-.9 10 0 2.4.9.9 2.4 0 10-.9 2.4-2.4.9-10 0-2.4-.9-.9-2.4 0-10z" fill="#fff4de"/></svg></button>
+<button id="bot" class="corner" hidden aria-label="Play against the computer"></button>
 <div id="install" hidden><img src="icon-192.png?v=3" alt=""><span id="install-text"></span><button id="install-yes"></button><button id="install-no" aria-label="Not now">×</button></div>
 <div id="me" hidden role="dialog" aria-label="Your profile"><div class="step">
   <i id="me-light"></i>
@@ -1576,6 +1574,8 @@ function botLay(b, at, who) {
     for (const i of turning) { b[i] = who; again = true; }
   }
 }
+// 1 for a square away from the edge, 0 on it. Games are duller played along an edge, so it leans inwards when there's little in it
+const botInner = i => botNear[i].length === 4 ? 1 : 0;
 // Works in short bursts between frames, so the lights keep moving while it thinks
 function botThink(stones, done) {
   const start = new Int8Array(AG_FULL), b = new Int8Array(AG_FULL), empty = new Int8Array(AG_FULL), most = botLevel(), stop = performance.now() + 2500;
@@ -1599,7 +1599,7 @@ function botThink(stones, done) {
     while (node.next && node.next.length) {
       const seen = Math.log(node.n + 1);
       let best = null, top1 = -1;
-      for (const o of node.next) { const v = o.n ? o.won / o.n + 0.5 * Math.sqrt(seen / o.n) : 10 + Math.random(); if (v > top1) { top1 = v; best = o; } }
+      for (const o of node.next) { const v = o.n ? o.won / o.n + 0.5 * Math.sqrt(seen / o.n) : 10 + Math.random() + botInner(o.at) * 0.5; if (v > top1) { top1 = v; best = o; } }
       node = step(best);
     }
     if (n < AG_FULL && (node.n || node === top)) {
@@ -1617,7 +1617,9 @@ function botThink(stones, done) {
     const until = performance.now() + 5;
     while (games < most && performance.now() < until) { playOne(); games++; }
     if (games < most && performance.now() < stop) return setTimeout(burst, 4);
-    const at = top.next.reduce((a, o) => o.n > a.n ? o : a).at;
+    // Most often tried wins. Ties are common at the easy levels, so they go to whichever won more, then inwards, then by chance
+    const rank = o => o.n + 0.9 * (o.won + 0.15 * botInner(o.at) + 0.05 * Math.random()) / (o.n + 1);
+    const at = top.next.map(o => [rank(o), o.at]).reduce((a, o) => o[0] > a[0] ? o : a)[1];
     done({ x: at % AG_N, y: Math.floor(at / AG_N) });
   };
   burst();
@@ -1860,8 +1862,8 @@ function showHome() {
   const n = list.length, rx = n < 3 ? 0 : Math.min(w * 0.36, 180), ry = n < 3 ? Math.min(h * 0.24, 190) : Math.min(h * 0.285, 240), midY = h * 0.47;
   list.push({ me: true, text: myName() || 'You', small: lamp ? '' : 'Lamp off', cls: 'me' + (lamp ? ' on' : '') + (lamp && together ? ' here' : '') });
   spots.clear(); seekable.length = 0;
-  const star = $('bot').getBoundingClientRect();
-  if (star.width) spots.set('Rbot', { x: star.left + star.width / 2, y: star.top + star.height / 2, k: 2, hue: 0, tiny: true });
+  const corner = $('bot').getBoundingClientRect();
+  if (corner.width) spots.set('Rbot', { x: corner.left + corner.width / 2, y: corner.top + corner.height / 2 });
   if (!$('me').hidden) drawMe();
   $('orbs').replaceChildren(...list.map((o, k) => {
     const b = document.createElement('button'), a = -Math.PI / 2 + k / n * TAU;
@@ -2115,18 +2117,28 @@ function drawnToThem(dt) {
     } else if (age > 9 || (tired <= 0)) wisps.splice(i, 1);
   }
 }
+// The small comet round the light in the corner, on both the first screen and your people's
+function cornerFinger() {
+  const o = spots.get('Rbot');
+  if (!o) return;
+  const s = T * 0.95 + 3.8;
+  let m = comets.get('Rbot');
+  if (!m) { touch('Rbot', o.x + 19, o.y, 0); m = comets.get('Rbot'); m.size = 0.26; }
+  m.tx = o.x + Math.cos(s * 1.5) * (19 + 4 * Math.sin(s * 0.7)); m.ty = o.y + Math.sin(s * 1.5) * (17 + 5 * Math.cos(s * 0.9));
+}
 function homeFingers() {
+  cornerFinger();
   drawnToThem(lastDt);
   if (comets.has('Llogo')) { release('Llogo'); logoStart = 0; met = false; }
   for (const key of [...comets.keys()]) if (key[0] === 'R' && !spots.has(key)) release(key);
   for (const [key, o] of spots) {
+    if (key === 'Rbot') continue;
     const s = T * 0.95 + o.k * 1.9, reach = Math.min(64, Math.min(o.x, w - o.x) - 22), x = o.x + (Math.sin(s) * 0.8 + Math.sin(s * 0.43) * 0.2) * reach, y = o.y - 8 + Math.sin(s * 1.37 + 1) * 42 + Math.cos(s * 0.51) * 10;
     let m = comets.get(key);
     const hue = paint(o.hue) === null ? 1 : o.hue;
     if (m && m.hue !== hue) { release(key); m = null; }
-    if (!m) { touch(key, x, y, hue); m = comets.get(key); m.size = o.tiny ? 0.26 : 0.55; }
-    // The star in the corner has a small one that stays close
-    m.tx = o.tiny ? o.x + Math.cos(s * 1.5) * (19 + 4 * Math.sin(s * 0.7)) : x; m.ty = o.tiny ? o.y + Math.sin(s * 1.5) * (17 + 5 * Math.cos(s * 0.9)) : y;
+    if (!m) { touch(key, x, y, hue); m = comets.get(key); m.size = 0.55; }
+    m.tx = x; m.ty = y;
   }
 }
 
@@ -2302,7 +2314,7 @@ function frame(now) {
   for (const id of moved) { const m = comets.get('L' + id); if (m) sendLive('move', id, m.tx, m.ty); }
   moved.clear();
   if (solo || invite) soloFingers();
-  else if (atHome && (intro || !taken())) logoFingers();
+  else if (atHome && (intro || !taken())) { logoFingers(); if (!intro) cornerFinger(); }
   else if (atHome) homeFingers();
   if (carrying) carryKeep();
   if (playing) playTouch();
