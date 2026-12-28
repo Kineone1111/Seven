@@ -77,7 +77,7 @@ async function arrived(d) {
   }
   if (d.touch) {
     for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ touched: true });
-    return show(`${d.name || 'Your person'} drew you something`, 'Put your finger down to see it', room);
+    return show(`${d.name || 'Your person'} drew you something`, 'Tap to see it', room);
   }
   return show(`${d.name || 'Your person'} is signalling you`, 'They’re here now', room);
 }

@@ -1069,7 +1069,7 @@ async function lightLamp() {
 }
 /* ---------- Drawing for someone who isn't here ----------
    After your go, if they aren't here, you get an empty sky and seven seconds, counted from your first touch.
-   It waits for them and plays once, before the board, when they put a finger down, and is deleted as it's handed over. Unfelt, it goes after a week. */
+   It waits for them and plays once, by itself, before the board, and is deleted as it's handed over. Unfelt, it goes after a week. */
 const BEAT = 20, ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';   // 20 places a second
 const tiny = v => { const n = Math.round(clamp(v, 0, 1) * 4095); return ABC[n >> 6] + ABC[n & 63]; };
 const untiny = (t, i) => (ABC.indexOf(t[i]) * 64 + ABC.indexOf(t[i + 1])) / 4095;
@@ -1128,17 +1128,21 @@ async function sendDraw() {
   if (!tellThem(true)) notify(now, { touch: true });
   buzz([10, 60, 10]); dropDraw(); agGoHome(); say(`Your drawing is waiting for ${shownName()}`, 5);
 }
+// A drawing waiting for you plays itself before the board shows. It's deleted as it's handed over, so it only starts
+// when you're really looking: never in the background, over a message, or while you're drawing one yourself
+let feelAt = 0;                          // after a failed try, when to try again
 function offerTouch() {
-  if (!room || agHome || together || playing || !left.has(roomKey)) return;
-  showReach(); say(`${shownName()} drew you something. Put your finger down to see it.`);
+  if (!room || agHome || together || playing || drawing || lesson || intro || document.hidden || !$('ask').hidden || !$('me').hidden || Date.now() < feelAt || !left.has(roomKey)) return;
+  feelTouch();
 }
+setInterval(offerTouch, 1000);
 let feeling = false;
 async function feelTouch() {
   if (feeling || playing || agHome || together || !person || !left.has(roomKey)) return;
   feeling = true; say('');
   const k = `touch:${roomKey}:${person.who}`, a = await boxed([], [], [k]);
   feeling = false;
-  if (!a || !a.took) return say('Couldn’t feel it just now. Touch again in a moment.');
+  if (!a || !a.took) { feelAt = Date.now() + 5000; return say(`${shownName()} drew you something, but it won’t load. Trying again…`); }
   left.delete(roomKey);
   const d = read(a.took[k]), s = d && Array.isArray(d.s) ? d.s.filter(q => Array.isArray(q) && q[0] >= 0 && q[0] <= 141 && /^([\w-]{4}){1,141}$/.test(q[1])).slice(0, 8) : [];
   if (!s.length) { say('It’s already gone', 5.5); return showReach(); }
