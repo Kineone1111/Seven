@@ -65,8 +65,11 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/manifest.json') {
     // The home-screen icon opens straight into the room or invite it was added from
     const room = (url.searchParams.get('room') || '').slice(0, 32), invite = url.searchParams.get('i') || '';
-    const start = /^[A-Za-z0-9_-]{1,1500}$/.test(invite) ? './?i=' + invite : room ? './?home=' + encodeURIComponent(room) : './';
-    res.writeHead(200, { 'Content-Type': 'application/manifest+json' });
+    // On an iPhone it also carries the code that brings your people and games into the app (see the top of index.html)
+    const carry = url.searchParams.get('carry') || '';
+    const to = [/^[0-9a-f]{32}$/.test(carry) && 'carry=' + carry, /^[A-Za-z0-9_-]{1,1500}$/.test(invite) ? 'i=' + invite : room && 'home=' + encodeURIComponent(room)].filter(Boolean);
+    const start = './' + (to.length ? '?' + to.join('&') : '');
+    res.writeHead(200, { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify({ ...manifest, start_url: start, related_applications: [{ platform: 'webapp', url: SITE + '/manifest.json' }] }));
   }
   if (url.pathname === '/invite' && req.method === 'POST') return newInvite(req, res);
@@ -239,7 +242,7 @@ function boxes(req, res) {
     if (!pool) return answer(501, {});
     if (tooMany(req, 'box', 400)) return answer(429, {});
     const okKey = k => typeof k === 'string' && k.length >= 26 && k.length <= 140;
-    const sizeOf = k => k.startsWith('game:') ? 24000 : k.startsWith('touch:') ? 6000 : k.startsWith('piece:') ? 20000 : 1500;
+    const sizeOf = k => k.startsWith('game:') ? 24000 : k.startsWith('touch:') ? 6000 : k.startsWith('piece:') || k.startsWith('carry:') ? 20000 : 1500;
     const put = (Array.isArray(d.put) ? d.put : []).slice(0, 14).filter(p => p && okKey(p.k) && typeof p.v === 'string' && p.v.length <= sizeOf(p.k));
     const get = (Array.isArray(d.get) ? d.get : []).slice(0, 40).filter(okKey), kept = [], got = {}, took = {};
     if (put.length) await query('DELETE FROM box WHERE expires_at < now()');
@@ -247,7 +250,7 @@ function boxes(req, res) {
       // A piece expires at a fixed time, the end of its seventh day from its first line, so re-saving never extends it
       const piece = p.k.startsWith('piece:') || p.k.startsWith('game:'), until = piece ? Number(p.until) : 0;
       if (piece && !(until > Date.now() && until <= Date.now() + 8 * 864e5)) continue;
-      const days = p.k.startsWith('touch:') ? 7 : p.once ? 9 : 90;
+      const days = p.k.startsWith('carry:') ? 30 : p.k.startsWith('touch:') ? 7 : p.once ? 9 : 90;
       const when = piece ? `$3::timestamptz` : `now() + $3 * interval '1 day'`;
       const q = await query(`INSERT INTO box (id, sealed, expires_at) VALUES ($1, $2, ${when}) ON CONFLICT (id) DO ${p.once ? 'NOTHING' : 'UPDATE SET sealed = excluded.sealed, expires_at = excluded.expires_at'}`, [idOf(p.k), seal(p.k, p.v), piece ? new Date(until) : days]);
       if (q.rowCount) { kept.push(p.k); if (p.k.startsWith('touch:')) count('touch_left'); }
@@ -262,7 +265,7 @@ function boxes(req, res) {
       if (rows.length && rows[0].good) took[k] = unseal(k, rows[0].sealed);
     }
     answer(200, { kept, got, took });
-  }, 24000);
+  }, 60000);
 }
 async function openInvite(req, res, raw) {
   const go = to => { res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }); res.end(); };

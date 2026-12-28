@@ -34,11 +34,46 @@
   })();
 </script>
 <script>
-  // The home-screen icon should open straight into this room
+  // On an iPhone the home-screen app starts with empty storage of its own. So while you're in Safari, your people and games wait
+  // on the server, locked with a code only this phone knows, and the icon's address carries that code. The first time the app
+  // opens it collects them, before anything else runs. Nothing is replaced if it already has people
   (() => {
-    const q = new URLSearchParams(location.search), i = new URLSearchParams(location.hash.slice(1)).get('i') || q.get('i'), r = q.get('room');
-    if (i || r) document.getElementById('manifest').href = 'manifest.json?' + (i ? 'i=' + i : 'room=' + encodeURIComponent(r));
+    const q = new URLSearchParams(location.search), t = q.get('carry');
+    if (!t) return;
+    q.delete('carry');
+    history.replaceState(null, '', location.pathname + (String(q) ? '?' + q : '') + location.hash);
+    try {
+      if (!/^[0-9a-f]{32}$/.test(t) || !(navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches)) return;
+      if (localStorage.getItem('ft-carried') || (localStorage.getItem('ft-people') || '[]') !== '[]') return;
+      const box = (what, wait) => { const x = new XMLHttpRequest(); x.open('POST', 'box', !wait); x.setRequestHeader('Content-Type', 'application/json'); x.send(JSON.stringify({ [what]: ['carry:' + t] })); return x; };
+      const kept = JSON.parse(JSON.parse(box('get', true).responseText).got['carry:' + t]);   // waits for the answer, so the app never starts as someone new
+      for (const [k, v] of kept) if (/^ft-[\w-]+$/.test(k) && typeof v === 'string') localStorage.setItem(k, v);
+      localStorage.setItem('ft-carried', '1'); sessionStorage.setItem('ft-carried', '1');
+      box('take');   // safely here, so the waiting copy can go. Safari leaves another if it's used again
+    } catch (e) {}
   })();
+</script>
+<script>
+  // Your code for the above, made once there's something worth carrying. Only Apple's browsers keep the two apart
+  const carries = (/iPhone|iPad/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && !/Chrome|Firefox|Edg/.test(navigator.userAgent))
+    && !(navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches);
+  function carryCode() {
+    try {
+      if (!carries) return '';
+      let t = localStorage.getItem('ft-carry');
+      if (!t && (['ft-people', 'ft-invites', 'ft-gifts'].some(k => (localStorage.getItem(k) || '[]') !== '[]') || localStorage.getItem('ft-paid'))) {
+        t = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+        localStorage.setItem('ft-carry', t);
+      }
+      return localStorage.getItem('ft-carry') || '';
+    } catch (e) { return ''; }
+  }
+  // The home-screen icon should open straight into this room or invite
+  function iconFor(room, i) {
+    const t = carryCode(), to = [t && 'carry=' + t, i ? 'i=' + i : room && 'room=' + encodeURIComponent(room)].filter(Boolean).join('&');
+    document.getElementById('manifest').href = 'manifest.json' + (to ? '?' + to : '');
+  }
+  { const q = new URLSearchParams(location.search); iconFor(q.get('room'), new URLSearchParams(location.hash.slice(1)).get('i') || q.get('i')); }
 </script>
 <link rel="icon" href="favicon-32.png?v=4" type="image/png" sizes="32x32">
 <link rel="icon" href="favicon-64.png?v=4" type="image/png" sizes="64x64">
@@ -1954,7 +1989,7 @@ function agGoHome() {
   const s = ws; ws = null; if (s) s.close();
   dropRemote(); together = false; here = ''; agLost = '';
   store.del('ft-room'); store.set('ft-left', '1');
-  history.replaceState(null, '', location.pathname); $('manifest').href = 'manifest.json';
+  history.replaceState(null, '', location.pathname); iconFor();
   showReach(); showHome(); lookOut();
 }
 function agDown(e) {
@@ -2356,7 +2391,14 @@ function openInvite() {
     const words = roomCode ? 'They’ve gone first, so it’s your go. Playing is free.' : 'Say yes, and you’ll stay connected. Playing is free.';
     const label = roomCode ? 'Take your go' : 'Yes';
     // Without notifications (iPhone in Safari), playing still works. Seven can be added to the Home Screen afterwards
-    if (!canNotify()) ask(hello, words, label, false, accept);
+    if (!canNotify()) {
+      $('ask-name').value = store.get('ft-name') || '';
+      ask(hello, words, label, true, () => {
+        const mine = $('ask-name').value.trim();
+        if (!mine) return $('ask-name').focus();
+        store.set('ft-name', mine); $('ask-yes').disabled = true; accept();
+      });
+    }
     else if (lamp) ask(hello, words, label, false, accept);
     else askLamp(hello, words, label, accept, name, accept);
   $('ask').classList.add('soft');
@@ -2387,9 +2429,9 @@ async function collect() {
   let any = false;
   for (const j of found) {
     if (!j || !j.who || !j.room || !invites.some(i => i.code === j.code)) continue;
-    endInvite(invites.find(i => i.code === j.code));
+    const sent = invites.find(i => i.code === j.code); endInvite(sent);
     invites = invites.filter(i => i.code !== j.code);
-    const p = { name: String(j.name || 'Someone').slice(0, 24), room: String(j.room), who: j.who, sub: goodSub(j.sub) ? j.sub : undefined, key: j.key, colour: paint(j.colour) };
+    const p = { name: String(j.name || sent.name || 'Someone').slice(0, 24), room: String(j.room), who: j.who, sub: goodSub(j.sub) ? j.sub : undefined, key: j.key, colour: paint(j.colour) };
     people = people.filter(x => x.who !== p.who); people.push(p); given[p.room] = p.who; save();
     if (p.room === roomKey) person = p;
     say(`You and ${p.name} can see each other’s light`, 5.5); any = true;
@@ -2754,6 +2796,23 @@ const canInstall = () => !installed() && !already && !!(installer || phoneApple 
 if (installed()) store.set('ft-was-installed', '1');
 // Has this person been here before, in another sitting?
 const returning = (() => { try { const n = Number(store.get('ft-visits')) || 0; if (!sessionStorage.getItem('ft-visit')) { sessionStorage.setItem('ft-visit', '1'); store.set('ft-visits', String(n + 1)); return n > 0; } return n > 1; } catch (e) { return false; } })();
+// Keep the waiting copy up to date while you're in Safari (see the top of the page). Notifications belong to one app, so they stay behind
+let carriedUp = '', carryAt = 0;
+function carryPack() {
+  const all = Object.keys(localStorage).filter(k => k.startsWith('ft-') && !/^ft-(carr|lamp|visit|install|was-installed|tried|board-|nudge)/.test(k)).sort().map(k => [k, store.get(k)]);
+  const most = JSON.stringify(all);
+  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|gomoku-wins|found|outshine-seen3)$/.test(k)));
+}
+async function carryUp() {
+  if (!carries || Date.now() < carryAt || !carryCode()) return;
+  const v = carryPack();
+  if (v === carriedUp) return;
+  if (!carriedUp) iconFor(atHome ? '' : room, new URLSearchParams(location.hash.slice(1)).get('i') || params.get('i'));
+  carryAt = Date.now() + 60000;   // if it doesn't get there, try again in a minute
+  const k = 'carry:' + carryCode(), a = await boxed([{ k, v }]);
+  if (a && a.kept.includes(k)) { carriedUp = v; carryAt = 0; }
+}
+if (carries) { setTimeout(carryUp, 0); setInterval(carryUp, 4000); }
 // Android can say whether it's already installed. Give the browser a moment to offer its own prompt first
 if (navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then(l => { already = l.length > 0; showInstall(); }).catch(() => {});
 setTimeout(() => { waited = true; showInstall(); }, 3500);
@@ -2776,7 +2835,7 @@ addEventListener('beforeinstallprompt', e => {
 addEventListener('appinstalled', () => { installer = null; already = true; store.set('ft-was-installed', '1'); store.del('ft-install-no'); showInstall(); });
 $('install-no').onclick = () => { store.set(nudge === 'lamp' ? 'ft-lamp-no' : 'ft-install-no', String(Date.now())); showInstall(); };
 async function addToHome() {
-  if (!installer) return phoneApple ? ask('Add Seven to your Home Screen', 'In Safari, tap Share, then Add to Home Screen. Then open it from the new icon.', 'OK', false, null)
+  if (!installer) return phoneApple ? ask('Add Seven to your Home Screen', 'In Safari, tap Share, then Add to Home Screen. Then open it from the new icon. Your people and games come with you.', 'OK', false, null)
     : ask('Add Seven to your home screen', 'Open this page in Chrome, tap the three dots at the top, then Add to Home screen. Then open it from the new icon.', 'OK', false, null);
   const e = installer; installer = null; e.prompt(); await e.userChoice.catch(() => {}); showInstall();
 }
@@ -2958,14 +3017,14 @@ if (gl) {
 if (solo) { $('solo').hidden = $('leave').hidden = false; $('leave').textContent = 'Back'; }
 else if (bot) { $('leave').hidden = false; loadAg(); showReach(); }
 else if (invite) openInvite();
-else if (room) { store.set('ft-room', room); store.del('ft-left'); $('manifest').href = 'manifest.json?room=' + encodeURIComponent(room); showReach(); $('leave').hidden = false; connect(); if (FINISH_ON) loadPiece(); if (GAMES_ON) loadAg(); }
+else if (room) { store.set('ft-room', room); store.del('ft-left'); iconFor(room); showReach(); $('leave').hidden = false; connect(); if (FINISH_ON) loadPiece(); if (GAMES_ON) loadAg(); }
 else atHome = true;
 if (params.has('invite')) {
   const busy = params.get('invite') === 'busy';
   history.replaceState(null, '', location.pathname);
   ask(busy ? 'That didn’t open' : 'This invite has run out', busy ? 'Give it a minute, then tap the link again.' : 'It may have been used already. Ask them to send you a new one.', 'OK', false, null);
 }
-ready = true; tint(); if (!invite && !solo) looked = syncCards();
+ready = true; tint(); try { if (sessionStorage.getItem('ft-carried')) { sessionStorage.removeItem('ft-carried'); setTimeout(() => say('Your people and games came with you', 5.5), 1200); } } catch (e) {} if (!invite && !solo) looked = syncCards();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !invite && !solo) syncCards(); });
 if (gl) playIntro();
 try {
