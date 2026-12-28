@@ -205,7 +205,7 @@
   #me-colours .locked i { width: 12px; height: 12px; margin: 10px auto; box-sizing: border-box; border: 1px solid var(--soft); opacity: .55; }
   #me-earn { margin: -8px 0 16px; font-size: 14px; color: var(--soft); }
   #me-colours i { display: block; width: 100%; height: 100%; border-radius: 50%; }
-  .row { display: flex; align-items: center; width: 100%; box-sizing: border-box; text-align: left; border: 0; border-top: 1px solid rgba(var(--umber),.9); background: none; color: var(--cream); font: inherit; padding: 14px 2px; }
+  .row { display: flex; align-items: center; justify-content: center; width: 100%; box-sizing: border-box; text-align: center; text-wrap: balance; border: 0; border-top: 1px solid rgba(var(--umber),.9); background: none; color: var(--cream); font: inherit; padding: 14px 2px; }
   .row span { flex: 1; } .row b { display: block; font-size: 17px; font-weight: 500; } .row small { display: block; font-size: 14px; color: var(--soft); margin-top: 2px; line-height: 1.35; }
   .row em { width: 50px; height: 30px; border-radius: 15px; background: rgba(var(--umber),1); position: relative; flex: none; margin-left: 12px; transition: background .25s; } .row em::after { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--soft); transition: .25s; }
   .row[aria-checked=true] em { background: rgb(var(--g3)); } .row[aria-checked=true] em::after { left: 23px; background: #fff4de; }
@@ -2216,11 +2216,12 @@ function meetBot(name) {
   person = { who: 'bot', room: '', name: name || fresh[Math.floor(Math.random() * fresh.length)], colour: (myColour + 4) % 7 };
   theirColour = person.colour;
 }
-// How many games it plays out before each light: from a beginner's 30 up to 4000
+// How many games it plays out before each light, from 60 up to 4000. It starts at 120, which beats a careful casual player about six
+// times in ten (measured 28 Dec 2026; the old 60, before it learned from every light in a game, managed under two)
 function botLevel(won) {
-  const now = Number(store.get('ft-bot-level')) || 60;
+  const now = Math.max(60, Number(store.get('ft-bot-level')) || 120);
   if (won === undefined) return now;
-  store.set('ft-bot-level', String(Math.round(clamp(now * (won ? 2 : 0.7), 30, 4000))));
+  store.set('ft-bot-level', String(Math.round(clamp(now * (won ? 2 : 0.7), 60, 4000))));
 }
 function loadBot() {
   agLoaded = true;
@@ -2257,11 +2258,11 @@ function botLay(b, at, who) {
 const botInner = i => botNear[i].length === 4 ? 1 : 0;
 // Works in short bursts between frames, so the lights keep moving while it thinks
 function botThink(stones, done) {
-  const start = new Int8Array(AG_FULL), b = new Int8Array(AG_FULL), empty = new Int8Array(AG_FULL), most = botLevel(), stop = performance.now() + 2500;
+  const start = new Int8Array(AG_FULL), b = new Int8Array(AG_FULL), empty = new Int8Array(AG_FULL), by = new Int8Array(AG_FULL), most = botLevel(), stop = performance.now() + 2500;
   for (const s of stones) start[s.y * AG_N + s.x] = s.who === ag.starter ? 1 : 2;
   const worth = new Int8Array(AG_FULL).fill(1), head = ag.head || 0;
   for (const k of ag.bright || []) { const [x, y] = k.split(',').map(Number); worth[y * AG_N + x] = AG_WORTH; }
-  const top = { at: -1, n: 0, won: 0, next: null }, first = AG_MID * AG_N;
+  const kid = at => ({ at, n: 0, won: 0, all: 0, allWon: 0, next: null }), top = kid(-1), first = AG_MID * AG_N;
   // Fills `empty` with the squares that can be played now, and says how many there are
   const open = () => {
     let e = 0;
@@ -2271,26 +2272,34 @@ function botThink(stones, done) {
   };
   let games = 0;
   const playOne = () => {
-    b.set(start);
+    b.set(start); by.fill(0);
     let node = top, n = stones.length;
-    const path = [[top, 0]];
-    const step = o => { const who = botOwner(n++) + 1; botLay(b, o.at, who); path.push([o, who]); return o; };
+    const path = [[top, 0]], met = [];
+    const step = o => { const who = botOwner(n++) + 1; botLay(b, o.at, who); by[o.at] = who; path.push([o, who]); return o; };
     while (node.next && node.next.length) {
       const seen = Math.log(node.n + 1);
       let best = null, top1 = -1;
-      for (const o of node.next) { const v = o.n ? o.won / o.n + 0.5 * Math.sqrt(seen / o.n) : 10 + Math.random() + botInner(o.at) * 0.5; if (v > top1) { top1 = v; best = o; } }
+      met.push([node.next, botOwner(n) + 1]);
+      // A square is judged by the games that started with it and, while those are few, by every game where that side ended up playing it
+      for (const o of node.next) {
+        const lean = Math.sqrt(300 / (3 * o.n + 300)), own = o.n ? o.won / o.n : 0.5, any = o.all ? o.allWon / o.all : 0.5 + 0.1 * botInner(o.at);
+        const v = (1 - lean) * own + lean * any + 0.25 * Math.sqrt(seen / (o.n + 1)) + Math.random() * 0.001;
+        if (v > top1) { top1 = v; best = o; }
+      }
       node = step(best);
     }
     if (n < AG_FULL && (node.n || node === top)) {
       node.next = [];
-      for (let i = 0, e = open(); i < e; i++) node.next.push({ at: empty[i], n: 0, won: 0, next: null });
+      for (let i = 0, e = open(); i < e; i++) node.next.push(kid(empty[i]));
+      met.push([node.next, botOwner(n) + 1]);
       step(node.next[Math.floor(Math.random() * node.next.length)]);
     }
-    for (let e = open(); e; e = e || open()) { const k = Math.floor(Math.random() * e), at = empty[k]; empty[k] = empty[--e]; botLay(b, at, botOwner(n++) + 1); }
+    for (let e = open(); e; e = e || open()) { const k = Math.floor(Math.random() * e), at = empty[k]; empty[k] = empty[--e]; const who = botOwner(n++) + 1; botLay(b, at, who); by[at] = who; }
     let lead = -head;
     for (let i = 0; i < AG_FULL; i++) lead += b[i] === 1 ? worth[i] : -worth[i];
     const winner = lead > 0 ? 1 : 2;
     for (const [o, who] of path) { o.n++; if (who === winner) o.won++; }
+    for (const [kids, who] of met) for (const o of kids) if (by[o.at] === who) { o.all++; if (who === winner) o.allWon++; }
   };
   const burst = () => {
     const until = performance.now() + 5;
@@ -2458,6 +2467,7 @@ function offer(inv) {
     } catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(inv.link); $('ask').hidden = true; say('Link copied', 3); thenNotify(inv); } catch (e2) { say('Couldn’t copy the link', 3); } } }
   });
   $('ask-no').textContent = 'Later'; $('ask-no').onclick = () => { $('ask').hidden = true; thenNotify(inv); };
+  $('ask-alt').textContent = 'Cancel invite'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => remove({ i: inv });
 }
 
 const endInvite = i => { if (i && i.short) fetch('invite/done', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: i.short }), keepalive: true }).catch(() => {}); };
@@ -2618,7 +2628,7 @@ function about(o) {
     });
     $('ask-name').placeholder = 'Their name'; $('ask-name').autocomplete = 'off'; $('ask-name').value = nameOf(o.p);
   }
-  $('ask-alt').textContent = o.p ? 'Remove' : 'Cancel link'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => remove(o);
+  $('ask-alt').textContent = o.p ? 'Remove' : 'Cancel invite'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => remove(o);
   $('ask-no').textContent = 'Close';
 }
 // Taking someone off your list ends any board you're playing, so they aren't left waiting for a go that never comes. They see that you gave up
@@ -2641,11 +2651,11 @@ function remove(o) {
     if (o.p && o.p.room && o.p.who) boxed([], [], [`touch:${o.p.room}:${me}`, `touch:${o.p.room}:${o.p.who}`]);
     if (o.p && o.p.room) box('blocked', 'readwrite', s => s.put(1, o.p.room)).catch(() => {});
     endInvite(o.i);
-    if (o.i && o.i.code) boxed([{ k: `join:${o.i.code}`, v: 'cancelled', once: true }]);
+    if (o.i && o.i.code) boxed([{ k: `join:${o.i.code}`, v: 'cancelled', once: true }]).then(a => { if (o.i.room && a && a.kept.length) boxed([], [], [boardKey(o.i.room)]); });   // unless they've just said yes
     if (o.i && o.i.code) box('joins', 'readwrite', s => s.put({ code: o.i.code }, o.i.code)).catch(() => {});
   };
   if (o.p) ask(`Remove ${o.text}?`, 'You won’t be able to play each other, and their place opens up. They won’t be told, but if you’re mid-game, they win it.', 'Remove', false, gone);
-  else ask('Cancel this link?', 'Their link will stop working, and the place opens up.', 'Cancel link', false, gone);
+  else { ask('Cancel this invite?', `The link will stop working${o.i.room ? ', and your first go is cleared' : ''}.`, 'Cancel invite', false, gone); $('ask-no').textContent = 'Keep it'; }
 }
 
 /* ---------- You: name, colour, lamp and plan ---------- */
