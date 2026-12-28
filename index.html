@@ -1285,6 +1285,8 @@ const agKey = () => boardKey(roomKey);
 /* What your first screen says about each board: 'mine' when it's your go, 'theirs', or 'over' when it's finished and you haven't seen
    the end. The phone also keeps a note of any board still being played, so if it disappears you can be told why. */
 const goes = new Map();   // room -> { is, days }
+let goesKnown = false;    // true once the server has said which boards there are, so 'Start game' isn't offered by mistake
+const canStart = r => GAMES_ON && goesKnown && !goes.has(r);
 function learnGo(r, d) {
   const live = d && Array.isArray(d.stones) && d.began + AG_MS > Date.now(), mine = live && (d.turn ? d.turn === me : d.starter !== me);
   if (!live || (d.phase !== 'done' && !d.stones.length && !mine)) goes.delete(r);
@@ -1307,7 +1309,8 @@ async function syncGoes() {
   if (!GAMES_ON || !list.length) return;
   const a = await boxed([], list.flatMap(p => [boardKey(p.room), `touch:${p.room}:${p.who}`]));
   if (!a) return;
-  const was = JSON.stringify([[...goes], [...left]]);
+  const was = goesKnown && JSON.stringify([[...goes], [...left]]);
+  goesKnown = true;
   for (const p of list) {
     learnGo(p.room, read(a.got[boardKey(p.room)] || ''));
     if (a.got[`touch:${p.room}:${p.who}`]) left.add(p.room); else left.delete(p.room);
@@ -1769,6 +1772,12 @@ async function loadAg() {
   // Creating an invite goes straight to placing the first light, without the empty Play screen
   const f0 = read(store.get('ft-opening') || '');
   if (!ag && f0 && f0.room === room && !together) startBoard();
+  // Tapping someone with no game going starts one. A finished game you've already seen the end of counts as none, if it said Start game
+  else if (params.has('go') && !went) {
+    went = true;
+    if (!ag) { agVanished(); const why = agLost; startBoard(); if (why) say(`${why}. Here’s a new one.`, 4); }
+    else if (params.get('go') === 'start' && ag.phase === 'done' && store.get('ft-ended-' + room) === String(ag.began)) startBoard();
+  }
   if (ag) agLost = ''; else agVanished();
   learnGo(room, d);
   agCheckWin();
@@ -2399,7 +2408,7 @@ function showHome() {
   showInstall();
   if (!atHome) return;
   $('fs').style.display = taken() ? 'none' : '';
-  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Drew you something' : online.has(p.room) ? (goWords(p.room) ? 'Here · ' + goWords(p.room).toLowerCase() : 'Here now') : goWords(p.room) || (p.left ? 'Drawing waiting' : p.sub ? '' : 'Notifications off'),
+  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Drew you something' : online.has(p.room) ? (canStart(p.room) ? 'Here · start game' : goWords(p.room) ? 'Here · ' + goWords(p.room).toLowerCase() : 'Here now') : goWords(p.room) || (canStart(p.room) ? 'Start game' : ''),
     cls: (online.has(p.room) ? 'here' : 'idle') + (left.has(p.room) ? ' left' : goes.has(p.room) && goes.get(p.room).is !== 'theirs' ? ' go' : '') })),
     ...invites.map(i => ({ i, text: i.name || 'Invited', small: 'Not joined yet', cls: 'dim' }))];
   if (list.length < PLACES) list.push({ text: 'Someone new', small: placesLeft(), cls: 'add' });
@@ -2440,14 +2449,14 @@ function showHome() {
         if (f && f.code === o.i.code) { location.href = location.pathname + '?room=' + encodeURIComponent(f.room); return; }
         return offer(o.i);
       }
-      location.href = location.pathname + '?go&room=' + encodeURIComponent(o.p.room);
+      location.href = location.pathname + (canStart(o.p.room) && !left.has(o.p.room) ? '?go=start' : '?go') + '&room=' + encodeURIComponent(o.p.room);
     };
     return b;
   }));
   showInstall();
   showRecap();
 }
-// Tapping someone's light reaches for them. Tapping their name is for changing it, or letting go
+// Tapping someone's light opens your board. Holding it is for changing it, or letting go
 function about(o) {
   if (o.i) {
     ask(o.i.name ? `Waiting for ${o.i.name}` : 'Waiting for them', 'They haven’t joined yet.', 'Send it again', false, () => offer(o.i));
@@ -2784,9 +2793,6 @@ function connect() {
       else {
         const fresh = params.has('new');
         say(fresh ? params.get('new') === 'later' ? `You’re connected. ${shownName()} will see your light when they open Seven.` : `You’re connected. ${shownName()} will see your light any moment.` : '', 5);
-        // Tapping someone's light signals them, unless they're already here or there's a board: then you've come to play, and your go tells them.
-        // It never asks for payment by itself. Only the Signal button does that
-        if (params.has('go') && !went) { went = true; setTimeout(async () => { await Promise.race([looked, new Promise(ok => setTimeout(ok, 3000))]); if (!left.has(roomKey) && !playing && agLoaded && !ag && canUse('signal')) reachOut(); }, 900); }
         offerTouch();
       }
       showReach(); }
