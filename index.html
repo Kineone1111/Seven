@@ -142,13 +142,17 @@
   #stars.again, #dance.sym, #send.sym, #again.sym, #skip.sym, #nudge.sym { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
   /* On a finished board, Play again keeps the middle and Dance stays in its corner */
   #reachbar.pair #stars { transform: translateX(-50%); } #again.sym { transform: translateX(6px); }
-  /* Dance is a small star in the bottom-left corner. It fades in after a few seconds, so it's found rather than shouted.
+  /* Dance is two small stars waltzing in the bottom-left corner, one in your colour and one in theirs. No words, so it's still a surprise.
      It can't be pressed until it shows, and turns into words while you're asking them */
-  #dance.sym { left: calc(12px + env(safe-area-inset-left)); right: auto; top: auto; bottom: calc(31px + env(safe-area-inset-bottom)); transform: none; width: 48px !important; min-width: 0; height: 48px; line-height: 48px; padding: 0 !important; border-radius: 50% !important; font-size: 20px; visibility: hidden; background: transparent; color: var(--soft); border: 0; box-shadow: none; opacity: 0; animation: starIn 1.2s ease 6s forwards, starDance 2.8s ease-in-out 7.2s infinite; }
-  #dance.sym.asking { width: auto !important; padding: 0 12px !important; font-size: 15px; visibility: visible; opacity: .85; animation: none; }
-  @keyframes starIn { from { visibility: visible; } to { opacity: .85; visibility: visible; } }
-  @keyframes starDance { 0%, 100% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(14deg) scale(1.2); } }
-  @media (prefers-reduced-motion: reduce) { #dance.sym { animation: none; opacity: .85; visibility: visible; } }
+  #dance.sym { left: calc(6px + env(safe-area-inset-left)); right: auto; top: auto; bottom: calc(21px + env(safe-area-inset-bottom)); transform: none; width: 68px !important; min-width: 0; height: 68px; line-height: 48px; padding: 0 !important; border-radius: 50% !important; visibility: hidden; background: transparent; color: var(--soft); border: 0; box-shadow: none; opacity: 0; animation: starIn 1.2s ease 2.5s forwards; }
+  #dance svg { display: block; width: 100%; height: 100%; overflow: visible; } #dance.asking svg { display: none; }
+  #dance .waltz { animation: waltz 7s cubic-bezier(.45,.05,.55,.95) infinite; } #dance .spin { animation: starDance 1.75s ease-in-out infinite; } #dance .other { animation-delay: -.875s; }
+  #dance:active svg { transform: scale(1.2); transition: transform .15s; }
+  #dance.sym.asking { left: calc(12px + env(safe-area-inset-left)); bottom: calc(31px + env(safe-area-inset-bottom)); height: 48px; width: auto !important; padding: 0 12px !important; font-size: 15px; visibility: visible; opacity: .85; animation: none; }
+  @keyframes starIn { from { visibility: visible; } to { opacity: 1; visibility: visible; } }
+  @keyframes waltz { to { transform: rotate(360deg); } }
+  @keyframes starDance { 0%, 100% { transform: rotate(-16deg) scale(.86); } 50% { transform: rotate(16deg) scale(1.12); } }
+  @media (prefers-reduced-motion: reduce) { #dance.sym { animation: none; opacity: 1; visibility: visible; } #dance .waltz, #dance .spin { animation: none; } }
   #send.sym { transform: translateX(calc(-100% - 6px)); }
   #skip.low { bottom: calc(86px + env(safe-area-inset-bottom)); background: none; color: var(--soft); }
   #reachbar.lift #light { margin-bottom: 72px; background: none; color: var(--soft); font-size: 16px; padding: 12px 24px; }
@@ -198,6 +202,8 @@
   #me .head { margin: 24px 0 8px; font-size: 15px; color: var(--soft); }
   #me-colours { display: flex; justify-content: space-between; margin: 0 -6px 16px; }
   #me-colours button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid transparent; background: none; padding: 4px; } #me-colours button[aria-pressed=true] { border-color: var(--cream); }
+  #me-colours .locked i { width: 12px; height: 12px; margin: 10px auto; box-sizing: border-box; border: 1px solid var(--soft); opacity: .55; }
+  #me-earn { margin: -8px 0 16px; font-size: 14px; color: var(--soft); }
   #me-colours i { display: block; width: 100%; height: 100%; border-radius: 50%; }
   .row { display: flex; align-items: center; width: 100%; box-sizing: border-box; text-align: left; border: 0; border-top: 1px solid rgba(var(--umber),.9); background: none; color: var(--cream); font: inherit; padding: 14px 2px; }
   .row span { flex: 1; } .row b { display: block; font-size: 17px; font-weight: 500; } .row small { display: block; font-size: 14px; color: var(--soft); margin-top: 2px; line-height: 1.35; }
@@ -260,7 +266,11 @@
 </div>
 <div id="reachbar" hidden>
   <button id="light" hidden>Let them notify you</button>
-  <button id="dance" class="btn primary sym" hidden aria-label="Dance together">✦</button>
+  <button id="dance" class="btn primary sym" hidden aria-label="Dance together"><svg viewBox="-32 -32 64 64" aria-hidden="true"><defs>
+    <radialGradient id="dg1"><stop offset="0" stop-color="rgb(var(--g2))" stop-opacity=".75"/><stop offset="1" stop-color="rgb(var(--g2))" stop-opacity="0"/></radialGradient>
+    <radialGradient id="dg2"><stop offset="0" stop-color="rgb(var(--t2,226,84,58))" stop-opacity=".75"/><stop offset="1" stop-color="rgb(var(--t2,226,84,58))" stop-opacity="0"/></radialGradient></defs>
+    <g class="waltz"><g transform="translate(-10 0)"><g class="spin"><circle r="17" fill="url(#dg1)"/><path d="M0-12Q1.6-1.6 12 0Q1.6 1.6 0 12Q-1.6 1.6-12 0Q-1.6-1.6 0-12Z" fill="rgb(var(--g1))"/></g></g>
+    <g transform="translate(11 0) scale(.8)"><g class="spin other"><circle r="17" fill="url(#dg2)"/><path d="M0-12Q1.6-1.6 12 0Q1.6 1.6 0 12Q-1.6 1.6-12 0Q-1.6-1.6 0-12Z" fill="rgb(var(--t1,255,164,120))"/></g></g></g></svg><span id="dance-text"></span></button>
   <button id="stars" class="btn primary sym" hidden aria-label="Play a board">Play</button>
   <button id="confirm" class="btn primary sym" hidden aria-label="Confirm your go">✓</button>
   <button id="send" class="btn primary sym" hidden>Send</button>
@@ -281,6 +291,7 @@
   <input id="me-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
   <p class="head">Your colour</p>
   <div id="me-colours"></div>
+  <p id="me-earn"></p>
   <div class="row" id="me-plan"><span><b></b><small></small></span></div>
   <button class="row" id="me-install" hidden><span><b>Add to your home screen</b><small>Opens like an app, so notifications get through more reliably.</small></span></button>
   <button class="btn primary" id="me-pay"></button>
@@ -1431,17 +1442,18 @@ function sendGame(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t
 // Before an invite is answered, the inviter doesn't know who the other person is, so a turn with no name on it belongs to whoever didn't start
 const agMyTurn = () => !!ag && ag.phase !== 'done' && (ag.turn ? ag.turn === me : ag.starter !== me);
 const agOther = () => person && person.who;
-// Your Seven colours: you start with your own colour, and each win on this device unlocks another. Theirs is never in your list.
-// The key keeps its old name so nobody loses the colours they've won
-const agWins = () => Number(store.get('ft-gomoku-wins') || 0);
-function agPalette() {
-  const list = [myColour];
-  for (let n = 0; n < COLOURS.length; n++) if (n !== myColour && n !== theirColour) list.push(n);
-  return list.slice(0, 1 + agWins());
+// Colours are earned. You start with one, and each win against someone real earns the next. An earned colour is never lost
+let earned = [...new Set((load('ft-unlocked') || []).filter(n => paint(n) !== null))];
+if (!earned.length) {
+  // Before 28 Dec 2026 any colour could be picked. People from then keep the one they had, and one more for each game they'd won
+  const wins = Number(store.get('ft-gomoku-wins') || 0), taken = people.map(p => p.colour), rest = [...COLOURS.keys()].filter(n => n !== myColour);
+  earned = [myColour, ...rest.filter(n => !taken.includes(n)), ...rest.filter(n => taken.includes(n))].slice(0, 1 + wins);
+  if (wins && !store.get('ft-picked')) { myColour = earned[earned.length - 1]; store.set('ft-colour', String(myColour)); }
+  store.set('ft-unlocked', JSON.stringify(earned));
 }
-// Once you've picked a colour, or won one since this was added, your lights are simply your colour. Before that, the last one unlocked
-function agColour() { if (store.get('ft-picked')) return myColour; const pal = agPalette(); return pal[pal.length - 1]; }
-function setColour(n) { myColour = n; store.set('ft-colour', String(n)); store.set('ft-picked', '1'); tint(); lookOut(); }
+const agWins = () => Number(store.get('ft-gomoku-wins') || 0);
+const agColour = () => myColour;
+function setColour(n) { if (!earned.includes(n)) return; myColour = n; store.set('ft-colour', String(n)); store.set('ft-picked', '1'); tint(); lookOut(); }
 // Winning on this device unlocks a colour once per board, and celebrates it
 /* The two of you have a running tally. Every board carries it, { person: games won }, as it stood before that board, and both
    phones keep the highest they've seen. So it never counts a game twice, and still adds up if one of you missed the ending. */
@@ -1473,8 +1485,10 @@ function agCheckWin() {
 function agWon(began) {
   if (store.get('ft-won-' + began)) return;
   store.set('ft-won-' + began, '1');
-  const was = agColour(), fresh = [1, 2, 3].map(k => (was + k) % COLOURS.length).find(n => n !== theirColour);   // the next one along, never theirs
   store.set('ft-gomoku-wins', String(agWins() + 1));
+  const left = [...COLOURS.keys()].filter(n => !earned.includes(n)), fresh = left.find(n => n !== theirColour) ?? left[0];   // theirs comes last
+  if (fresh === undefined) return agFireworks(myColour);
+  earned.push(fresh); store.set('ft-unlocked', JSON.stringify(earned));
   setColour(fresh);
   agCelebrate(fresh);
 }
@@ -1485,7 +1499,7 @@ function agFireworks(c) {
 }
 function agCelebrate(c) {
   agFireworks(c);
-  ask('A new colour', `You won, so your lights are now ${COLOURS[c]}. Tap your name on the home screen any time to change it.`, 'Nice', false, null);
+  ask(`You’ve earned ${COLOURS[c]}`, `${earned.length < COLOURS.length ? `That’s ${earned.length} of your ${COLOURS.length} colours. Win again to earn the next.` : 'That’s all seven colours. They’re yours for good.'}\n\nYour lights are ${COLOURS[c]} now. To change them, tap your name on the home screen.`, 'Nice', false, null);
   $('ask-alt').textContent = 'Change colour'; $('ask-alt').hidden = false;
   $('ask-alt').onclick = () => { $('ask').hidden = true; openMe(); };
 }
@@ -1866,7 +1880,8 @@ function agShowAll() {
   // Dance is offered whenever you're both on the board. It steps aside while a go is waiting to be confirmed
   // and whenever they have Seven open somewhere else, to ask them over
   $('dance').hidden = !(together ? agPlaying && !agHome : canAsk()) || !$('confirm').hidden || inviteSetUp();
-  $('dance').textContent = !asking ? '✦' : over || shownName().length > 12 ? (asking.yes ? 'Coming…' : 'Asking…') : asking.yes ? `${shownName()}’s coming…` : `Asking ${shownName()}…`; $('dance').disabled = !!asking; $('dance').classList.toggle('asking', !!asking);
+  $('dance-text').textContent = !asking ? '' : over || shownName().length > 12 ? (asking.yes ? 'Coming…' : 'Asking…') : asking.yes ? `${shownName()}’s coming…` : `Asking ${shownName()}…`; $('dance').disabled = !!asking; $('dance').classList.toggle('asking', !!asking);
+  { const q = RAMPS[agTheirs(theirColour)], s = $('dance').style; s.setProperty('--t1', q[1].join()); s.setProperty('--t2', q[2].join()); }
   $('reachbar').classList.toggle('pair', over && !$('dance').hidden);
   $('reachbar').classList.toggle('lift', together && !on && !$('stars').hidden);
   if (on) $('light').hidden = true;   // the board's own buttons use that spot
@@ -2640,10 +2655,12 @@ function drawMe() {
   $('me-light').style.background = glow(myColour, !!lamp);
   $('me-colours').replaceChildren(...COLOURS.map((name, n) => {
     const b = document.createElement('button'), i = document.createElement('i');
+    if (!earned.includes(n)) { b.className = 'locked'; b.disabled = true; b.setAttribute('aria-label', 'A colour to earn'); b.append(i); return b; }
     b.setAttribute('aria-label', name); b.setAttribute('aria-pressed', n === myColour); i.style.background = `radial-gradient(circle at 50% 45%, rgb(${RAMPS[n][1]}), rgb(${RAMPS[n][2]}) 62%, rgb(${RAMPS[n][3]}))`;
     b.append(i); b.onclick = () => { setColour(n); buzz(8); showHome(); drawMe(); };
     return b;
   }));
+  $('me-earn').textContent = earned.length < COLOURS.length ? `${earned.length} of ${COLOURS.length}. Win a game with someone to earn the next.` : 'You’ve earned all seven.';
   const paid = isPaid(), days = Math.ceil(weekLeft() / 864e5), [b, small] = $('me-plan').querySelectorAll('b, small');
   b.textContent = paid ? 'Seven, for good' : days > 0 ? 'A free week of extras' : 'One of each a day';
   small.textContent = paid ? 'Draw and dance whenever you like.' : (!store.get('ft-week') ? 'Unlimited drawings and Dance, from when your first friend joins.' : days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} left of unlimited drawings and Dance.`
@@ -2887,7 +2904,7 @@ let carriedUp = '', carryAt = 0;
 function carryPack() {
   const all = Object.keys(localStorage).filter(k => k.startsWith('ft-') && !/^ft-(carr|lamp|visit|install|was-installed|tried|board-|nudge)/.test(k)).sort().map(k => [k, store.get(k)]);
   const most = JSON.stringify(all);
-  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|weeks|gomoku-wins|found|outshine-seen3)$/.test(k)));
+  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|weeks|gomoku-wins|unlocked|found|outshine-seen3)$/.test(k)));
 }
 async function carryUp() {
   if (!carries || Date.now() < carryAt || !carryCode()) return;
