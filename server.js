@@ -131,7 +131,7 @@ function count(event, n = 1) {
   tally.set(k, (tally.get(k) || 0) + n);
 }
 // Things only the app can see, like a board being finished. It sends the kind of thing and nothing else
-const FROM_APP = ['board_started', 'go_played', 'board_finished', 'board_again', 'board_given_up', 'board_ran_out', 'dance_started', 'star_started', 'star_finished', 'nudge_sent', 'next_asked', 'next_yes'];
+const FROM_APP = ['board_started', 'go_played', 'board_finished', 'board_again', 'board_given_up', 'board_ran_out', 'dance_started', 'star_started', 'star_finished', 'nudge_sent', 'next_asked', 'next_yes', 'recap_shown', 'pay_shown', 'pay_yes'];
 function addOne(req, res) {
   readJson(req, res, async (d, answer) => {
     if (d && FROM_APP.includes(d.what) && !tooMany(req, 'count', 300)) count(d.what);
@@ -452,7 +452,7 @@ const STAT_LABELS = { visit: 'Opened', board_started: 'Boards started', go_playe
   touch_notified: 'Drawing notifications', reach_sent: 'Notifications sent', reach_off: 'Notifications, phone off',
   reach_wait: 'Notifications held back', reach_failed: 'Notifications failed', invite_made: 'Invites made',
   invite_opened: 'Invite links opened', invite_accepted: 'Invites accepted', invite_closed: 'Invites closed',
-  gift_made: 'Gifts made', gift_redeemed: 'Gifts opened' };
+  gift_made: 'Gifts made', gift_redeemed: 'Gifts opened', recap_shown: 'Week recaps shown', pay_shown: 'Asked to pay', pay_yes: 'Tapped pay (pretend)' };
 async function stats(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const want = Buffer.from(process.env.STATS_KEY || ''), given = Buffer.from(url.searchParams.get('key') || '');

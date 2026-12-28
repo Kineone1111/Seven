@@ -146,6 +146,7 @@
   #lesson-dots { display: flex; justify-content: center; margin-bottom: 8px; }
   #lesson-dots button { background: none; border: 0; padding: 14px 9px; } #lesson-dots button::before { content: ''; display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--soft); opacity: .35; transition: opacity .25s; } #lesson-dots button.on::before { opacity: 1; background: var(--cream); }
   @media (max-height: 640px) { #lesson-words { padding-top: calc(30px + env(safe-area-inset-top)); } #lesson-title { font-size: 20px; margin-bottom: 4px; } #lesson-text { font-size: 14px; line-height: 1.3; } #lesson-foot { bottom: calc(10px + env(safe-area-inset-bottom)); } #lesson-dots { margin-bottom: 0; } #lesson-dots button { padding: 8px 9px; } #lesson-next { padding: 12px; } }
+  #ask-text { white-space: pre-line; }
   #ask.soft { background: linear-gradient(rgba(0,0,0,0) 48%, rgba(0,0,0,.85) 58%); align-items: flex-end; padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
   #ask { position: fixed; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; background: #000; animation: arrive .45s ease-out; }
   @keyframes arrive { from { opacity: 0; } }
@@ -163,13 +164,6 @@
   #ask input, #me-name { width: 100%; box-sizing: border-box; padding: 10px 6px 12px; font: inherit; font-size: 25px; font-weight: 300; text-align: center; color: #fff5e8; border: 0; border-radius: 0; outline: 0; background: linear-gradient(#5a4637, #5a4637) bottom / 100% 1px no-repeat; -webkit-user-select: text; user-select: text; }
   #ask input { margin-bottom: 14px; }
   /* Seven lights, one for each dollar. The slider lies over them, unseen */
-  #ask-pay { position: relative; height: 60px; margin: 0 -6px 18px; }
-  #pay-lights { position: absolute; inset: 0; display: flex; }
-  #pay-lights i { flex: 1; display: flex; align-items: center; justify-content: center; }
-  #pay-lights i::before { content: ''; width: 100%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, #a56a35 0 5%, rgba(120,66,26,.45) 16%, rgba(57,44,35,.35) 34%, rgba(57,44,35,0) 60%); }
-  #pay-lights i.on::before { background: radial-gradient(circle, #fff4de 0 11%, #ffc460 21%, rgba(228,123,18,.6) 40%, rgba(150,58,10,.24) 58%, rgba(57,44,35,0) 71%); }
-  #ask #pay-range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
-  #ask-pay:focus-within { outline: 1.5px solid rgba(var(--g1),.6); outline-offset: 2px; border-radius: 30px; }
   #ask input::placeholder, #me-name::placeholder { color: #8f745e; }
 </style>
 </head>
@@ -222,7 +216,6 @@
   <p class="lead" id="ask-title"></p>
   <div class="note" id="ask-note" hidden><img src="icon-192.png?v=3" alt=""><div><b id="note-who"></b><span>They’re here now</span></div></div>
   <p class="small" id="ask-text"></p>
-  <div id="ask-pay" hidden><div id="pay-lights" aria-hidden="true"></div><input type="range" id="pay-range" min="1" max="7" step="1" aria-label="How much to pay"></div>
   <input id="ask-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
   <button class="btn primary" id="ask-yes"></button>
   <button class="btn" id="ask-alt" hidden></button>
@@ -788,7 +781,7 @@ let invites = (load('ft-invites') || []).filter(i => Date.now() - i.at < WEEK); 
 const given = load('ft-given') || {};         // who holds your lamp, by room
 myColour = paint(Number(store.get('ft-colour') || 0)) || 0;
 let lamp = load('ft-lamp');                   // yours: { name, sub, key }
-const save = () => { store.set('ft-people', JSON.stringify(people)); store.set('ft-invites', JSON.stringify(invites)); store.set('ft-given', JSON.stringify(given)); if (ready) lookOut(); };
+const save = () => { startWeek(); store.set('ft-people', JSON.stringify(people)); store.set('ft-invites', JSON.stringify(invites)); store.set('ft-given', JSON.stringify(given)); if (ready) lookOut(); };
 let ready = false;
 // Older versions kept an unfinished invite in the same place as the day your free week began
 if (/^\{/.test(store.get('ft-first') || '')) { store.set('ft-opening', store.get('ft-first')); store.del('ft-first'); }
@@ -851,58 +844,99 @@ function showReach() {
   $('light').hidden = boardOn() || !(together && here && !(lamp && given[roomKey] === here));
   $('light').textContent = person && person.who === here ? `Let ${shownName()} signal you` : 'Let them signal you';
 }
-/* ---------- Seven free days, then one reach a day ----------
-   Being signalled is always free. The payment is pretend for now, and kept on this phone. */
+/* ---------- A free week of extras, then one of each a day ----------
+   Playing is always free, and so is being signalled, drawn for or danced with. The extras are signalling, drawing and starting
+   a Dance. They're unlimited for the first week, which starts when your first friend joins. After that it's one of each a day,
+   or $7 once, for you and one other person. The payment is pretend for now, and kept on this phone. */
+const PRICE = 7, DANCE_ON = 10 * 6e4;    // coming back to a dance within ten minutes is still the same one
 const reachDay = () => new Date(Date.now() - 5 * 36e5).toDateString();   // a new day starts at 5 in the morning
-const canReach = () => {
-  const first = Number(store.get('ft-first'));
-  return !!store.get('ft-paid') || !first || Date.now() - first < WEEK || store.get('ft-reached') !== reachDay();
-};
-function countReach() {
-  if (!store.get('ft-first')) store.set('ft-first', String(Date.now()));
-  store.set('ft-reached', reachDay());
+const isPaid = () => !!store.get('ft-paid');
+const weekLeft = () => { const from = Number(store.get('ft-week')); return from ? from + WEEK - Date.now() : WEEK; };
+function startWeek() { if (people.length && !store.get('ft-week')) store.set('ft-week', String(Date.now())); }
+const usedToday = () => { const u = load('ft-used'); return u && u.day === reachDay() ? u : { day: reachDay() }; };
+const canUse = what => isPaid() || weekLeft() > 0 || !usedToday()[what] || (what === 'dance' && Date.now() - usedToday().dance < DANCE_ON);
+function countUse(what) { const u = usedToday(); if (what !== 'dance' || !u.dance || Date.now() - u.dance >= DANCE_ON) store.set('ft-used', JSON.stringify({ ...u, [what]: Date.now() })); }
+// $7 covers two people. If you already have Seven, that's two gifts; otherwise it's yours, and one gift
+function buySeven(title, text, no, then, cancel) {
+  const had = isPaid(), done = then || (() => {});
+  offered = ''; tick('pay_shown');
+  // It's for two, so it names the other person when there's an obvious one. The gift can still go to anyone
+  const one = person && nameOf(person) || (people.length === 1 && nameOf(people[0]));
+  ask(title, `${text}${had ? ` $${PRICE}, once.` : `\n\n${one ? `Get unlimited signals, drawings and Dance for you and ${one}, or anyone you choose` : 'Get unlimited signals, drawings and Dance for you and someone else'}. $${PRICE}, once, for good.`}\n(This is a test, so nothing is charged.)`.trim(), `Pay $${PRICE}`, false, async () => {
+    offered = ''; $('ask-yes').disabled = true; $('ask-yes').textContent = 'One moment…';
+    const codes = [];
+    for (let i = had ? 2 : 1; i--;) { const { code } = await gifting('/gift', {}); if (code) codes.push(code); }
+    $('ask-yes').disabled = false;
+    if (had && !codes.length) { $('ask-yes').textContent = `Pay $${PRICE}`; $('ask-text').textContent = 'That didn’t work, and nothing was charged. Try again in a moment.'; return; }
+    tick('pay_yes');
+    store.set('ft-gifts', JSON.stringify([...(load('ft-gifts') || []), ...codes]));
+    const owed = (had ? 2 : 1) - codes.length;
+    if (owed) store.set('ft-gift-owed', String((Number(store.get('ft-gift-owed')) || 0) + owed));
+    if (!had) store.set('ft-paid', `card ${PRICE}`);
+    if (!$('me').hidden) drawMe();
+    const close = () => { $('ask').hidden = true; done(); };
+    if (had) return give();
+    if (!codes.length) { ask('You have Seven, for good', 'Your gift for someone else couldn’t be made just now. You’ll find it in your profile.', 'Done', false, null); onYes = close; return; }
+    ask('You have Seven, for good', `And here’s a gift for someone else:\n\n${spaced(codes[0])}\n\nThe code works once, and it’s in your profile until you need it.`, navigator.share ? 'Send it to someone' : 'Copy it', false, async () => { await sendGift(codes[0]); if ($('ask').hidden) done(); });
+    $('ask-no').textContent = 'Later'; $('ask-no').onclick = close;
+  });
+  $('ask-no').textContent = no; $('ask-no').onclick = () => { offered = ''; $('ask').hidden = true; if (cancel) cancel(); };
+  if (!had) { $('ask-alt').textContent = 'I have a gift code'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => { offered = ''; openGift(done, cancel); }; }
 }
-// You choose what to pay, in whole US dollars, and get the same whatever you choose.
-const PAY_FROM = 2, PAY_TO = 7;
-let paying = 5;
-function choosePay() {
-  $('pay-range').value = paying; $('pay-range').setAttribute('aria-valuetext', `${paying} US dollars`);
-  $('pay-lights').innerHTML = Array.from({ length: PAY_TO }, (_, i) => `<i${i < paying ? ' class="on"' : ''}></i>`).join('');
-  $('ask-yes').textContent = `Pay $${paying}`;
-}
-$('pay-range').oninput = e => {
-  const was = paying;
-  paying = clamp(Math.round(Number(e.target.value)), PAY_FROM, PAY_TO);
-  if (paying !== was) buzz(6);
-  choosePay();
-};
-function askPay(title, text, pay, same = 'You get the same whatever you pay.') {
-  paying = 5;
-  ask(title, `${text} Pay what feels right, from $${PAY_FROM} to $${PAY_TO}, once. ${same} This is a test version, so nothing is charged.`, '', false, pay);
-  $('ask-pay').hidden = false; choosePay();
-}
-function buySeven(title, text, no, then) {
-  const paid = () => { store.set('ft-paid', `card ${paying}`); $('ask').hidden = true; say('Thanks. You can signal anyone in your seven, any time.', 5.5); then(); };
-  askPay(title, text, paid);
-  $('ask-no').textContent = no;
-}
-function offerSeven() {
+let offered = '';                        // which extra it's asking about
+function offerSignal() {
   const n = shownName();
-  buySeven(`Signal ${n} whenever you like`, `That was today’s free signal. Another one is ready tomorrow morning. ${n} can still signal you any time. Or signal any of your seven, for good.`, 'Wait until tomorrow', reachOut);
+  buySeven(`Signal ${n} again?`, `That was today’s free signal. There’s another tomorrow, and ${n} can still signal you any time.`, 'Wait until tomorrow', reachOut);
+}
+function offerDance() {
+  const n = shownName();
+  buySeven(`Dance with ${n} again?`, `You’ve had today’s free Dance. There’s another tomorrow, and ${n} can still start one with you.`, 'Wait until tomorrow', () => { if (together && agPlaying) startDance(); });
+  offered = 'dance';
+}
+function offerDraw() {
+  const n = shownName();
+  buySeven(`Draw for ${n} again?`, `Your go is in. You’ve sent today’s free drawing, and there’s another tomorrow.`, 'Wait until tomorrow', null, skipDraw);
+}
+function startDance() { if (!canUse('dance')) return offerDance(); countUse('dance'); agGo('dance', true); }
+/* What the two of you did in your free week, kept on this phone and only ever shown to you, once, as the week ends */
+const recap = () => load('ft-recap') || { games: [], draws: 0, dances: 0 };
+function remember(what, began) {
+  if (store.get('ft-recap-shown')) return;
+  const r = recap();
+  if (what === 'game') { if (r.games.includes(began)) return; r.games.push(began); }
+  else if (what === 'dances' && Date.now() - (r.danced || 0) < DANCE_ON) return;   // still the same dance
+  else { r[what]++; if (what === 'dances') r.danced = Date.now(); }
+  store.set('ft-recap', JSON.stringify(r));
+}
+let recapTimer = 0;
+function showRecap() {
+  const can = () => atHome && people.length && !isPaid() && !store.get('ft-recap-shown') && weekLeft() < 2 * 864e5 && $('ask').hidden && $('me').hidden && !lesson && !document.hidden;
+  if (recapTimer || !can()) return;
+  recapTimer = setTimeout(() => {
+    recapTimer = 0;
+    const r = recap(), some = (n, one, many) => n ? [`${n} ${n === 1 ? one : many}`] : [];
+    if (!can() || !(r.games.length + r.draws + r.dances)) return;
+    const did = [...some(r.games.length, 'game finished', 'games finished'), ...some(r.draws, 'drawing sent', 'drawings sent'), ...some(r.dances, 'dance', 'dances')];
+    const list = did.length > 1 ? did.slice(0, -1).join(', ') + ' and ' + did[did.length - 1] : did[0];
+    const day = d => new Date(d).toDateString(), end = Date.now() + weekLeft();
+    const when = weekLeft() <= 0 ? 'has ended' : day(end) === day(Date.now()) ? 'ends today' : day(end) === day(Date.now() + 864e5) ? 'ends tomorrow' : 'ends in two days';
+    store.set('ft-recap-shown', '1'); tick('recap_shown');
+    buySeven(people.length === 1 && nameOf(people[0]) ? `Your week with ${nameOf(people[0])}` : 'Your first week', `${list}.\n\nYour free week ${when}. Playing stays free, with one of each extra a day.`, 'Not now');
+  }, 1500);
 }
 // Opening the app with ?preview=limit jumps to the end of the free week, to try this out
 if (params.get('preview') === 'limit') {
-  store.del('ft-paid'); store.set('ft-first', String(Date.now() - 8 * 864e5)); store.set('ft-reached', reachDay());
+  store.del('ft-paid'); store.set('ft-week', String(Date.now() - 8 * 864e5)); store.set('ft-used', JSON.stringify({ day: reachDay(), signal: 1, draw: 1, dance: 1 }));
   history.replaceState(null, '', location.pathname);
 }
 $('reach').onclick = reachOut;
 async function reachOut() {
   if (!person || !person.sub || together || T < reaching) return;
-  if (!canReach()) return offerSeven();
+  if (!canUse('signal')) return offerSignal();
   reaching = T + 20; showReach(); buzz(12);
   setTimeout(showReach, 20500);
   const state = await notify(person, {});
-  if (state === 'sent') countReach();
+  if (state === 'sent') countUse('signal');
   if (state === 'sent' || state === 'wait' || together) return;
   reaching = 0;
   if (state === 'off') { say(`${shownName()} can’t be signalled just now`, 5); delete person.sub; save(); }
@@ -932,7 +966,7 @@ async function post(data) {
 
 let onYes = null;
 function ask(title, text, yes, withName, action) {
-  $('ask-alt').hidden = true; $('ask-note').hidden = true; $('ask-pay').hidden = true; $('ask-no').onclick = () => { $('ask').hidden = true; };
+  $('ask-alt').hidden = true; $('ask-note').hidden = true; $('ask-no').onclick = () => { $('ask').hidden = true; };
   $('ask-name').placeholder = 'Your name'; $('ask-name').autocomplete = 'given-name';
   $('ask-title').textContent = title; $('ask-text').textContent = text; $('ask-yes').textContent = yes;
   $('ask-name').hidden = !withName; $('ask-no').hidden = !action; $('ask-no').textContent = 'Not now'; $('ask-yes').disabled = false;
@@ -1052,7 +1086,7 @@ async function sendDraw() {
   o.sending = false;
   if (!a || !a.kept.includes(k)) return say('That didn’t send. Try again in a moment.', 5);
   const now = people.find(x => x.room === p.room) || p;
-  now.left = Date.now(); save();
+  now.left = Date.now(); save(); countUse('draw'); remember('draws');
   if (!tellThem(true)) notify(now, { touch: true });
   buzz([10, 60, 10]); dropDraw(); agGoHome(); say(`Your drawing is waiting for ${shownName()}`, 5);
 }
@@ -1546,7 +1580,7 @@ function agAct(next, passTurn, tell) {
   agShowAll();
   saveAg(ag).then(res => {
     if (res === 'ok') { if (!agTell) agNotify(tell); if (room) learnGo(room, ag); sendGame({ act: 'move' }); return bot ? botGo() : firstLightDone(); }
-    agTell = false; if (drawing) dropDraw();
+    agTell = false; if (drawing) { if (!drawing.start && !canUse('draw')) $('ask').hidden = true; dropDraw(); }
     if (res === 'stale') { say('They got there first. Your light wasn’t saved, so here’s the board as it is now.', 5); return loadAg(); }
     ag = prev; agShowAll(); say('Couldn’t save that. Check your connection and try again.', 4);
   });
@@ -1606,6 +1640,8 @@ function firstLightDone() {
 /* While you're both here you're always in the same place: on the board, or dancing, which is drawing together on the open sky.
    Either of you can move you both. A go you've started laying out is still there when you come back. */
 function agGo(mode, tell) {
+  if (mode === 'dance' && agMode !== 'dance') remember('dances');
+  if (mode === 'dance' && offered === 'dance') { offered = ''; $('ask').hidden = true; }   // they've started one, so you're in it anyway
   agMode = mode; agPlaying = mode === 'play'; agDrag = null;
   if (tell) { sendGame({ act: mode }); if (mode === 'dance') tick('dance_started'); }
   showReach();
@@ -1649,6 +1685,7 @@ function agShowAll() {
   placeSay(); findInset();
   agFirstHelp();
   whoNext(over);
+  if (over && !bot && !ag.gaveUp) remember('game', ag.began);
 }
 // A board from an earlier version can be waiting for you to fill the last squares. This finishes it
 function agPlayOut() {
@@ -1871,6 +1908,8 @@ function agCommit() {
   const draw = !together && !bot && !inviteSetUp() && !!person && !!person.who;
   if (draw) { agTell = true; startDraw(); }
   agAct({ stones, last, phase: 'place', shape: null }, true);
+  // Today's free drawing has gone. It asks once a day, and after that the go just passes
+  if (draw && !canUse('draw')) { if (usedToday().asked) skipDraw(); else { countUse('asked'); offerDraw(); } }
 }
 function agUp(e) {
   const d = agDrag;
@@ -1905,7 +1944,7 @@ $('stars').onclick = () => {
 };
 setInterval(() => { if (GAMES_ON && (room || bot) && !solo) agShowAll(); }, 1000);
 $('nudge').onclick = sendNudge;
-$('dance').onclick = () => agGo('dance', true);
+$('dance').onclick = startDance;
 $('skip').onclick = skipDraw;
 $('send').onclick = sendDraw;
 $('again').onclick = startDraw;
@@ -2295,6 +2334,7 @@ function glow(n, state) {
   return `radial-gradient(circle, ${c(0, 1)} 0 10%, ${c(1, 1)} 19%, ${c(2, 0.62)} 37%, ${c(3, 0.27)} 56%, ${c(4, 0)} 71%)`;
 }
 function showHome() {
+  startWeek();
   $('home').hidden = !atHome || !taken(); $('gate').hidden = !atHome || !!taken(); $('bot').hidden = !atHome || !GAMES_ON;
   if (atHome) $('leave').hidden = true;
   showInstall();
@@ -2346,6 +2386,7 @@ function showHome() {
     return b;
   }));
   showInstall();
+  showRecap();
 }
 // Tapping someone's light reaches for them. Tapping their name is for changing it, or letting go
 function about(o) {
@@ -2400,17 +2441,17 @@ function drawMe() {
     b.append(i); b.onclick = () => { myColour = n; tint(); store.set('ft-colour', String(n)); buzz(8); lookOut(); showHome(); };
     return b;
   }));
-  const first = Number(store.get('ft-first')), paid = !!store.get('ft-paid'), days = Math.ceil((first + WEEK - Date.now()) / 864e5), [b, small] = $('me-plan').querySelectorAll('b, small');
-  b.textContent = paid ? 'Seven, for good' : !first || days > 0 ? 'Your week of free signals' : 'One free signal a day';
-  small.textContent = paid ? 'Signal any of your people, any time.' : !first ? 'It starts the first time you signal someone.' : days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} left to signal whenever you like.`
-    : canReach() ? 'You haven’t used today’s yet.' : 'You’ve used today’s. You’ll have another in the morning.';
-  if (!paid) small.textContent += ' Playing is always free.';
-  $('me-gift').hidden = $('go-gift').hidden = paid;
-  $('me-pay').hidden = paid; $('me-pay').textContent = `Signal any time: $${PAY_FROM} to $${PAY_TO}, once`;
+  const paid = isPaid(), days = Math.ceil(weekLeft() / 864e5), [b, small] = $('me-plan').querySelectorAll('b, small');
+  b.textContent = paid ? 'Seven, for good' : days > 0 ? 'A free week of extras' : 'One of each a day';
+  small.textContent = paid ? 'Signal, draw and dance whenever you like.' : (!store.get('ft-week') ? 'Unlimited signals, drawings and Dance, from when your first friend joins.' : days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} left of unlimited signals, drawings and Dance.`
+    : 'A signal, a drawing and a Dance, free every day.') + ' Playing is always free.';
+  $('me-gift').hidden = $('go-gift').hidden = paid; $('me-give').hidden = !paid;
+  $('me-give').textContent = (load('ft-gifts') || []).length || store.get('ft-gift-owed') ? 'Your gifts' : 'Give it to someone';
+  $('me-pay').hidden = paid; $('me-pay').textContent = `Seven for two: $${PRICE}`;
 }
 $('me-name').onchange = () => { const v = $('me-name').value.trim(); if (!v) { $('me-name').value = myName(); return; } store.set('ft-name', v); if (lamp) { lamp.name = v; store.set('ft-lamp', JSON.stringify(lamp)); } lookOut(); showHome(); };
 $('me-name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
-$('me-pay').onclick = () => buySeven('Signal anyone in your seven, always', 'Being signalled is always free. This lets you signal first, whenever you like.', 'Not now', drawMe);
+$('me-pay').onclick = () => buySeven('Seven, for good', '', 'Not now', drawMe);
 /* ---------- Gifts: Seven for someone else, as a code they type in ---------- */
 const spaced = code => code.slice(0, 5) + '-' + code.slice(5);
 async function gifting(path, body) {
@@ -2418,31 +2459,28 @@ async function gifting(path, body) {
   try { const r = await fetch(path, { method: 'POST', body: JSON.stringify(body), signal: stop.signal }); return r.ok ? await r.json() : { trouble: r.status }; }
   catch (e) { return { trouble: 1 }; } finally { clearTimeout(t); }
 }
-function give() {
-  const mine = load('ft-gifts') || [];
-  if (!mine.length) return buyGift();
-  ask(mine.length > 1 ? 'Your gifts' : 'Your gift', `${mine.map(spaced).join(', ')}. Each code works once.`, mine.length > 1 ? 'Send the latest' : 'Send it again', false, () => sendGift(mine[mine.length - 1]));
-  $('ask-alt').textContent = 'Give another'; $('ask-alt').hidden = false; $('ask-alt').onclick = buyGift; $('ask-no').textContent = 'Close';
-}
-function buyGift() {
-  const pay = async () => {
-    $('ask-yes').disabled = true; $('ask-text').textContent = 'Wrapping it…';
+async function give() {
+  // A gift that couldn't be made when you paid is made now
+  for (let owed = Number(store.get('ft-gift-owed')) || 0; owed > 0; owed--) {
     const { code } = await gifting('/gift', {});
-    $('ask-yes').disabled = false;
-    if (!code) { $('ask-text').textContent = 'That didn’t work, and nothing was charged. Try again in a moment.'; return; }
+    if (!code) { if (!(load('ft-gifts') || []).length) return ask('Your gift', 'It isn’t ready yet. Try again in a moment.', 'Close', false, null); break; }
     store.set('ft-gifts', JSON.stringify([...(load('ft-gifts') || []), code]));
-    ask(spaced(code), 'This is their gift. The code works once, and you’ll find it in your profile until you need it.', navigator.share ? 'Send it' : 'Copy it', false, () => sendGift(code));
-    $('ask-no').textContent = 'Later';
-  };
-  askPay('Give someone Seven', 'They can signal their people any time, for good. They won’t see what you paid.', pay, 'It’s the same gift whatever you pay.');
+    if (owed > 1) store.set('ft-gift-owed', String(owed - 1)); else store.del('ft-gift-owed');
+  }
+  const mine = load('ft-gifts') || [], sent = load('ft-gifts-sent') || [], next = mine.find(c => !sent.includes(c));
+  if (!mine.length) return buyMore();
+  ask(mine.length > 1 ? 'Your gifts' : 'Your gift', `${mine.map(c => spaced(c) + (sent.includes(c) ? ' (sent)' : '')).join('\n')}\n\nEach code gives one person Seven, for good.`, next ? navigator.share ? 'Send one' : 'Copy one' : 'Send the last one again', false, () => sendGift(next || mine[mine.length - 1]));
+  $('ask-alt').textContent = 'Give more'; $('ask-alt').hidden = false; $('ask-alt').onclick = buyMore; $('ask-no').textContent = 'Close';
 }
+const buyMore = () => buySeven('Seven for two more people', 'You’ll get two codes. Each one gives someone unlimited signals, drawings and Dance, for good.', 'Not now');
 async function sendGift(code) {
+  const gone = () => { store.set('ft-gifts-sent', JSON.stringify([...new Set([...(load('ft-gifts-sent') || []), code])])); $('ask').hidden = true; if (!$('me').hidden) drawMe(); };
   const text = `I’ve given you Seven, for good. Your code is ${spaced(code)}. Tap “I have a gift code” when you open it, or in your profile if you’re already there.`, url = location.origin + '/';
-  const copy = async () => { try { await navigator.clipboard.writeText(`${text} ${url}`); $('ask').hidden = true; say('Copied, ready to send', 3); } catch (e) { say('Couldn’t copy it', 3); } };
+  const copy = async () => { try { await navigator.clipboard.writeText(`${text} ${url}`); gone(); say('Copied, ready to send', 3); } catch (e) { say('Couldn’t copy it', 3); } };
   if (!navigator.share) return copy();
-  try { await navigator.share({ text, url }); $('ask').hidden = true; } catch (e) { if (e.name !== 'AbortError') copy(); }
+  try { await navigator.share({ text, url }); gone(); } catch (e) { if (e.name !== 'AbortError') copy(); }
 }
-function openGift() {
+function openGift(then, cancel) {
   ask('Someone gave you Seven', 'Type the code they sent you.', 'Open it', true, async () => {
     const code = $('ask-name').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!code) return $('ask-name').focus();
@@ -2455,11 +2493,13 @@ function openGift() {
       return;
     }
     store.set('ft-paid', 'gift'); $('ask-name').blur(); drawMe();
-    ask('It’s yours', 'Signal any of your seven, any time, for good.', 'Lovely', false, null);
+    ask('It’s yours', 'Signal, draw and dance with your people whenever you like, for good.', 'Lovely', false, null);
+    onYes = () => { $('ask').hidden = true; if (then) then(); };
   });
   $('ask-name').value = ''; $('ask-name').placeholder = 'Gift code'; $('ask-name').autocomplete = 'off'; $('ask-name').autocapitalize = 'characters';
+  $('ask-no').onclick = () => { $('ask').hidden = true; if (cancel) cancel(); };
 }
-$('me-give').onclick = give; $('me-gift').onclick = $('go-gift').onclick = openGift;
+$('me-give').onclick = give; $('me-gift').onclick = $('go-gift').onclick = () => openGift();
 $('go-gift').hidden = !!store.get('ft-paid');
 $('me-version').textContent = `Version ${VERSION.slice(0, 4)}`;
 $('me-done').onclick = () => { $('me-name').blur(); $('me').hidden = true; };
