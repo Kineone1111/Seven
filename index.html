@@ -43,9 +43,9 @@
   @font-face { font-family: Jost; src: url(jost.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
   :root { --g1: 255,196,96; --g2: 228,123,18; --g3: 150,58,10; --cream: #f6e6d4; --soft: #c3a184; --umber: 57,44,35; }
   /* Buttons stay quiet: one soft, flat shape for the main choice, plain words for the rest */
-  .btn.primary, #reach, #light, #install-yes { border: 0; border-radius: 999px; background: rgb(var(--umber)); color: var(--cream); font-weight: 400; transition: background .2s; }
-  .btn.primary:active, #reach:active, #light:active, #install-yes:active { background: #4d3c30; }
-  .btn:disabled, #reach:disabled { filter: saturate(.6) brightness(.8); }
+  .btn.primary, #light, #install-yes { border: 0; border-radius: 999px; background: rgb(var(--umber)); color: var(--cream); font-weight: 400; transition: background .2s; }
+  .btn.primary:active, #light:active, #install-yes:active { background: #4d3c30; }
+  .btn:disabled { filter: saturate(.6) brightness(.8); }
   button:focus-visible, input:focus-visible { outline: 1.5px solid rgba(var(--g1),.8); outline-offset: 3px; }
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; font-family: Jost, system-ui, sans-serif;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
@@ -89,7 +89,7 @@
   .quiet #solo button { pointer-events: none; }
   #reachbar { position: fixed; bottom: calc(22px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 2; text-align: center; pointer-events: none; transition: opacity .6s; }
   #reachbar button { pointer-events: auto; font: inherit; border: 0; border-radius: 999px; }
-  #reach, #light { font-size: 18px; padding: 16px 32px; }
+  #light { font-size: 18px; padding: 16px 32px; }
   .quiet #reachbar { opacity: 0; } .quiet #reachbar button { pointer-events: none; }
   #home { position: fixed; inset: 0; z-index: 3; pointer-events: none; transition: opacity .6s; }
   #c { transition: opacity .35s; } #c.opening { opacity: 0; }
@@ -180,8 +180,7 @@
   <button data-n="1" class="on">1</button><button data-n="2">2</button><button data-n="3">3</button>
 </div>
 <div id="reachbar" hidden>
-  <button id="reach" hidden></button>
-  <button id="light" hidden>Let them signal you</button>
+  <button id="light" hidden>Let them notify you</button>
   <button id="dance" class="btn primary sym" hidden aria-label="Leave the board and draw together">Dance</button>
   <button id="stars" class="btn primary sym" hidden aria-label="Play a board">Play</button>
   <button id="confirm" class="btn primary sym" hidden aria-label="Confirm your go">✓</button>
@@ -203,7 +202,7 @@
   <p class="head">Your colour</p>
   <div id="me-colours"></div>
   <div class="row" id="me-plan"><span><b></b><small></small></span></div>
-  <button class="row" id="me-install" hidden><span><b>Add to your home screen</b><small>Opens like an app, so signals get through more reliably.</small></span></button>
+  <button class="row" id="me-install" hidden><span><b>Add to your home screen</b><small>Opens like an app, so notifications get through more reliably.</small></span></button>
   <button class="btn primary" id="me-pay"></button>
   <div id="me-gifts"><button id="me-give">Give it to someone</button><button id="me-gift">I have a gift code</button></div>
   <button class="btn" id="me-done">Done</button>
@@ -216,7 +215,7 @@
 </div>
 <div id="ask" hidden><div class="step">
   <p class="lead" id="ask-title"></p>
-  <div class="note" id="ask-note" hidden><img src="icon-192.png?v=3" alt=""><div><b id="note-who"></b><span>They’re here now</span></div></div>
+  <div class="note" id="ask-note" hidden><img src="icon-192.png?v=3" alt=""><div><b>Your go</b><span id="note-who"></span></div></div>
   <p class="small" id="ask-text"></p>
   <input id="ask-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
   <button class="btn primary" id="ask-yes"></button>
@@ -801,7 +800,7 @@ try {
 let person = people.find(p => p.room === roomKey) || null;
 if (person && paint(person.colour) !== null) theirColour = person.colour;
 const myName = () => store.get('ft-name') || (lamp && lamp.name) || '';
-let went = false, here = '', reaching = 0;                 // here = who is in the room right now
+let went = false, here = '';                 // here = who is in the room right now
 const nameOf = p => p.called || p.name;   // your own name for someone wins over the one they gave
 const invitedName = () => (invites.find(i => i.room && i.room === room) || {}).name || '';   // before they've joined
 const shownName = () => (person && nameOf(person)) || invitedName() || 'them';
@@ -841,14 +840,11 @@ const taken = () => people.length + invites.length;
 function showReach() {
   $('reachbar').hidden = solo || agHome || !(room || bot) || (!!playing && !playing.preview) || waiting();
   agShowAll();
-  const alone = !together, busy = T < reaching;
-  $('reach').hidden = !(alone && person && person.sub) || !!ag; $('reach').disabled = busy;
-  $('reach').textContent = busy ? `Signalling ${shownName()}…` : `Signal ${shownName()}`;
   $('light').hidden = boardOn() || !(together && here && !(lamp && given[roomKey] === here));
-  $('light').textContent = person && person.who === here ? `Let ${shownName()} signal you` : 'Let them signal you';
+  $('light').textContent = person && person.who === here ? `Let ${shownName()} notify you` : 'Let them notify you';
 }
 /* ---------- A free week of extras, then one of each a day ----------
-   Playing is always free, and so is being signalled, drawn for or danced with. The extras are signalling, drawing and starting
+   Playing is always free, and so is being drawn for or danced with. The extras are drawing for someone and starting
    a Dance. They're unlimited for the first week, which starts when your first friend joins. After that it's one of each a day,
    or $7 once, for you and one other person. The payment is pretend for now, and kept on this phone. */
 const PRICE = 7, DANCE_ON = 10 * 6e4;    // coming back to a dance within ten minutes is still the same one
@@ -865,7 +861,7 @@ function buySeven(title, text, no, then, cancel) {
   offered = ''; tick('pay_shown');
   // It's for two, so it names the other person when there's an obvious one. The gift can still go to anyone
   const one = person && nameOf(person) || (people.length === 1 && nameOf(people[0]));
-  ask(title, `${text}${had ? ` $${PRICE}, once.` : `\n\n${one ? `Get unlimited signals, drawings and Dance for you and ${one}, or anyone you choose` : 'Get unlimited signals, drawings and Dance for you and someone else'}. $${PRICE}, once, for good.`}\n(This is a test, so nothing is charged.)`.trim(), `Pay $${PRICE}`, false, async () => {
+  ask(title, `${text}${had ? ` $${PRICE}, once.` : `\n\n${one ? `Get unlimited drawings and Dance for you and ${one}, or anyone you choose` : 'Get unlimited drawings and Dance for you and someone else'}. $${PRICE}, once, for good.`}\n(This is a test, so nothing is charged.)`.trim(), `Pay $${PRICE}`, false, async () => {
     offered = ''; $('ask-yes').disabled = true; $('ask-yes').textContent = 'One moment…';
     const codes = [];
     for (let i = had ? 2 : 1; i--;) { const { code } = await gifting('/gift', {}); if (code) codes.push(code); }
@@ -887,10 +883,6 @@ function buySeven(title, text, no, then, cancel) {
   if (!had) { $('ask-alt').textContent = 'I have a gift code'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => { offered = ''; openGift(done, cancel); }; }
 }
 let offered = '';                        // which extra it's asking about
-function offerSignal() {
-  const n = shownName();
-  buySeven(`Signal ${n} again?`, `That was today’s free signal. There’s another tomorrow, and ${n} can still signal you any time.`, 'Wait until tomorrow', reachOut);
-}
 function offerDance() {
   const n = shownName();
   buySeven(`Dance with ${n} again?`, `You’ve had today’s free Dance. There’s another tomorrow, and ${n} can still start one with you.`, 'Wait until tomorrow', () => { if (together ? agPlaying : canAsk()) startDance(); });
@@ -967,27 +959,13 @@ function showRecap() {
     const day = d => new Date(d).toDateString(), end = Date.now() + weekLeft();
     const when = weekLeft() <= 0 ? 'has ended' : day(end) === day(Date.now()) ? 'ends today' : day(end) === day(Date.now() + 864e5) ? 'ends tomorrow' : 'ends in two days';
     store.set('ft-recap-shown', '1'); tick('recap_shown');
-    buySeven(people.length === 1 && nameOf(people[0]) ? `Your week with ${nameOf(people[0])}` : 'Your first week', `${list}.\n\nYour free week ${when}. Playing stays free, with one of each extra a day.`, 'Not now');
+    buySeven(people.length === 1 && nameOf(people[0]) ? `Your week with ${nameOf(people[0])}` : 'Your first week', `${list}.\n\nYour free week ${when}. Playing stays free, with one drawing and one Dance a day.`, 'Not now');
   }, 1500);
 }
 // Opening the app with ?preview=limit jumps to the end of the free week, to try this out
 if (params.get('preview') === 'limit') {
-  store.del('ft-paid'); store.set('ft-week', String(Date.now() - 8 * 864e5)); store.set('ft-today', JSON.stringify({ day: reachDay(), signal: 1, draw: 1, dance: 1 }));
+  store.del('ft-paid'); store.set('ft-week', String(Date.now() - 8 * 864e5)); store.set('ft-today', JSON.stringify({ day: reachDay(), draw: 1, dance: 1 }));
   history.replaceState(null, '', location.pathname);
-}
-$('reach').onclick = reachOut;
-async function reachOut() {
-  if (!person || !person.sub || together || T < reaching) return;
-  if (!canUse('signal')) return offerSignal();
-  reaching = T + 20; showReach(); buzz(12);
-  setTimeout(showReach, 20500);
-  const state = await notify(person, {});
-  if (state === 'sent') countUse('signal');
-  if (state === 'sent' || state === 'wait' || together) return;
-  reaching = 0;
-  if (state === 'off') { say(`${shownName()} can’t be signalled just now`, 5); delete person.sub; save(); }
-  else say('That didn’t go through. Try again in a moment.', 5);
-  showReach();
 }
 // Sends a notification. If theirs have stopped working, looks for newer details and tries once more, then leaves word so their phone can mend it
 async function notify(p, what) {
@@ -1052,8 +1030,8 @@ function whyNotify(who) {
   if (Notification.permission === 'granted') return lightLamp();
   if (Notification.permission === 'denied' && !skipLamp) return ask('Notifications are blocked', apple ? 'Open your phone’s Settings, then Notifications, find Seven and allow them. Then come back and try again.' : 'Press and hold the Seven icon, tap App info, then Notifications, and allow them. In the browser, tap the icon beside the web address, then Permissions. Then come back and try again.', 'OK', false, null);
   ask(who ? `How will you hear from ${who}?` : 'How will you hear from your people?',
-    'With a soft tap, when they signal you or when it’s your go. Only your seven can send one. No adverts or automatic reminders, and you can turn them off whenever you like.', 'Allow notifications', false, lightLamp);
-  $('note-who').textContent = `${who || 'Your person'} is signalling you`; $('ask-note').hidden = false;
+    'With a soft tap, when it’s your go or they’ve drawn you something. Only your seven can send one. No adverts or automatic reminders, and you can turn them off whenever you like.', 'Allow notifications', false, lightLamp);
+  $('note-who').textContent = `${who || 'Your person'}’s played`; $('ask-note').hidden = false;
   if (skipLamp) $('ask-no').onclick = () => { const go = skipLamp; skipLamp = null; go(); };
 }
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -1138,7 +1116,7 @@ async function sendDraw() {
 }
 function offerTouch() {
   if (!room || agHome || together || playing || !left.has(roomKey)) return;
-  reaching = 0; showReach(); say(`${shownName()} drew you something. Put your finger down to see it.`);
+  showReach(); say(`${shownName()} drew you something. Put your finger down to see it.`);
 }
 let feeling = false;
 async function feelTouch() {
@@ -1739,7 +1717,6 @@ function agShowAll() {
   $('dance').textContent = !asking ? 'Dance' : over || shownName().length > 12 ? (asking.yes ? 'Coming…' : 'Asking…') : asking.yes ? `${shownName()}’s coming…` : `Asking ${shownName()}…`; $('dance').disabled = !!asking;
   $('reachbar').classList.toggle('pair', over && !$('dance').hidden);
   $('reachbar').classList.toggle('lift', together && !on && !$('stars').hidden);
-  if (ag && $('reach')) $('reach').hidden = true;
   if (on) $('light').hidden = true;   // the board's own buttons use that spot
   agPrompt();
   placeSay(); findInset();
@@ -2308,7 +2285,7 @@ function thenNotify(inv) {
 function offer(inv) {
   ask(inv.name ? `Ready to send to ${inv.name}` : 'Ready to send', 'You’ve had your first go. This link is just for them, and it lasts seven days. When they join, their light appears here.', navigator.share ? 'Send it' : 'Copy the link', false, async () => {
     try {
-      if (navigator.share) await navigator.share({ text: inv.room ? 'I’ve gone first. Your go. It’s free to play.' : 'I’m signalling you.', url: inv.link });
+      if (navigator.share) await navigator.share({ text: inv.room ? 'I’ve gone first. Your go. It’s free to play.' : 'Come and play Seven with me.', url: inv.link });
       else { await navigator.clipboard.writeText(inv.link); say('Link copied', 3); }
       $('ask').hidden = true; thenNotify(inv);
     } catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(inv.link); $('ask').hidden = true; say('Link copied', 3); thenNotify(inv); } catch (e2) { say('Couldn’t copy the link', 3); } } }
@@ -2494,7 +2471,7 @@ function remove(o) {
     if (o.i && o.i.code) boxed([{ k: `join:${o.i.code}`, v: 'cancelled', once: true }]);
     if (o.i && o.i.code) box('joins', 'readwrite', s => s.put({ code: o.i.code }, o.i.code)).catch(() => {});
   };
-  if (o.p) ask(`Remove ${o.text}?`, 'You won’t be able to signal each other, and their place opens up. They won’t be told, but if you’re mid-game, they win it.', 'Remove', false, gone);
+  if (o.p) ask(`Remove ${o.text}?`, 'You won’t be able to play each other, and their place opens up. They won’t be told, but if you’re mid-game, they win it.', 'Remove', false, gone);
   else ask('Cancel this link?', 'Their link will stop working, and the place opens up.', 'Cancel link', false, gone);
 }
 
@@ -2511,8 +2488,8 @@ function drawMe() {
   }));
   const paid = isPaid(), days = Math.ceil(weekLeft() / 864e5), [b, small] = $('me-plan').querySelectorAll('b, small');
   b.textContent = paid ? 'Seven, for good' : days > 0 ? 'A free week of extras' : 'One of each a day';
-  small.textContent = paid ? 'Signal, draw and dance whenever you like.' : (!store.get('ft-week') ? 'Unlimited signals, drawings and Dance, from when your first friend joins.' : days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} left of unlimited signals, drawings and Dance.`
-    : 'A signal, a drawing and a Dance, free every day.') + ' Playing is always free.';
+  small.textContent = paid ? 'Draw and dance whenever you like.' : (!store.get('ft-week') ? 'Unlimited drawings and Dance, from when your first friend joins.' : days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} left of unlimited drawings and Dance.`
+    : 'A drawing and a Dance, free every day.') + ' Playing is always free.';
   $('me-gift').hidden = $('go-gift').hidden = paid; $('me-give').hidden = !paid;
   $('me-give').textContent = (load('ft-gifts') || []).length || store.get('ft-gift-owed') ? 'Your gifts' : 'Give it to someone';
   $('me-pay').hidden = paid; $('me-pay').textContent = `Seven for two: $${PRICE}`;
@@ -2540,7 +2517,7 @@ async function give() {
   ask(mine.length > 1 ? 'Your gifts' : 'Your gift', `${mine.map(c => spaced(c) + (sent.includes(c) ? ' (sent)' : '')).join('\n')}\n\nEach code gives one person Seven, for good.`, next ? navigator.share ? 'Send one' : 'Copy one' : 'Send the last one again', false, () => sendGift(next || mine[mine.length - 1]));
   $('ask-alt').textContent = 'Give more'; $('ask-alt').hidden = false; $('ask-alt').onclick = buyMore; $('ask-no').textContent = 'Close';
 }
-const buyMore = () => buySeven('Seven for two more people', 'You’ll get two codes. Each one gives someone unlimited signals, drawings and Dance, for good.', 'Not now');
+const buyMore = () => buySeven('Seven for two more people', 'You’ll get two codes. Each one gives someone unlimited drawings and Dance, for good.', 'Not now');
 async function sendGift(code) {
   const gone = () => { store.set('ft-gifts-sent', JSON.stringify([...new Set([...(load('ft-gifts-sent') || []), code])])); $('ask').hidden = true; if (!$('me').hidden) drawMe(); };
   const text = `I’ve given you Seven, for good. Your code is ${spaced(code)}. Tap “I have a gift code” when you open it, or in your profile if you’re already there.`, url = location.origin + '/';
@@ -2561,7 +2538,7 @@ function openGift(then, cancel) {
       return;
     }
     store.set('ft-paid', 'gift'); $('ask-name').blur(); drawMe();
-    ask('It’s yours', 'Signal, draw and dance with your people whenever you like, for good.', 'Lovely', false, null);
+    ask('It’s yours', 'Draw and dance with your people whenever you like, for good.', 'Lovely', false, null);
     onYes = () => { $('ask').hidden = true; if (then) then(); };
   });
   $('ask-name').value = ''; $('ask-name').placeholder = 'Gift code'; $('ask-name').autocomplete = 'off'; $('ask-name').autocapitalize = 'characters';
@@ -2736,7 +2713,7 @@ setTimeout(() => { checkedAt = 0; freshen(); }, 4500);
 if (navigator.serviceWorker) navigator.serviceWorker.register('sw.js').then(g => g && g.update && g.update()).catch(() => {});
 
 /* ---------- Gentle nudges ----------
-   One small bar at a time: turn notifications on, so your people can signal you, or keep Seven
+   One small bar at a time: turn notifications on, so you know when it's your go, or keep Seven
    on the home screen. Closing the notifications bar is respected for a week. The home screen bar
    stays until Seven is added, because it can't be closed. Your profile always has both. */
 let installer = null, already = false, waited = false, nudge = '';
@@ -2782,7 +2759,7 @@ function connect() {
   let full = false;
   s.onmessage = e => {
     const m = JSON.parse(e.data), key = 'R' + m.id;
-    if (m.type === 'joined') { retry = 1000; const was = together; together = m.others > 0; reaching = 0;
+    if (m.type === 'joined') { retry = 1000; const was = together; together = m.others > 0;
       if (together && !was) {
         if (drawing) { if (offered === 'draw') { offered = ''; $('ask').hidden = true; } dropDraw(); agTell = false; agHome = false; }   // they're here, so there's no need
         if (Date.now() - apartAt > 6e4) agMode = '';   // a dropped connection carries on where you were. A real return starts fresh
