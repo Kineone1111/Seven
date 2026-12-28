@@ -22,6 +22,7 @@ const FILES = {
   '/favicon-32.png': 'image/png',
   '/favicon-64.png': 'image/png',
   '/icon-512.png': 'image/png',
+  '/share.jpg': 'image/jpeg',
   '/badge-96.png': 'image/png',
   '/apple-touch-icon.png': 'image/png',
   '/solo-chords.html': 'text/html; charset=utf-8'
