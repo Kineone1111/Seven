@@ -1,7 +1,7 @@
 // Finger Trails server. Serves the app, passes finger positions between the
 // two phones in a room, and forwards "I'm here" notifications.
-// Nothing is stored: each phone keeps its own keys and its person's details.
-// The only thing counted is how many of each thing happened on each day (see Stats, near the end).
+// Each phone keeps its own people and keys. What waits here for the other phone is locked and runs out (see The box).
+// Besides that: daily totals, and faults the app reports (see Stats, near the end). If what's kept changes, change privacy.html too.
 const http = require('http');
 const crypto = require('crypto');
 const fs = require('fs');
@@ -33,6 +33,10 @@ const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'
 const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const VERSION = crypto.createHash('sha256').update(page).digest('hex').slice(0, 12);
 const pageOut = page.replace('__VERSION__', VERSION).replace('__OLD__', OLD).replace('__SITE__', SITE);
+
+// The privacy page. Set CONTACT_EMAIL in Render to put a contact address on it
+const contact = /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(process.env.CONTACT_EMAIL || '') ? process.env.CONTACT_EMAIL : '';
+const privacyOut = fs.readFileSync(path.join(__dirname, 'privacy.html'), 'utf8').replace('__CONTACT__', () => contact ? `Write to <a href="mailto:${contact}">${contact}</a>.` : 'A contact address will be here shortly.');
 
 /* Phones that started at the old address hold their own copy of the app, and their people.
    This page replaces that copy, and brings their things along to the new address. They travel
@@ -75,6 +79,8 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/invite' && req.method === 'POST') return newInvite(req, res);
   if (url.pathname === '/box' && req.method === 'POST') return boxes(req, res);
   if (url.pathname === '/count' && req.method === 'POST') return addOne(req, res);
+  if (url.pathname === '/problem' && req.method === 'POST') return addProblem(req, res);
+  if (url.pathname === '/privacy') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(privacyOut); }
   if (url.pathname === '/gift' && req.method === 'POST') return newGift(req, res);
   if (url.pathname === '/gift/use' && req.method === 'POST') return useGift(req, res);
   if (url.pathname === '/invite/done' && req.method === 'POST') return endInvite(req, res);
@@ -118,7 +124,7 @@ if (process.env.DATABASE_URL) {
   pool.on('error', e => console.log('Database connection dropped:', e.message));
 }
 async function query(sql, values) {
-  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS gifts (id text PRIMARY KEY, made_at timestamptz NOT NULL DEFAULT now(), used_by text, used_at timestamptz); CREATE TABLE IF NOT EXISTS daily_stats (day date NOT NULL, event text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, event))').catch(e => { ready = null; throw e; });
+  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS gifts (id text PRIMARY KEY, made_at timestamptz NOT NULL DEFAULT now(), used_by text, used_at timestamptz); CREATE TABLE IF NOT EXISTS daily_stats (day date NOT NULL, event text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, event)); CREATE TABLE IF NOT EXISTS problems (day date NOT NULL, what text NOT NULL, phone text NOT NULL, version text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, what, phone, version))').catch(e => { ready = null; throw e; });
   await ready;
   return pool.query(sql, values);
 }
@@ -135,12 +141,36 @@ function count(event, n = 1) {
   tally.set(k, (tally.get(k) || 0) + n);
 }
 // Things only the app can see, like a board being finished. It sends the kind of thing and nothing else
-const FROM_APP = ['board_started', 'go_played', 'board_finished', 'board_again', 'board_given_up', 'board_ran_out', 'dance_started', 'star_started', 'star_finished', 'nudge_sent', 'next_asked', 'next_yes', 'recap_shown', 'pay_shown', 'pay_yes'];
+const FROM_APP = ['board_started', 'go_played', 'board_finished', 'board_again', 'board_given_up', 'board_ran_out', 'dance_started', 'star_started', 'star_finished', 'nudge_sent', 'next_asked', 'next_yes', 'recap_shown', 'pay_shown', 'pay_yes',
+  'week_1', 'week_2', 'week_3', 'week_4', 'week_5'];   // someone's first go of their nth week with one person
 function addOne(req, res) {
   readJson(req, res, async (d, answer) => {
     if (d && FROM_APP.includes(d.what) && !tooMany(req, 'count', 300)) count(d.what);
     answer(200, {});
   }, 200);
+}
+/* Faults in the app: what went wrong, the kind of phone and the version, never who. Anything that looks like
+   an address or a code is taken out. Kept for 30 days and shown on the stats page. */
+const problems = new Map(); // "day what phone version" -> times not yet saved
+const PHONES = ['iPhone app', 'iPhone browser', 'Android app', 'Android browser', 'Other app', 'Other browser'];
+function addProblem(req, res) {
+  readJson(req, res, async (d, answer) => {
+    if (pool && d && typeof d.what === 'string' && d.what.trim() && !tooMany(req, 'problem', 30)) {
+      const what = d.what.replace(/https?:\/\/\S+/g, '(link)').replace(/[\w-]*[0-9a-f]{12,}[\w-]*/gi, '(code)').replace(/\s+/g, ' ').trim().slice(0, 240);
+      const k = JSON.stringify([today(), what, PHONES.includes(d.phone) ? d.phone : 'Other browser', /^[0-9a-f]{12}$/.test(d.version) ? d.version.slice(0, 4) : '?']);
+      if (problems.has(k) || problems.size < 200) problems.set(k, (problems.get(k) || 0) + 1);
+    }
+    answer(200, {});
+  }, 1000);
+}
+async function saveProblems() {
+  if (!pool || !problems.size) return;
+  const rows = [...problems];
+  problems.clear();
+  try {
+    await query("DELETE FROM problems WHERE day < current_date - 30");
+    for (const [k, n] of rows) await query('INSERT INTO problems (day, what, phone, version, n) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (day, what, phone, version) DO UPDATE SET n = problems.n + excluded.n', [...JSON.parse(k), n]);
+  } catch (e) { console.log('Problems not saved:', e.message); }
 }
 async function saveTally() {
   if (!pool || !tally.size) return;
@@ -156,7 +186,7 @@ async function saveTally() {
     }
   }
 }
-setInterval(saveTally, 60 * 1000).unref();
+setInterval(() => { saveTally(); saveProblems(); }, 60 * 1000).unref();
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0, O, 1, I or L
 const cleanCode = c => { const v = String(c || '').toUpperCase(); return /^[A-HJKMNP-Z2-9]{10}$/.test(v) ? v : null; };
 const idOf = code => crypto.createHash('sha256').update('seven-id ' + code).digest('hex');
@@ -464,7 +494,9 @@ const STAT_LABELS = { visit: 'Opened', board_started: 'Boards started', go_playe
   touch_notified: 'Drawing notifications', reach_sent: 'Notifications sent', reach_off: 'Notifications, phone off',
   reach_wait: 'Notifications held back', reach_failed: 'Notifications failed', invite_made: 'Invites made',
   invite_opened: 'Invite links opened', invite_accepted: 'Invites accepted', invite_closed: 'Invites closed',
-  gift_made: 'Gifts made', gift_redeemed: 'Gifts opened', recap_shown: 'Week recaps shown', pay_shown: 'Asked to pay', pay_yes: 'Tapped pay (pretend)' };
+  gift_made: 'Gifts made', gift_redeemed: 'Gifts opened', recap_shown: 'Week recaps shown', pay_shown: 'Asked to pay', pay_yes: 'Tapped pay (pretend)',
+  week_1: 'Playing, 1st week', week_2: '2nd week', week_3: '3rd week', week_4: '4th week', week_5: '5th week on' };
+const safe = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 async function stats(req, res) {
   const url = new URL(req.url, 'http://localhost');
   const want = Buffer.from(process.env.STATS_KEY || ''), given = Buffer.from(url.searchParams.get('key') || '');
@@ -474,12 +506,14 @@ async function stats(req, res) {
   try {
     const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
     const { rows } = await query('SELECT day::text AS day, event, n FROM daily_stats WHERE day >= $1', [since]);
+    const weeks = Object.fromEntries((await query("SELECT event, sum(n)::int AS n FROM daily_stats WHERE event LIKE 'week\\_%' GROUP BY event")).rows.map(r => [r.event, r.n]));
+    const faults = (await query('SELECT what, phone, max(day)::text AS last, string_agg(DISTINCT version, \', \') AS versions, sum(n)::int AS n FROM problems WHERE day >= $1 GROUP BY what, phone ORDER BY max(day) DESC, sum(n) DESC LIMIT 50', [since])).rows;
     const byDay = {};
     for (const r of rows) (byDay[r.day] ||= {})[r.event] = r.n;
     const days = Object.keys(byDay).sort().reverse();
     if (url.searchParams.get('format') === 'json') {
       res.writeHead(200, { ...headers, 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify(byDay));
+      return res.end(JSON.stringify({ days: byDay, weeks, problems: faults }));
     }
     const sum = ev => days.reduce((s, d) => s + (byDay[d][ev] || 0), 0);
     const head = STAT_EVENTS.map(e => `<th title="${e}">${STAT_LABELS[e]}</th>`).join('');
@@ -488,9 +522,15 @@ async function stats(req, res) {
     res.writeHead(200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' });
     res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex">
 <title>Seven stats</title>
-<style>body{font:14px system-ui,sans-serif;color:#392c23;background:#fff;margin:24px}h1{font-size:20px;color:#143a33}p{color:#555;max-width:60ch}.wrap{overflow-x:auto}table{border-collapse:collapse;font-size:13px}th,td{border-bottom:1px solid #eadfd5;padding:6px 10px;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:#e47b12;font-weight:600}.total th,.total td{font-weight:700;border-bottom:2px solid #392c23}</style>
+<style>body{font:14px system-ui,sans-serif;color:#392c23;background:#fff;margin:24px}h1{font-size:20px;color:#143a33}h2{font-size:16px;color:#143a33;margin-top:28px}.faults td:last-child{white-space:normal;min-width:260px;text-align:left}p{color:#555;max-width:60ch}.wrap{overflow-x:auto}table{border-collapse:collapse;font-size:13px}th,td{border-bottom:1px solid #eadfd5;padding:6px 10px;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:#e47b12;font-weight:600}.total th,.total td{font-weight:700;border-bottom:2px solid #392c23}</style>
 <h1>Seven, daily totals</h1>
 <p>Counts only. No names, rooms or touch positions. Saved about once a minute, so today can run a minute behind.</p>
+<h2>Do people come back?</h2>
+<p>Each person counts once a week for each friend they play. If 10 played in a 1st week and 6 in a 2nd, about 6 in 10 came back, once those 10 have had time to.</p>
+<div class="wrap"><table><tr>${[1, 2, 3, 4, 5].map(n => `<th>${['1st week', '2nd', '3rd', '4th', '5th on'][n - 1]}</th>`).join('')}</tr><tr>${[1, 2, 3, 4, 5].map(n => `<td>${weeks['week_' + n] || 0}</td>`).join('')}</tr></table></div>
+<h2>Things that went wrong</h2>
+${faults.length ? `<div class="wrap"><table class="faults"><tr><th>Last seen</th><th>Times</th><th>Phone</th><th>Version</th><th>What</th></tr>${faults.map(f => `<tr><td>${f.last}</td><td>${f.n}</td><td>${safe(f.phone)}</td><td>${safe(f.versions)}</td><td>${safe(f.what)}</td></tr>`).join('')}</table></div>` : '<p>Nothing reported in the last 30 days.</p>'}
+<h2>Every day</h2>
 <div class="wrap"><table><tr><th>Day</th>${head}</tr>${totals}${body}</table></div>`);
   } catch (e) {
     console.log('Stats problem:', e.message);
@@ -500,7 +540,7 @@ async function stats(req, res) {
 }
 // On a restart or deploy, save what's waiting first (but never hang the shutdown for long)
 process.on('SIGTERM', () => {
-  Promise.race([saveTally(), new Promise(r => setTimeout(r, 5000))]).finally(() => process.exit(0));
+  Promise.race([Promise.all([saveTally(), saveProblems()]), new Promise(r => setTimeout(r, 5000))]).finally(() => process.exit(0));
 });
 
 server.listen(PORT, () => {

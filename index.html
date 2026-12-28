@@ -20,6 +20,22 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="manifest" id="manifest" href="manifest.json">
 <script>
+  // If something breaks, say what and on which kind of phone, never who. At most five a visit; no signal or a closed share sheet isn't a fault
+  const problem = (() => {
+    const told = new Set();
+    return (what, where) => {
+      what = String(what || '').slice(0, 200) + (where ? ' at ' + where : '');
+      if (!what || told.has(what) || told.size >= 5 || /ResizeObserver|^Script error|Failed to fetch|Load failed|NetworkError|AbortError|NotAllowedError/i.test(what)) return;
+      told.add(what);
+      let version = ''; try { version = VERSION; } catch (e) {}
+      const u = navigator.userAgent, app = navigator.standalone === true || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+      try { fetch('/problem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what, phone: (/iPhone|iPad/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : 'Other') + (app ? ' app' : ' browser'), version }), keepalive: true }).catch(() => {}); } catch (e) {}
+    };
+  })();
+  addEventListener('error', e => { if (e.message) problem(e.message, e.lineno ? e.lineno + ':' + e.colno : ''); });
+  addEventListener('unhandledrejection', e => { const r = e.reason || {}; problem(r.name ? r.name + ': ' + r.message : r, (/:(\d+:\d+)\)?$/m.exec(r.stack || '') || [])[1]); });
+</script>
+<script>
   // Arriving from Seven's old address, with your people. Only believed if it really came from there, onto an empty phone
   (() => {
     const h = new URLSearchParams(location.hash.slice(1)), t = h.get('move');
@@ -185,6 +201,7 @@
   .row em { width: 50px; height: 30px; border-radius: 15px; background: rgba(var(--umber),1); position: relative; flex: none; margin-left: 12px; transition: background .25s; } .row em::after { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--soft); transition: .25s; }
   .row[aria-checked=true] em { background: rgb(var(--g3)); } .row[aria-checked=true] em::after { left: 23px; background: #fff4de; }
   #me-gifts { display: flex; justify-content: space-around; } #me-gifts button { background: none; border: 0; color: var(--soft); font: inherit; font-size: 16px; padding: 12px 4px; } #me-gifts button:active { opacity: .6; }
+  .quiet-link { color: inherit; pointer-events: auto; padding: 8px 4px; } #me .quiet-link { display: inline-block; padding: 10px; font-size: 13px; color: #a88a70; }
   #me-version { margin: 10px 0 0; font-size: 13px; color: #8f745e; }
   #lesson { position: fixed; inset: 0; z-index: 5; text-align: center; animation: arrive .45s ease-out; touch-action: manipulation; }
   body.learning :is(#leave, #fs, #trail-note, #reachbar, #label, #piece-day, #home, #bot, #install) { visibility: hidden; }
@@ -259,6 +276,7 @@
   <div id="me-gifts"><button id="me-give">Give it to someone</button><button id="me-gift">I have a gift code</button></div>
   <button class="btn" id="me-done">Done</button>
   <p id="me-version"></p>
+  <a class="quiet-link" href="/privacy">Privacy and contact</a>
 </div></div>
 <div id="lesson" hidden role="dialog" aria-label="How to play Seven">
   <div id="lesson-words" aria-live="polite"><p id="lesson-title"></p><p id="lesson-text"></p></div>
@@ -282,7 +300,7 @@
     <button class="btn primary" id="invite-first">Invite someone</button>
     <button class="btn text" id="go-solo">Practise first</button>
     <button class="btn text" id="go-gift">I have a gift code</button>
-    <p class="small" id="why">A simple game for you and the six people closest to you.<br>No adverts, no endless scrolling.</p>
+    <p class="small" id="why">A simple game for you and the six people closest to you.<br>No adverts, no endless scrolling. <a class="quiet-link" href="/privacy">Privacy</a></p>
   </div>
 </div>
 <script>
@@ -1370,6 +1388,15 @@ function agVanished() {
   if (out && o.mine) tick('board_ran_out');
 }
 // Adds one to a daily total. Only the kind of thing that happened, never who or where
+// Do people keep playing? Your first go of each week with someone counts once, as "2nd week" and so on. The dates stay on this phone
+function countWeek() {
+  if (!person) return;
+  const all = load('ft-weeks') || {}, o = all[roomKey] || { at: Date.now(), n: 0 }, n = Math.min(5, 1 + Math.floor((Date.now() - o.at) / WEEK));
+  if (n <= o.n) return;
+  tick('week_' + n);
+  const keep = Object.fromEntries(Object.entries(all).filter(([r]) => people.some(p => p.room === r)));
+  store.set('ft-weeks', JSON.stringify({ ...keep, [roomKey]: { at: o.at, n } }));
+}
 const tick = what => { fetch('count', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what }), keepalive: true }).catch(() => {}); };
 // Nothing's sent while you're both here, because they can see it. If their phone locks, you're parted at once and it starts again
 const agNotify = (game = 'outshine') => { if (!bot && !together) notify(person, { game }).catch(() => {}); };
@@ -2004,7 +2031,7 @@ function agMove(e) {
 }
 // Sends the whole go and passes the turn, or ends the game. If they aren't here, you can then draw for them
 function agCommit() {
-  if (!bot) { tick('go_played'); if (!ag.stones.length) tick('board_started'); }
+  if (!bot) { tick('go_played'); countWeek(); if (!ag.stones.length) tick('board_started'); }
   const laid = agView(), last = agDraft.map(d => d.x + ',' + d.y), g = agGeom();
   for (const d of agDraft) { const c = agCentre(g, d.x, d.y); bloom(c.x, c.y, 40, 160, myColour); }
   buzz([10, 60, 10]);
@@ -2801,7 +2828,7 @@ let carriedUp = '', carryAt = 0;
 function carryPack() {
   const all = Object.keys(localStorage).filter(k => k.startsWith('ft-') && !/^ft-(carr|lamp|visit|install|was-installed|tried|board-|nudge)/.test(k)).sort().map(k => [k, store.get(k)]);
   const most = JSON.stringify(all);
-  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|gomoku-wins|found|outshine-seen3)$/.test(k)));
+  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|weeks|gomoku-wins|found|outshine-seen3)$/.test(k)));
 }
 async function carryUp() {
   if (!carries || Date.now() < carryAt || !carryCode()) return;
@@ -3013,7 +3040,7 @@ if (gl) {
   // Phones can drop the graphics when an app is in the background
   c.addEventListener('webglcontextlost', e => e.preventDefault());
   c.addEventListener('webglcontextrestored', () => { initGL(); setSize(); });
-} else say('This phone’s browser is too old to show the trails. Try updating it.');
+} else { problem('No WebGL2, so nothing can be drawn'); say('This phone’s browser is too old to show the trails. Try updating it.'); }
 if (solo) { $('solo').hidden = $('leave').hidden = false; $('leave').textContent = 'Back'; }
 else if (bot) { $('leave').hidden = false; loadAg(); showReach(); }
 else if (invite) openInvite();

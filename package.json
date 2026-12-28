@@ -4,7 +4,8 @@
   "description": "Two-phone finger drawing game",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node tests/run.js"
   },
   "dependencies": {
     "pg": "^8.23.1",
