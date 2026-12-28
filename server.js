@@ -141,7 +141,7 @@ function count(event, n = 1) {
 }
 // Things only the app can see, like a board being finished. It sends the kind of thing and nothing else
 const FROM_APP = ['board_started', 'go_played', 'board_finished', 'board_again', 'board_given_up', 'board_ran_out', 'dance_started', 'star_started', 'star_finished', 'nudge_sent', 'next_asked', 'next_yes', 'recap_shown', 'pay_shown', 'pay_yes',
-  'week_1', 'week_2', 'week_3', 'week_4', 'week_5'];   // someone's first go of their nth week with one person
+  'invite_opened', 'week_1', 'week_2', 'week_3', 'week_4', 'week_5'];   // someone's first go of their nth week with one person
 function addOne(req, res) {
   readJson(req, res, async (d, answer) => {
     if (d && FROM_APP.includes(d.what) && !tooMany(req, 'count', 3000)) count(d.what);
@@ -298,6 +298,24 @@ function boxes(req, res) {
     answer(200, { kept, got, took });
   }, 60000);
 }
+// What a chat app shows when an invite is sent: who it's from and what to do. A person's browser runs the script and goes straight
+// on to the app. Chat apps only read the top, so making a preview doesn't count as opening the invite. Apple's runs scripts, so
+// the known ones aren't given it
+const PREVIEWS = /facebookexternalhit|facebot|twitterbot|whatsapp\/|slackbot|slack-img|discordbot|telegrambot|linkedinbot|skypeuripreview|googlebot|bingbot|applebot|redditbot|embedly|iframely|vkshare|line-poker|kakaotalk-scrap/i;
+function inviteCard(payload, preview) {
+  let name = '', played = false;
+  try { const p = JSON.parse(Buffer.from(payload, 'base64url').toString()); name = String(p[1] || '').trim().slice(0, 24); played = !!p[10]; } catch (e) {}
+  const title = name ? `${name} wants to play` : 'You’re invited to play', text = `${played ? 'They’ve gone first, so it’s your go. ' : 'A game for two. '}Playing is free.`, to = /^[\w-]+$/.test(payload) ? '/#i=' + payload : '/?invite=gone';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000">
+<title>${safe(title)}</title><meta name="description" content="${safe(text)}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Seven"><meta property="og:title" content="${safe(title)}"><meta property="og:description" content="${safe(text)}">
+<meta property="og:image" content="${SITE}/share.jpg?v=1"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A game of Seven: amber and blue lights joined up on a dark board, with white stars">
+<meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/favicon-32.png?v=4" type="image/png">
+<style>body{margin:0;background:#000;color:#c9a184;font:17px sans-serif;text-align:center;padding-top:40vh}a{color:inherit}</style></head><body>${preview ? `<a href="${to}">Open Seven</a>` : `<script>
+try { fetch('/count', { method: 'POST', body: '{"what":"invite_opened"}', keepalive: true }).catch(function () {}); } catch (e) {}
+location.replace('${to}');
+</script><noscript><a href="${to}">Open Seven</a></noscript>`}</body></html>`;
+}
 async function openInvite(req, res, raw) {
   const go = to => { res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }); res.end(); };
   const code = cleanCode(raw);
@@ -305,8 +323,9 @@ async function openInvite(req, res, raw) {
   if (!pool || tooMany(req, 'open', 600)) return go('/?invite=busy');
   try {
     const { rows } = await query('SELECT sealed FROM invites WHERE id = $1 AND expires_at > now()', [idOf(code)]);
-    if (rows.length) count('invite_opened');
-    go(rows.length ? '/#i=' + unseal(code, rows[0].sealed) : '/?invite=gone');
+    if (!rows.length) return go('/?invite=gone');
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+    res.end(inviteCard(unseal(code, rows[0].sealed), PREVIEWS.test(req.headers['user-agent'] || '')));
   } catch (e) { console.log('Invite problem:', e.message); go('/?invite=busy'); }
 }
 
@@ -486,7 +505,7 @@ setInterval(() => {
    STATS_KEY is set in Render. Without the key, or without a database, the page isn't there at all.
    Add &format=json for the raw numbers. */
 const STAT_EVENTS = ['visit', ...FROM_APP, 'phone_joined', 'room_paired', 'room_full', 'live_touch_started', 'touch_left',
-  'touch_notified', 'reach_sent', 'reach_off', 'reach_wait', 'reach_failed', 'invite_made', 'invite_opened',
+  'touch_notified', 'reach_sent', 'reach_off', 'reach_wait', 'reach_failed', 'invite_made',
   'invite_accepted', 'invite_closed', 'gift_made', 'gift_redeemed'];
 const STAT_LABELS = { visit: 'Opened', board_started: 'Boards started', go_played: 'Goes played', board_finished: 'Boards finished', board_again: 'Play again',
   board_given_up: 'Boards given up', board_ran_out: 'Boards ran out', dance_started: 'Dances', star_started: 'Star games started', star_finished: 'Star games finished', nudge_sent: 'Nudges', phone_joined: 'Phones in a room', room_paired: 'Rooms with two',
