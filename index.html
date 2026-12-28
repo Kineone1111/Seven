@@ -871,7 +871,9 @@ const load = k => { try { return JSON.parse(store.get(k)); } catch (e) { return 
 // The other six of your seven, kept on this phone: { name, room, who, sub, key }. sub is missing while their lamp is off
 const PLACES = 6, WEEK = 7 * 864e5;
 let people = load('ft-people') || [];
-let invites = (load('ft-invites') || []).filter(i => Date.now() - i.at < WEEK);   // sent, not answered: { code, at, link }
+let invites = (load('ft-invites') || []).filter(i => Date.now() - i.at < (i.code ? 9 * 864e5 : WEEK));   // sent, not answered: { code, at, link }
+// Links stop after seven days. A yes from the last of them is kept for nine, so an invite is only let go once that's been checked (see runOut)
+const inviteDays = i => Math.ceil((i.at + WEEK - Date.now()) / 864e5);
 const given = load('ft-given') || {};         // who holds your lamp, by room
 myColour = paint(Number(store.get('ft-colour') || 0)) || 0;
 let lamp = load('ft-lamp');                   // yours: { name, sub, key }
@@ -2545,7 +2547,8 @@ async function collect() {
   let found = [];
   try { found = await box('joins', 'readonly', s => s.getAll()); } catch (e) {}
   const waiting = invites.filter(i => i.code);
-  if (waiting.length) { const a = await boxed([], waiting.map(i => `join:${i.code}`)); if (a) found = [...found, ...Object.values(a.got).map(read)]; }
+  let heard = false;
+  if (waiting.length) { const a = await boxed([], waiting.map(i => `join:${i.code}`)); heard = !!a; if (a) found = [...found, ...Object.values(a.got).map(read)]; }
   let any = false;
   for (const j of found) {
     if (!j || !j.who || !j.room || !invites.some(i => i.code === j.code)) continue;
@@ -2558,6 +2561,17 @@ async function collect() {
   }
   showReach(); showHome();
   if (any) syncCards();
+  if (heard) await runOut();
+}
+// Nobody said yes in seven days, so the invite goes and the place opens up
+async function runOut() {
+  for (const i of invites.filter(i => i.code && inviteDays(i) <= 0)) {
+    const k = `join:${i.code}`, a = await boxed([{ k, v: 'cancelled', once: true }], [k]);
+    if (!a || !a.kept.includes(k) && a.got[k] !== 'cancelled') continue;   // no signal, or they said yes this very moment: next time round sorts it out
+    invites = invites.filter(x => x.code !== i.code); endInvite(i); save(); showHome();
+    if (i.room) boxed([], [], [boardKey(i.room)]);
+    if (atHome) say(i.name ? `${i.name} didn’t join, so their place is free again` : 'An invite ran out, so that place is free again', 5.5);
+  }
 }
 // While you're waiting for an answer, look for it now and then
 setInterval(() => { if (!document.hidden && atHome && invites.length) collect(); }, 15000);
@@ -2579,7 +2593,7 @@ function showHome() {
   $('fs').style.display = taken() ? 'none' : '';
   const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Drew you something' : online.has(p.room) ? (canStart(p.room) ? 'Here · start game' : goWords(p.room) ? 'Here · ' + goWords(p.room).toLowerCase() : 'Here now') : goWords(p.room) || (canStart(p.room) ? 'Start game' : ''),
     cls: (online.has(p.room) ? 'here' : 'idle') + (left.has(p.room) ? ' left' : goes.has(p.room) && goes.get(p.room).is !== 'theirs' ? ' go' : '') })),
-    ...invites.map(i => ({ i, text: i.name || 'Invited', small: 'Not joined yet', cls: 'dim' }))];
+    ...invites.map(i => ({ i, text: i.name || 'Invited', small: inviteDays(i) > 2 ? 'Not joined yet' : inviteDays(i) === 2 ? '2 days left to join' : 'Last day to join', cls: 'dim' }))];
   if (list.length < PLACES) list.push({ text: 'Someone new', small: placesLeft(), cls: 'add' });
   // You sit in the middle, with your people around you
   const n = list.length, rx = n < 3 ? 0 : Math.min(w * 0.36, 180), ry = n < 3 ? Math.min(h * 0.24, 190) : Math.min(h * 0.285, 240), midY = h * 0.47;
@@ -2628,7 +2642,7 @@ function showHome() {
 // Tapping someone's light opens your board. Holding it is for changing it, or letting go
 function about(o) {
   if (o.i) {
-    ask(o.i.name ? `Waiting for ${o.i.name}` : 'Waiting for them', 'They haven’t joined yet.', 'Send it again', false, () => offer(o.i));
+    ask(o.i.name ? `Waiting for ${o.i.name}` : 'Waiting for them', `They haven’t joined yet. ${inviteDays(o.i) > 1 ? `The link works for ${inviteDays(o.i)} more days` : 'This is the link’s last day'}, then their place opens up.`, 'Send it again', false, () => offer(o.i));
   } else {
     ask(o.text, 'What you call them. Only you see this.', 'Save', true, () => {
       const v = $('ask-name').value.trim();
