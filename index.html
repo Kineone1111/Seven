@@ -154,6 +154,8 @@
   #gate { position: fixed; inset: 0; z-index: 4; display: flex; align-items: flex-end; justify-content: center; padding-bottom: calc(7vh + env(safe-area-inset-bottom)); box-sizing: border-box; pointer-events: none; }
   #gate button, #gate input { pointer-events: auto; }
   #gate h1 { font-weight: 300; font-size: 54px; line-height: 1; margin: 0 0 12px; letter-spacing: .02em; } #gate h1 + .lead { transition: opacity .7s; font-size: 20px; color: var(--soft); margin-bottom: 30px; }
+  #gate #why { margin: 30px auto 0; max-width: 290px; font-size: 14px; line-height: 1.45; opacity: .75; text-wrap: balance; }
+  @media (max-height: 620px) { #gate #why { display: none; } }   /* the 7 needs the room */
   #gate #what { margin: -22px 0 28px; }
   .step { text-align: center; color: var(--cream); width: min(320px, 84vw); }
   .lead { font-size: 27px; font-weight: 300; line-height: 1.25; margin: 0 0 26px; text-wrap: balance; }
@@ -229,6 +231,7 @@
     <button class="btn primary" id="invite-first">Invite someone</button>
     <button class="btn text" id="go-solo">Practise first</button>
     <button class="btn text" id="go-gift">I have a gift code</button>
+    <p class="small" id="why">A simple game for you and the six people closest to you.<br>No adverts, no endless scrolling.</p>
   </div>
 </div>
 <script>
