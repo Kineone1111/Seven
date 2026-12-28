@@ -64,6 +64,7 @@
   #trail-note .days { padding: 0 20px; font-size: 14px; opacity: .6; margin-top: 6px; letter-spacing: .03em; }
   #trail-note.mine { font-size: 26px; color: #f6ecdf; opacity: 1; animation: yourgo 2.4s ease-in-out infinite; }
   #trail-note.mine .days { opacity: .85; font-size: 16px; }
+  @media (max-height: 700px) { #trail-note.mine { font-size: 19px; } #trail-note.mine .days { font-size: 14px; margin-top: 3px; } }
   @keyframes yourgo { 50% { text-shadow: 0 0 16px rgba(255,196,96,.55); } }
   @media (prefers-reduced-motion: reduce) { #trail-note.mine { animation: none; } }
   #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
@@ -85,13 +86,15 @@
   @media (prefers-reduced-motion: reduce) { #bot::before { animation: none; } }
   #home.intro ~ #bot { opacity: 0; pointer-events: none; }
   #stars.again, #dance.sym, #send.sym, #again.sym, #skip.sym, #nudge.sym { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
-  /* Play again and Dance sit side by side on a finished board */
+  /* On a finished board, Play again keeps the middle and Dance stays in its corner */
   #reachbar.pair #stars { transform: translateX(-50%); } #again.sym { transform: translateX(6px); }
-  /* Dance is a quiet huddle in the bottom-left corner. It fades in after a few seconds, so it's found rather than shouted */
-  #dance.sym { left: calc(18px + env(safe-area-inset-left)); right: auto; top: auto; bottom: calc(30px + env(safe-area-inset-bottom)); transform: none; width: 34px !important; height: 34px; line-height: 34px; padding: 0 !important; border-radius: 50% !important; font-size: 16px; background: transparent; color: var(--soft); border: 0; box-shadow: none; opacity: 0; animation: starIn 1.2s ease 6s forwards, starDance 2.8s ease-in-out 7.2s infinite; }
-  @keyframes starIn { to { opacity: .85; } }
+  /* Dance is a small star in the bottom-left corner. It fades in after a few seconds, so it's found rather than shouted.
+     It can't be pressed until it shows, and turns into words while you're asking them */
+  #dance.sym { left: calc(12px + env(safe-area-inset-left)); right: auto; top: auto; bottom: calc(31px + env(safe-area-inset-bottom)); transform: none; width: 48px !important; min-width: 0; height: 48px; line-height: 48px; padding: 0 !important; border-radius: 50% !important; font-size: 20px; visibility: hidden; background: transparent; color: var(--soft); border: 0; box-shadow: none; opacity: 0; animation: starIn 1.2s ease 6s forwards, starDance 2.8s ease-in-out 7.2s infinite; }
+  #dance.sym.asking { width: auto !important; padding: 0 12px !important; font-size: 15px; visibility: visible; opacity: .85; animation: none; }
+  @keyframes starIn { from { visibility: visible; } to { opacity: .85; visibility: visible; } }
   @keyframes starDance { 0%, 100% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(14deg) scale(1.2); } }
-  @media (prefers-reduced-motion: reduce) { #dance.sym { animation: none; opacity: .85; } }
+  @media (prefers-reduced-motion: reduce) { #dance.sym { animation: none; opacity: .85; visibility: visible; } }
   #send.sym { transform: translateX(calc(-100% - 6px)); }
   #skip.low { bottom: calc(86px + env(safe-area-inset-bottom)); background: none; color: var(--soft); }
   #reachbar.lift #light { margin-bottom: 72px; background: none; color: var(--soft); font-size: 16px; padding: 12px 24px; }
@@ -1363,7 +1366,9 @@ function agPalette() {
   for (let n = 0; n < COLOURS.length; n++) if (n !== myColour && n !== theirColour) list.push(n);
   return list.slice(0, 1 + agWins());
 }
-function agColour() { const pal = agPalette(); return pal[pal.length - 1]; }
+// Once you've picked a colour, or won one since this was added, your lights are simply your colour. Before that, the last one unlocked
+function agColour() { if (store.get('ft-picked')) return myColour; const pal = agPalette(); return pal[pal.length - 1]; }
+function setColour(n) { myColour = n; store.set('ft-colour', String(n)); store.set('ft-picked', '1'); tint(); lookOut(); }
 // Winning on this device unlocks a colour once per board, and celebrates it
 /* The two of you have a running tally. Every board carries it, { person: games won }, as it stood before that board, and both
    phones keep the highest they've seen. So it never counts a game twice, and still adds up if one of you missed the ending. */
@@ -1395,8 +1400,9 @@ function agCheckWin() {
 function agWon(began) {
   if (store.get('ft-won-' + began)) return;
   store.set('ft-won-' + began, '1');
+  const was = agColour(), fresh = [1, 2, 3].map(k => (was + k) % COLOURS.length).find(n => n !== theirColour);   // the next one along, never theirs
   store.set('ft-gomoku-wins', String(agWins() + 1));
-  const pal = agPalette(), fresh = pal[pal.length - 1];
+  setColour(fresh);
   agCelebrate(fresh);
 }
 function agFireworks(c) {
@@ -1452,7 +1458,7 @@ function agOpen(stones) {
 // The board as you'd leave it: what's saved, plus the lights you've laid out this go
 function agView() {
   if (!agDraft.length) return ag.stones;
-  return agDraft.reduce((list, sq) => agLay(list, sq, me, agColour()), ag.stones.map(({ t, ...s }) => s));
+  return agDraft.reduce((list, sq) => agLay(list, sq, me, agColour()), ag.stones.map(({ t, ...s }) => s.who === me ? { ...s, c: agColour() } : s));
 }
 // Points for you and for them. Boards from before bright squares and the head start have neither, and finish the way they began
 function agScore(list) {
@@ -1578,7 +1584,7 @@ function drawAg() {
     const old = agSeen; agSeen = new Map(); agSeen.shown = true;
     const on = new Map(view.map(s => [s.x + ',' + s.y, s]));
     for (const s of view) {
-      const k = s.x + ',' + s.y, was = old.get(k), mine = s.who === me, colour = mine ? s.c : agTheirs(s.c);
+      const k = s.x + ',' + s.y, was = old.get(k), mine = s.who === me, colour = mine ? agColour() : agTheirs(s.c);
       let now = was;
       if (!was || was.who !== s.who) {
         // A new light swells in. One that changes sides waits its place in the chain for the spark from the light that turned it
@@ -1645,6 +1651,7 @@ const waiting = () => !together && !!room && left.has(roomKey);   // they've dra
 const boardOn = () => !!ag && !agHome && !drawing && !playing && !seeking && !waiting() && (agPlaying || !together);
 function agPrompt() {
   const el = $('trail-note');
+  if (drawing || seeking || !ag) el.classList.remove('mine');
   if (drawing) {
     el.hidden = !!drawing.start;
     const words = `Draw something for ${shownName()}`, small = 'You have seven seconds, from when you touch';
@@ -1676,7 +1683,8 @@ function agPrompt() {
   const setUp = !bot && ag.phase !== 'done' && inviteSetUp(), to = setUp && invitedName().length <= 12 ? invitedName() : '';   // a long name wouldn't fit a small phone
   if (setUp) small = !mine ? 'Ready to send' : !left ? 'Happy with that?' : agDraft.length ? `${left} more ${left === 1 ? 'light' : 'lights'}` : `Place your first ${left} lights`;
   const lines = setUp ? [mine && left ? `They’ll be sent ${to ? `to ${to} ` : ''}with your invite` : `${mine ? 'Tap ✓, then send' : 'Now send'} ${to ? `${to} ` : ''}your invite`]
-    : ag.phase === 'done' ? [score, games] : !ag.stones.length && games ? [games] : [goLine || (yourGo ? 'Happy with that?' : ''), `${score} · ${days} ${days === 1 ? 'day' : 'days'} left`];
+    : ag.phase === 'done' ? [score, games] : !ag.stones.length && games ? [goLine, games] : [goLine || (yourGo ? 'Happy with that?' : ''), `${score} · ${days} ${days === 1 ? 'day' : 'days'} left`];
+  if (h <= 700 && yourGo && !setUp && ag.stones.length) lines.splice(0, 2, `${goLine || 'Happy with that?'} · ${score}`);   // a short phone has room for one line above the board
   if (agLastEnd && ag.phase !== 'done' && !setUp) lines.push(agLastEnd);
   el.classList.toggle('mine', yourGo && !setUp);
   if (el.textContent === small + lines.join('')) return;   // checked every second, so only touch it when something changed
@@ -1737,7 +1745,7 @@ function agShowAll() {
   // Dance is offered whenever you're both on the board. It steps aside while a go is waiting to be confirmed
   // and whenever they have Seven open somewhere else, to ask them over
   $('dance').hidden = !(together ? agPlaying && !agHome : canAsk()) || !$('confirm').hidden || inviteSetUp();
-  $('dance').textContent = !asking ? '✦' : over || shownName().length > 12 ? (asking.yes ? 'Coming…' : 'Asking…') : asking.yes ? `${shownName()}’s coming…` : `Asking ${shownName()}…`; $('dance').disabled = !!asking;
+  $('dance').textContent = !asking ? '✦' : over || shownName().length > 12 ? (asking.yes ? 'Coming…' : 'Asking…') : asking.yes ? `${shownName()}’s coming…` : `Asking ${shownName()}…`; $('dance').disabled = !!asking; $('dance').classList.toggle('asking', !!asking);
   $('reachbar').classList.toggle('pair', over && !$('dance').hidden);
   $('reachbar').classList.toggle('lift', together && !on && !$('stars').hidden);
   if (on) $('light').hidden = true;   // the board's own buttons use that spot
@@ -2348,7 +2356,7 @@ function openInvite() {
     const words = roomCode ? 'They’ve gone first, so it’s your go. Playing is free.' : 'Say yes, and you’ll stay connected. Playing is free.';
     const label = roomCode ? 'Take your go' : 'Yes';
     // Without notifications (iPhone in Safari), playing still works. Seven can be added to the Home Screen afterwards
-    if (!canNotify()) ask(hello, roomCode ? words : words + ' Add Seven to your Home Screen afterwards to hear from them.', label, false, accept);
+    if (!canNotify()) ask(hello, words, label, false, accept);
     else if (lamp) ask(hello, words, label, false, accept);
     else askLamp(hello, words, label, accept, name, accept);
   $('ask').classList.add('soft');
@@ -2505,7 +2513,7 @@ function drawMe() {
   $('me-colours').replaceChildren(...COLOURS.map((name, n) => {
     const b = document.createElement('button'), i = document.createElement('i');
     b.setAttribute('aria-label', name); b.setAttribute('aria-pressed', n === myColour); i.style.background = `radial-gradient(circle at 50% 45%, rgb(${RAMPS[n][1]}), rgb(${RAMPS[n][2]}) 62%, rgb(${RAMPS[n][3]}))`;
-    b.append(i); b.onclick = () => { myColour = n; tint(); store.set('ft-colour', String(n)); buzz(8); lookOut(); showHome(); };
+    b.append(i); b.onclick = () => { setColour(n); buzz(8); showHome(); drawMe(); };
     return b;
   }));
   const paid = isPaid(), days = Math.ceil(weekLeft() / 864e5), [b, small] = $('me-plan').querySelectorAll('b, small');
