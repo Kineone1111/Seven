@@ -44,7 +44,7 @@
     history.replaceState(null, '', location.pathname + location.search + (String(h) ? '#' + h : ''));
     try {
       if (document.referrer !== '__OLD__/' || (localStorage.getItem('ft-people') || '[]') !== '[]') return;
-      for (const [k, v] of JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))))) if (/^ft-[a-z]+$/.test(k) && typeof v === 'string') localStorage.setItem(k, v);
+      for (const [k, v] of JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))))) if (/^ft-[a-z-]+$/.test(k) && typeof v === 'string') localStorage.setItem(k, v);
       sessionStorage.setItem('ft-moved', '1');
     } catch (e) {}
   })();
@@ -293,7 +293,7 @@
   <div id="me-colours"></div>
   <p id="me-earn"></p>
   <div class="row" id="me-plan"><span><b></b><small></small></span></div>
-  <button class="row" id="me-install" hidden><span><b>Add to your home screen</b><small>Opens like an app, so notifications get through more reliably.</small></span></button>
+  <button class="row" id="me-install" hidden><span><b>Add to your phone’s home screen</b><small>Opens like an app, so notifications get through more reliably.</small></span></button>
   <button class="btn primary" id="me-pay"></button>
   <div id="me-gifts"><button id="me-give">Give it to someone</button><button id="me-gift">I have a gift code</button></div>
   <button class="btn" id="me-done">Done</button>
@@ -921,9 +921,9 @@ function onCard(c) {
     person = fresh; save(); showReach();
   };
   if (person && person.who !== c.who) {
-    return ask(`Is this ${shownName()} on a new phone?`, `Someone called ${fresh.name || 'no name'} is here. Only say yes if you know it’s them.`, 'Yes, it’s them', false, () => { $('ask').hidden = true; keep(); });
+    return ask(`Is this ${shownName()} on a new phone?`, `${fresh.name ? `Someone called ${fresh.name}` : 'Someone'} is here. Only say yes if you know it’s them.`, 'Yes, it’s them', false, () => { $('ask').hidden = true; keep(); });
   }
-  if (!person && taken() >= PLACES) return say('All your places are taken.', 5.5);
+  if (!person && taken() >= PLACES) return say('All your places are taken', 5.5);
   const first = !person;
   keep();
   if (first) say(`You and ${shownName()} are connected`, 5.5);
@@ -1107,7 +1107,7 @@ let afterLamp = null, skipLamp = null;
 // First your name, then why notifications matter, and only then the phone's own question
 function askLamp(title, text, yes, then, who, skip) {
   afterLamp = then; skipLamp = skip || null;
-  if (!canNotify()) return ask('First, add this to your Home Screen', apple ? 'In Safari, tap Share, then Add to Home Screen. Open it from the new icon and try again. This needs iOS 16.4 or later.'
+  if (!canNotify()) return ask('First, add Seven to your phone’s home screen', apple ? 'In Safari, tap Share, then Add to Home Screen. Then open it from the new icon and try again. Your people and games come with you. This needs iOS 16.4 or later.'
     : 'This browser can’t show notifications. Open the link in Chrome and try again.', 'OK', false, null);
   if (title) {
     $('ask-name').value = store.get('ft-name') || '';
@@ -1502,7 +1502,7 @@ function agFireworks(c) {
 }
 function agCelebrate(c) {
   agFireworks(c);
-  ask(`You’ve earned ${COLOURS[c]}`, `${earned.length < COLOURS.length ? `That’s ${earned.length} of your ${COLOURS.length} colours. Win again to earn the next.` : 'That’s all seven colours. They’re yours for good.'}\n\nYour lights are ${COLOURS[c]} now. To change them, tap your name on the home screen.`, 'Nice', false, null);
+  ask(`You’ve earned ${COLOURS[c]}`, `${earned.length < COLOURS.length ? `That’s ${earned.length} of your ${COLOURS.length} colours. Win again to earn the next.` : 'That’s all seven colours. They’re yours for good.'}\n\nYour lights are ${COLOURS[c]} now. To change them, tap your name on your first screen.`, 'Nice', false, null);
   $('ask-alt').textContent = 'Change colour'; $('ask-alt').hidden = false;
   $('ask-alt').onclick = () => { $('ask').hidden = true; openMe(); };
 }
@@ -2227,12 +2227,13 @@ function meetBot(name) {
   person = { who: 'bot', room: '', name: name || fresh[Math.floor(Math.random() * fresh.length)], colour: (myColour + 4) % 7 };
   theirColour = person.colour;
 }
-// How many games it plays out before each light, from 60 up to 4000. It starts at 120, which beats a careful casual player about six
-// times in ten (measured 28 Dec 2026; the old 60, before it learned from every light in a game, managed under two)
+// How many games it plays out before each light, from 120 up to 10000 (or as many as fit in the time botThink allows).
+// Against a careful casual player it wins about 65% at 120, 93% at 500, 95% at 1500 and nearly always at 4000 (measured 28 Dec 2026).
+// It climbs fast when you win and drops fast when you lose. Anyone who'd beaten the easier one it used to be starts higher
 function botLevel(won) {
-  const now = Math.max(60, Number(store.get('ft-bot-level')) || 120);
+  const now = Number(store.get('ft-bot-strength')) || (Number(store.get('ft-bot-level')) >= 120 ? 1500 : 500);
   if (won === undefined) return now;
-  store.set('ft-bot-level', String(Math.round(clamp(now * (won ? 2 : 0.7), 60, 4000))));
+  store.set('ft-bot-strength', String(Math.round(clamp(now * (won ? 3 : 0.5), 120, 10000))));
 }
 function loadBot() {
   agLoaded = true;
@@ -2430,8 +2431,7 @@ const pack = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stri
 const freshCode = () => Array.from(crypto.getRandomValues(new Uint8Array(13)), b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
 
 function addSomeone() {
-  if (taken() >= PLACES) return say('All your places are taken.', 5.5);
-  if (!canNotify()) return askLamp();   // on iPhone, it has to be on the home screen first
+  if (taken() >= PLACES) return say('All your places are taken', 5.5);
   if (!myName()) {
     ask('What should they call you?', 'This is the name your people will see.', 'Next', true, () => {
       const name = $('ask-name').value.trim();
@@ -2470,9 +2470,9 @@ function thenNotify(inv) {
   askLamp('', '', '', () => say('Notifications are on', 3), inv.name);
 }
 function offer(inv) {
-  ask(inv.name ? `Ready to send to ${inv.name}` : 'Ready to send', 'You’ve had your first go. This link is just for them, and it lasts seven days. When they join, their light appears here.', navigator.share ? 'Send it' : 'Copy the link', false, async () => {
+  ask(inv.name ? `Ready to send to ${inv.name}` : 'Ready to send', 'You’ve had your first go. This link is just for them, and it works for ' + (inviteDays(inv) > 1 ? `${inviteDays(inv)} days` : 'one more day') + '. When they join, their light appears here.', navigator.share ? 'Send it' : 'Copy the link', false, async () => {
     try {
-      if (navigator.share) await navigator.share({ text: inv.room ? 'I’ve gone first. Your go. It’s free to play.' : 'Come and play Seven with me.', url: inv.link });
+      if (navigator.share) await navigator.share({ text: inv.room ? 'I’ve gone first, so it’s your go. Playing is free.' : 'Come and play Seven with me.', url: inv.link });
       else { await navigator.clipboard.writeText(inv.link); say('Link copied', 3); }
       $('ask').hidden = true; thenNotify(inv);
     } catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(inv.link); $('ask').hidden = true; say('Link copied', 3); thenNotify(inv); } catch (e2) { say('Couldn’t copy the link', 3); } } }
@@ -2489,7 +2489,7 @@ function openInvite() {
   if (who === me) return away('This is your own invite', 'Send it to the person you want in your seven.');
   if (Date.now() - at > WEEK) return away('This invite has run out', `Ask ${name} to send you a new one.`);
   if (people.some(p => p.who === who)) return away(`You and ${name} are already connected`, 'Find them on your first screen.');
-  if (taken() >= PLACES) return away('All your places are taken.', `Remove someone first, then open ${name}’s invite again.`);
+  if (taken() >= PLACES) return away('All your places are taken', `Remove someone first, then open ${name}’s invite again.`);
   const hello = `${name} wants to play`;
   const accept = async () => {
       const joinRoom = roomCode || freshCode();
@@ -2959,7 +2959,7 @@ function showInstall() {
   $('install').hidden = !nudge; document.body.classList.toggle('nudge', !!nudge);
   $('install-no').hidden = nudge === 'install';
   if (nudge === 'lamp') { $('install-text').textContent = 'Notifications tell you when it’s your go'; $('install-yes').textContent = 'Turn on'; }
-  if (nudge === 'install') { $('install-text').textContent = 'Seven on your home screen'; $('install-yes').textContent = 'Add'; }
+  if (nudge === 'install') { $('install-text').textContent = 'Seven on your phone’s home screen'; $('install-yes').textContent = 'Add'; }
   $('me-install').hidden = !canInstall();
 }
 addEventListener('beforeinstallprompt', e => {
@@ -2971,8 +2971,8 @@ addEventListener('beforeinstallprompt', e => {
 addEventListener('appinstalled', () => { installer = null; already = true; store.set('ft-was-installed', '1'); store.del('ft-install-no'); showInstall(); });
 $('install-no').onclick = () => { store.set(nudge === 'lamp' ? 'ft-lamp-no' : 'ft-install-no', String(Date.now())); showInstall(); };
 async function addToHome() {
-  if (!installer) return phoneApple ? ask('Add Seven to your Home Screen', 'In Safari, tap Share, then Add to Home Screen. Then open it from the new icon. Your people and games come with you.', 'OK', false, null)
-    : ask('Add Seven to your home screen', 'Open this page in Chrome, tap the three dots at the top, then Add to Home screen. Then open it from the new icon.', 'OK', false, null);
+  if (!installer) return phoneApple ? ask('Add Seven to your phone’s home screen', 'In Safari, tap Share, then Add to Home Screen. Then open it from the new icon. Your people and games come with you.', 'OK', false, null)
+    : ask('Add Seven to your phone’s home screen', 'Open this page in Chrome, tap the three dots at the top, then Add to Home screen. Then open it from the new icon.', 'OK', false, null);
   const e = installer; installer = null; e.prompt(); await e.userChoice.catch(() => {}); showInstall();
 }
 $('me-install').onclick = addToHome;
@@ -3001,7 +3001,7 @@ function connect() {
     else if (m.type === 'hello') onHello(m.who, paint(m.colour));
     else if (m.type === 'card') onCard(m.card);
     else if (m.type === 'game') onGame(m);
-    else if (m.type === 'full') { full = true; say('This room already has two people.'); }
+    else if (m.type === 'full') { full = true; say('Two people are already here'); }
     else if (m.type === 'left') { dropRemote(); if (together) apartAt = Date.now(); together = false; here = ''; showReach(); say(person ? `${shownName()} has left` : 'They have left', 5.5); }
     else if (m.type === 'down') touch(key, m.x * w, m.y * h);
     else if (m.type === 'move') { const k = comets.get(key); if (k) { k.tx = m.x * w; k.ty = m.y * h; } }
@@ -3165,7 +3165,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !i
 if (gl) playIntro();
 try {
   if (sessionStorage.getItem('ft-moved') && !invite && !room) {
-    const tell = () => { if (intro) return setTimeout(tell, 200); sessionStorage.removeItem('ft-moved'); ask('Seven has a new home', 'It’s feelseven.com now, and your people came with you. Take the old Seven off your home screen, then add this one.', 'Lovely', false, null); };
+    const tell = () => { if (intro) return setTimeout(tell, 200); sessionStorage.removeItem('ft-moved'); ask('Seven has a new home', 'It’s feelseven.com now, and your people came with you. Take the old Seven off your phone’s home screen, then add this one.', 'Lovely', false, null); };
     setTimeout(tell, 600);
   }
 } catch (e) {}

@@ -30,6 +30,8 @@ const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'
 
 // Lets an app that's been left open notice there's a newer version
 const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+// The version people see is the page's own. /health gives the server's too, so a change that's only here can be checked
+const SERVER = crypto.createHash('sha256').update(['server.js', 'sw.js', 'privacy.html'].map(f => fs.readFileSync(path.join(__dirname, f))).join('')).digest('hex').slice(0, 12);
 const VERSION = crypto.createHash('sha256').update(page).digest('hex').slice(0, 12);
 const pageOut = page.replace('__VERSION__', VERSION).replace('__OLD__', OLD).replace('__SITE__', SITE);
 
@@ -86,7 +88,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname.startsWith('/i/')) return openInvite(req, res, url.pathname.slice(3));
   if (url.pathname === '/health') {
     // Says only whether short links work, never why not or where the database is
-    const say = t => { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end(`version ${VERSION}, short links ${t}, at ${String(req.headers.host).slice(0, 60)}`); };
+    const say = t => { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end(`version ${VERSION}, server ${SERVER}, short links ${t}, at ${String(req.headers.host).slice(0, 60)}`); };
     if (!pool) return say('off: no database set');
     if (tooMany(req, 'health', 60)) return say('unknown: asked too often');
     return query('SELECT count(*) FROM invites').then(() => say('on'), () => say('off: database not reachable'));
@@ -508,7 +510,7 @@ const STAT_EVENTS = ['visit', ...FROM_APP, 'phone_joined', 'room_paired', 'room_
   'touch_notified', 'reach_sent', 'reach_off', 'reach_wait', 'reach_failed', 'invite_made',
   'invite_accepted', 'invite_closed', 'gift_made', 'gift_redeemed'];
 const STAT_LABELS = { visit: 'Opened', board_started: 'Boards started', go_played: 'Goes played', board_finished: 'Boards finished', board_again: 'Play again',
-  board_given_up: 'Boards given up', board_ran_out: 'Boards ran out', dance_started: 'Dances', star_started: 'Star games started', star_finished: 'Star games finished', nudge_sent: 'Nudges', phone_joined: 'Phones in a room', room_paired: 'Rooms with two',
+  board_given_up: 'Boards given up', board_ran_out: 'Boards ran out', dance_started: 'Dances', star_started: 'Practice games started', star_finished: 'Practice games finished', nudge_sent: 'Nudges', phone_joined: 'Phones in a room', room_paired: 'Rooms with two',
   room_full: 'Turned away, room full', live_touch_started: 'Live touches started', touch_left: 'Drawings left',
   touch_notified: 'Drawing notifications', reach_sent: 'Notifications sent', reach_off: 'Notifications, phone off',
   reach_wait: 'Notifications held back', reach_failed: 'Notifications failed', invite_made: 'Invites made',

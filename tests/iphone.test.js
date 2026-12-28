@@ -43,5 +43,10 @@ const IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/
   const and = await ctx({ 'ft-people': JSON.stringify([{ name: 'Tom', room: ROOM, who: tomMe }]) }); await and.goto(U + '/'); await and.waitForTimeout(1500); ok('Android is left alone', await and.evaluate(() => !localStorage.getItem('ft-carry') && $('manifest').getAttribute('href') === 'manifest.json'));
   // invite link added to the home screen before saying yes still works
   const inv = await and.evaluate(async i => (await (await fetch('manifest.json?i=' + i)).json()).start_url, link); ok('invite icons still open the invite', inv === './?i=' + link);
+  // Inviting from Safari, where there are no notifications
+  const inviter = await ctx(seen, { ios: true }); await inviter.goto(U + '/'); await inviter.waitForTimeout(2000); await inviter.evaluate(() => addSomeone()); await inviter.fill('#ask-name', 'Libby'); await inviter.click('#ask-yes'); await inviter.waitForTimeout(300);
+  ok('Safari can invite someone', /Who would you like to play/.test(await inviter.evaluate(() => $('ask-title').textContent))); await inviter.fill('#ask-name', 'Tom'); await inviter.click('#ask-yes'); await inviter.waitForTimeout(4500);
+  ok('and goes straight to the first go', await inviter.evaluate(() => invites.length === 1 && /\/i\//.test(invites[0].link) && boardOn() && agMyTurn()));
+  await inviter.evaluate(() => { agDraft = [{ x: 3, y: 3 }, { x: 2, y: 3 }]; return agCommit(); }); await inviter.waitForTimeout(4000); ok('then the link is ready', /Ready to send to Tom/.test(await inviter.evaluate(() => $('ask-title').textContent)) && /works for 7 days/.test(await inviter.evaluate(() => $('ask-text').textContent)), await inviter.evaluate(() => $('ask-text').textContent));
   await b.close(); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error('CRASH', e.message); process.exit(2); });
