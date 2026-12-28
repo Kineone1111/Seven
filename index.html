@@ -1246,11 +1246,19 @@ function learnGo(r, d) {
   const live = d && Array.isArray(d.stones) && d.began + AG_MS > Date.now(), mine = live && (d.turn ? d.turn === me : d.starter !== me);
   if (!live || (d.phase !== 'done' && !d.stones.length && !mine)) goes.delete(r);
   else if (d.phase === 'done') { if (store.get('ft-ended-' + r) === String(d.began)) goes.delete(r); else goes.set(r, { is: 'over' }); }
-  else goes.set(r, { is: mine ? 'mine' : 'theirs', days: Math.ceil((d.began + AG_MS - Date.now()) / 864e5) });
+  else goes.set(r, { is: mine ? 'mine' : 'theirs', days: Math.ceil((d.began + AG_MS - Date.now()) / 864e5), at: d.lastAt });
   if (live && d.phase === 'done') store.del('ft-board-' + r);
   else if (live && d.stones.length) store.set('ft-board-' + r, JSON.stringify({ began: d.began, mine }));
 }
-const goWords = r => { const g = goes.get(r); return !g ? '' : g.is === 'over' ? 'See who won' : (g.is === 'mine' ? 'Your go' : 'Their go') + (g.days === 1 ? ' · last day' : ''); };
+const goWords = r => {
+  const g = goes.get(r), p = people.find(q => q.room === r);
+  if (!g) return '';
+  if (g.is === 'over') return 'See who won';
+  if (g.is === 'theirs' && p && p.sub && !online.has(r) && nudgeDue(r, g.at)) return (g.days === 1 ? 'Last day' : 'Their go') + ' · Nudge';
+  return (g.is === 'mine' ? 'Your go' : 'Their go') + (g.days === 1 ? ' · last day' : '');
+};
+// A nudge is offered a day after your go, and once a day at most
+const nudgeDue = (r, at) => Date.now() - (at || Date.now()) > 864e5 && Date.now() - Number(store.get('ft-nudge-' + r) || 0) > 864e5;
 async function syncGoes() {
   const list = people.filter(p => p.room && p.who);
   if (!GAMES_ON || !list.length) return;
@@ -1655,12 +1663,13 @@ function agSettle() {
   agPlaying = !!ag && !agHome && (ag.phase !== 'done' || Date.now() - (ag.lastAt || 0) < 864e5);
 }
 // If they've gone quiet, you can let them know you're waiting. It's offered six hours after the last go, and once a day at most
-const canNudge = () => boardOn() && !bot && !together && ag.phase === 'place' && !agMyTurn() && !!person && !!person.sub
-  && Date.now() - (ag.lastAt || Date.now()) > 6 * 36e5 && Date.now() - Number(store.get('ft-nudge-' + room) || 0) > 864e5;
+const canNudge = () => boardOn() && !bot && !together && ag.phase === 'place' && !agMyTurn() && !!person && !!person.sub && nudgeDue(room, ag.lastAt);
 async function sendNudge() {
   if (!canNudge()) return;
   store.set('ft-nudge-' + room, String(Date.now())); agShowAll(); buzz(12);
-  const state = await notify(person, { game: 'nudge' });
+  // If a drawing of yours is still waiting for them, the nudge says so
+  const k = `touch:${person.room}:${me}`, a = await boxed([], [k]);
+  const state = await notify(person, { game: 'nudge', ...(a && a.got[k] ? { touch: true } : {}) });
   if (state === 'sent') { tick('nudge_sent'); return say(`${shownName()} will know you’re waiting`, 4); }
   if (state === 'off') return say(`${shownName()}’s notifications are off just now`, 5);
   store.del('ft-nudge-' + room); agShowAll(); say('That didn’t go through. Try again in a moment.', 5);
@@ -2726,8 +2735,9 @@ function connect() {
       else {
         const fresh = params.has('new');
         say(fresh ? params.get('new') === 'later' ? `You’re connected. ${shownName()} will see your light when they open Seven.` : `You’re connected. ${shownName()} will see your light any moment.` : '', 5);
-        // Tapping someone's light reaches for them, unless they're already here
-        if (params.has('go') && !went) { went = true; setTimeout(async () => { await Promise.race([looked, new Promise(ok => setTimeout(ok, 3000))]); if (!left.has(roomKey) && !playing) reachOut(); }, 900); }
+        // Tapping someone's light signals them, unless they're already here or there's a board: then you've come to play, and your go tells them.
+        // It never asks for payment by itself. Only the Signal button does that
+        if (params.has('go') && !went) { went = true; setTimeout(async () => { await Promise.race([looked, new Promise(ok => setTimeout(ok, 3000))]); if (!left.has(roomKey) && !playing && agLoaded && !ag && canUse('signal')) reachOut(); }, 900); }
         offerTouch();
       }
       showReach(); }

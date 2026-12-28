@@ -71,7 +71,7 @@ async function arrived(d) {
       over: [`${who}’s finished the board`, 'See who won'],
       again: [`${who} wants another game`, 'You go first'],
       gaveup: [`${who} gave up`, 'You win this one'],
-      nudge: [`${who}’s waiting for your go`, 'Tap to see the board']
+      nudge: d.touch ? [`${who} drew you something`, 'It’s waiting, and so is your go'] : [`${who}’s waiting for your go`, 'Tap to see the board']
     }[d.game] || ['Your go', `${who}’s played`];
     return show(title, body, room);
   }

@@ -319,9 +319,9 @@ function reach(req, res) {
         { endpoint: to.href, keys: { p256dh: String(card.sub.p256dh), auth: String(card.sub.auth) } },
         JSON.stringify(out),
         { vapidDetails: { subject: SITE, publicKey: ecdh.getPublicKey().toString('base64url'), privateKey: String(card.key) },
-          TTL: join || touch || game ? 7 * 86400 : 120, urgency: 'high', timeout: 8000, ...(join ? {} : { topic: topicOf(touch ? 'touch' : game ? 'game' : 'reach', room) }) }
+          TTL: join || touch || game ? 7 * 86400 : 120, urgency: 'high', timeout: 8000, ...(join ? {} : { topic: topicOf(game ? 'game' : touch ? 'touch' : 'reach', room) }) }
       );
-      if (touch) count('touch_notified');
+      if (touch && !game) count('touch_notified');
       if (join) count('invite_accepted');
       done(200, 'sent');
     } catch (e) {
