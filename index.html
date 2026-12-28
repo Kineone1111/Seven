@@ -62,6 +62,10 @@
   @keyframes plus { 0% { opacity: 0; transform: translateY(-8px) scale(.6); } 18% { opacity: 1; transform: translateY(-26px) scale(1.1); } 60% { opacity: 1; transform: translateY(-34px); } 100% { opacity: 0; transform: translateY(-46px); } }
   @media (prefers-reduced-motion: reduce) { .plus { animation-name: plus-still; } @keyframes plus-still { 0%, 70% { opacity: 1; transform: translateY(-30px); } 100% { opacity: 0; transform: translateY(-30px); } } }
   #trail-note .days { padding: 0 20px; font-size: 14px; opacity: .6; margin-top: 6px; letter-spacing: .03em; }
+  #trail-note.mine { font-size: 26px; color: #f6ecdf; opacity: 1; animation: yourgo 2.4s ease-in-out infinite; }
+  #trail-note.mine .days { opacity: .85; font-size: 16px; }
+  @keyframes yourgo { 50% { text-shadow: 0 0 16px rgba(255,196,96,.55); } }
+  @media (prefers-reduced-motion: reduce) { #trail-note.mine { animation: none; } }
   #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
@@ -82,7 +86,12 @@
   #home.intro ~ #bot { opacity: 0; pointer-events: none; }
   #stars.again, #dance.sym, #send.sym, #again.sym, #skip.sym, #nudge.sym { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
   /* Play again and Dance sit side by side on a finished board */
-  #reachbar.pair #stars { transform: translateX(calc(-100% - 6px)); } #reachbar.pair #dance, #again.sym { transform: translateX(6px); }
+  #reachbar.pair #stars { transform: translateX(-50%); } #again.sym { transform: translateX(6px); }
+  /* Dance is a quiet huddle in the bottom-left corner. It fades in after a few seconds, so it's found rather than shouted */
+  #dance.sym { left: calc(18px + env(safe-area-inset-left)); right: auto; top: auto; bottom: calc(30px + env(safe-area-inset-bottom)); transform: none; width: 34px !important; height: 34px; line-height: 34px; padding: 0 !important; border-radius: 50% !important; font-size: 16px; background: transparent; color: var(--soft); border: 0; box-shadow: none; opacity: 0; animation: starIn 1.2s ease 6s forwards, starDance 2.8s ease-in-out 7.2s infinite; }
+  @keyframes starIn { to { opacity: .85; } }
+  @keyframes starDance { 0%, 100% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(14deg) scale(1.2); } }
+  @media (prefers-reduced-motion: reduce) { #dance.sym { animation: none; opacity: .85; } }
   #send.sym { transform: translateX(calc(-100% - 6px)); }
   #skip.low { bottom: calc(86px + env(safe-area-inset-bottom)); background: none; color: var(--soft); }
   #reachbar.lift #light { margin-bottom: 72px; background: none; color: var(--soft); font-size: 16px; padding: 12px 24px; }
@@ -186,7 +195,7 @@
 </div>
 <div id="reachbar" hidden>
   <button id="light" hidden>Let them notify you</button>
-  <button id="dance" class="btn primary sym" hidden aria-label="Leave the board and draw together">Dance</button>
+  <button id="dance" class="btn primary sym" hidden aria-label="Dance together">✦</button>
   <button id="stars" class="btn primary sym" hidden aria-label="Play a board">Play</button>
   <button id="confirm" class="btn primary sym" hidden aria-label="Confirm your go">✓</button>
   <button id="send" class="btn primary sym" hidden>Send</button>
@@ -1393,7 +1402,9 @@ function agFireworks(c) {
 }
 function agCelebrate(c) {
   agFireworks(c);
-  ask('A new colour', `You won, so your lights are now ${COLOURS[c]}.`, 'Nice', false, null);
+  ask('A new colour', `You won, so your lights are now ${COLOURS[c]}. Tap your name on the home screen any time to change it.`, 'Nice', false, null);
+  $('ask-alt').textContent = 'Change colour'; $('ask-alt').hidden = false;
+  $('ask-alt').onclick = () => { $('ask').hidden = true; openMe(); };
 }
 
 // The board is always seven by seven
@@ -1652,15 +1663,18 @@ function agPrompt() {
   const left = agDue() - agDraft.length, p = agScore(agView()), score = bot ? `You ${p.mine} – ${p.theirs} ${who}` : `You ${p.mine} · ${who} ${p.theirs}`;
   let small;
   if (ag.phase === 'done') small = ag.gaveUp === me ? `You gave up. ${who} wins` : ag.gaveUp ? `${who} gave up. You win` : ag.winner === me ? 'You won' : `${who} won`;
-  else small = !mine ? bot ? `${who} is thinking…` : !ag.stones.length ? `${who} goes first this time` : `Waiting for ${who}’s go` : left ? `Your go · ${left} ${left === 1 ? 'light' : 'lights'}${agDraft.length ? ' left' : ''}` : 'Happy with that?';
+  else small = !mine ? bot ? `${who} is thinking…` : !ag.stones.length ? `${who} goes first this time` : `Waiting for ${who}’s go` : 'Your go';
+  const yourGo = mine && ag.phase !== 'done';   // the headline says whose move it is, in large type
+  const goLine = yourGo && left ? `${left} ${left === 1 ? 'light' : 'lights'} to place${agDraft.length ? ' left' : ''}` : '';
   const days = Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5));
   const won = bot ? null : agTally(), games = won && (won[me] || won[agOther()]) ? `Games won · You ${won[me]} · ${who} ${won[agOther()] || 0}` : '';
   // While you're setting up an invite there's no score yet, so it says where these lights are going instead
   const setUp = !bot && ag.phase !== 'done' && inviteSetUp(), to = setUp && invitedName().length <= 12 ? invitedName() : '';   // a long name wouldn't fit a small phone
   if (setUp) small = !mine ? 'Ready to send' : !left ? 'Happy with that?' : agDraft.length ? `${left} more ${left === 1 ? 'light' : 'lights'}` : `Place your first ${left} lights`;
   const lines = setUp ? [mine && left ? `They’ll be sent ${to ? `to ${to} ` : ''}with your invite` : `${mine ? 'Tap ✓, then send' : 'Now send'} ${to ? `${to} ` : ''}your invite`]
-    : ag.phase === 'done' ? [score, games] : !ag.stones.length && games ? [games] : [`${score} · ${days} ${days === 1 ? 'day' : 'days'} left`];
+    : ag.phase === 'done' ? [score, games] : !ag.stones.length && games ? [games] : [goLine || (yourGo ? 'Happy with that?' : ''), `${score} · ${days} ${days === 1 ? 'day' : 'days'} left`];
   if (agLastEnd && ag.phase !== 'done' && !setUp) lines.push(agLastEnd);
+  el.classList.toggle('mine', yourGo && !setUp);
   if (el.textContent === small + lines.join('')) return;   // checked every second, so only touch it when something changed
   el.textContent = small;
   for (const words of lines.filter(Boolean)) {
@@ -1719,7 +1733,7 @@ function agShowAll() {
   // Dance is offered whenever you're both on the board. It steps aside while a go is waiting to be confirmed
   // and whenever they have Seven open somewhere else, to ask them over
   $('dance').hidden = !(together ? agPlaying && !agHome : canAsk()) || !$('confirm').hidden || inviteSetUp();
-  $('dance').textContent = !asking ? 'Dance' : over || shownName().length > 12 ? (asking.yes ? 'Coming…' : 'Asking…') : asking.yes ? `${shownName()}’s coming…` : `Asking ${shownName()}…`; $('dance').disabled = !!asking;
+  $('dance').textContent = !asking ? '✦' : over || shownName().length > 12 ? (asking.yes ? 'Coming…' : 'Asking…') : asking.yes ? `${shownName()}’s coming…` : `Asking ${shownName()}…`; $('dance').disabled = !!asking;
   $('reachbar').classList.toggle('pair', over && !$('dance').hidden);
   $('reachbar').classList.toggle('lift', together && !on && !$('stars').hidden);
   if (on) $('light').hidden = true;   // the board's own buttons use that spot
