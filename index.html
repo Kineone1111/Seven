@@ -116,6 +116,9 @@
   #trail-note.mine { font-size: 26px; color: #f6ecdf; opacity: 1; animation: yourgo 2.4s ease-in-out infinite; }
   #trail-note.mine .days { opacity: .85; font-size: 16px; }
   @media (max-height: 700px) { #trail-note.mine { font-size: 19px; } #trail-note.mine .days { font-size: 14px; margin-top: 3px; } }
+  /* The board needs a tall screen. The keyboard makes a screen short too, but never this wide */
+  #upright { display: none; position: fixed; inset: 0; z-index: 20; background: #000; color: var(--cream); font-size: 20px; font-weight: 300; align-items: center; justify-content: center; text-align: center; }
+  @media (max-height: 500px) and (min-aspect-ratio: 3/2) and (pointer: coarse) { #upright { display: flex; } }
   @keyframes yourgo { 50% { text-shadow: 0 0 16px rgba(255,196,96,.55); } }
   @media (prefers-reduced-motion: reduce) { #trail-note.mine { animation: none; } }
   #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
@@ -127,7 +130,7 @@
   #label.on { opacity: 1; }
   /* During a game a message stands in for the words under the clock, then hands the spot back */
   #label.low { top: calc(114px + env(safe-area-inset-top)); line-height: 1.35; transition-duration: .2s; }
-  #trail-note { transition: opacity .25s .2s; } #label.low.on ~ #trail-note, body:has(#label.low.on) #trail-note { opacity: 0; transition-delay: 0s; }
+  #trail-note { transition: opacity .25s .2s; } #label.low.on ~ #trail-note { opacity: 0; transition-delay: 0s; }
   .corner { position: fixed; top: calc(10px + env(safe-area-inset-top)); z-index: 2; background: none; border: 0; color: var(--soft);
     padding: 12px; font: inherit; font-size: 14px; transition: opacity .6s; }
   #fs { right: 8px; } #leave { left: 8px; }
@@ -225,6 +228,12 @@
   #gate h1 { font-weight: 300; font-size: 54px; line-height: 1; margin: 0 0 12px; letter-spacing: .02em; } #gate h1 + .lead { transition: opacity .7s; font-size: 20px; color: var(--soft); margin-bottom: 30px; }
   #gate #why { margin: 30px auto 0; max-width: 290px; font-size: 14px; line-height: 1.45; opacity: .75; text-wrap: balance; }
   @media (max-height: 620px) { #gate #why { display: none; } }   /* the 7 needs the room */
+  /* Very short screens, like a small iPhone in Safari: the words go up, and the flag and ? go down beside the tick */
+  @media (max-height: 600px) {
+    #trail-note { top: calc(56px + env(safe-area-inset-top)); } #label.low { top: calc(58px + env(safe-area-inset-top)); }
+    #retire.sym, #help.sym { top: auto; bottom: calc(49px + env(safe-area-inset-bottom)); }
+  }
+  @media (max-height: 500px) { #install { display: none; } }   /* it would cover someone. It's in the profile too */
   #gate #what { margin: -22px 0 28px; }
   .step { text-align: center; color: var(--cream); width: min(320px, 84vw); }
   .lead { font-size: 27px; font-weight: 300; line-height: 1.25; margin: 0 0 26px; text-wrap: balance; }
@@ -241,8 +250,9 @@
 <body>
 <canvas id="c"></canvas>
 <div id="piece-day" hidden></div>
-<div id="trail-note" hidden aria-live="polite"></div>
+<div id="upright">Turn your phone upright to play</div>
 <div id="label" role="status"></div>
+<div id="trail-note" hidden aria-live="polite"></div>
 <button id="leave" class="corner" hidden>Back</button>
 <button id="fs" class="corner" hidden>Full screen</button>
 <div id="solo" hidden>Their fingers
@@ -475,7 +485,7 @@ function resize() { w = window.innerWidth; h = window.innerHeight; findInset(); 
 // How far a notch or camera pushes the words at the top down. The clock is drawn, not laid out, so it has to be told
 var inset = 0;
 function findInset() { inset = (parseFloat(getComputedStyle($('leave')).top) || 10) - 10; }
-const agClockY = () => 90 + inset;
+const agClockY = () => (h <= 600 ? 34 : 90) + inset;   // on a very short screen it goes up between Back and Full screen
 
 /* ---------- Smoke: a small real fluid ----------
    Fingers push it, it curls by itself, and it always fades to true black.
@@ -1482,7 +1492,14 @@ function agCelebrate(c) {
 // The board is always seven by seven
 function agGeom() {
   const top = h * 0.25, areaH = h * 0.6, cell = Math.min(w * 0.9 / AG_N, areaH / AG_N, 66);
-  return { x0: 0, y0: 0, x1: AG_N - 1, y1: AG_N - 1, cell, left: (w - AG_N * cell) / 2, top: top + (areaH - AG_N * cell) / 2 };
+  const at = (cell, top, areaH) => ({ x0: 0, y0: 0, x1: AG_N - 1, y1: AG_N - 1, cell, left: (w - AG_N * cell) / 2, top: top + (areaH - AG_N * cell) / 2 });
+  const g = at(cell, top, areaH);
+  if (lesson) return g;
+  // Short screens: start below the words, and stop above the tick
+  const from = (h <= 600 ? 112 : h <= 700 ? 168 : 212) + inset;
+  if (g.top >= from && g.top + AG_N * cell <= h - 112) return g;
+  const end = h - 112;
+  return at(Math.min(cell, (end - from) / AG_N), from, end - from);
 }
 const agCentre = (g, i, j) => ({ x: g.left + (i - g.x0 + 0.5) * g.cell, y: g.top + (j - g.y0 + 0.5) * g.cell });
 // The square under a point, or null if it's off the board
