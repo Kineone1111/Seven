@@ -20,8 +20,9 @@ const ROOM = 'ABCDEF0123456789ABCDEF0123', WHO = 'abcd1234abcd1234';
   await p.reload(); await p.waitForTimeout(3000); r = await look(); ok('all kept after a reload', r.colour === 'Amber' && r.open === 2);
   if (process.env.SHOTS) { await p.evaluate(() => openMe()); await p.waitForTimeout(400); await p.screenshot({ path: process.env.SHOTS + '/earn.png' }); await p.evaluate(() => { $('me').hidden = true; }); }
   await p.evaluate(() => { for (let i = 0; i < 9; i++) agWon(1000 + i); $('ask').hidden = true; }); r = await look(); ok('seven at most, theirs last', r.open === 7 && r.earned.endsWith('Blue'), r.earned + ' / ' + r.says);
-  p = await make(390, 844, { 'ft-colour': '1', 'ft-gomoku-wins': '1' }); r = await look(); ok('a past winner keeps their colour and gains one', r.earned === 'Coral,Amber' && r.board === 'Amber', r.earned);
-  p = await make(390, 844, { 'ft-colour': '6', 'ft-picked': '1' }); r = await look(); ok('someone who’d picked a colour keeps it', r.earned === 'Moss' && r.board === 'Moss', r.earned);
+  p = await make(390, 844, { 'ft-colour': '1', 'ft-unlocked': '[1,2]' }); r = await look(); ok('anyone moved over without Amber gets it', r.earned === 'Amber,Coral,Rose' && r.board === 'Coral', r.says);
+  p = await make(390, 844, { 'ft-colour': '1', 'ft-gomoku-wins': '1', 'ft-picked': '1' }); r = await look(); ok('a past winner has Amber, their colour and one more', r.open === 3 && r.earned.startsWith('Amber,Coral') && r.board === 'Coral', r.earned);
+  p = await make(390, 844, { 'ft-colour': '6', 'ft-picked': '1' }); r = await look(); ok('someone who’d picked a colour keeps it', r.earned === 'Amber,Moss' && r.board === 'Moss', r.earned);
   ok('drawing screen is normal size', await p.evaluate(() => { $('trail-note').classList.add('mine'); drawing = { start: 0, now: new Map(), all: [], preview: false }; agPrompt(); const f = getComputedStyle($('trail-note')).fontSize; drawing = null; return f; }) === '18px');
   for (const [w, h] of [[390, 844], [320, 568]]) {
     p = await make(w, h, {});

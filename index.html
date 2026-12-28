@@ -1445,12 +1445,13 @@ const agOther = () => person && person.who;
 // Colours are earned. You start with one, and each win against someone real earns the next. An earned colour is never lost
 let earned = [...new Set((load('ft-unlocked') || []).filter(n => paint(n) !== null))];
 if (!earned.length) {
-  // Before 28 Dec 2026 any colour could be picked. People from then keep the one they had, and one more for each game they'd won
-  const wins = Number(store.get('ft-gomoku-wins') || 0), taken = people.map(p => p.colour), rest = [...COLOURS.keys()].filter(n => n !== myColour);
-  earned = [myColour, ...rest.filter(n => !taken.includes(n)), ...rest.filter(n => taken.includes(n))].slice(0, 1 + wins);
+  // Before 28 Dec 2026 any colour could be picked. People from then keep Amber, the one they had, and one more for each game they'd won
+  const wins = Number(store.get('ft-gomoku-wins') || 0), taken = people.map(p => p.colour), had = [...new Set([0, myColour])], rest = [...COLOURS.keys()].filter(n => !had.includes(n));
+  earned = [...had, ...rest.filter(n => !taken.includes(n)), ...rest.filter(n => taken.includes(n))].slice(0, had.length + wins);
   if (wins && !store.get('ft-picked')) { myColour = earned[earned.length - 1]; store.set('ft-colour', String(myColour)); }
-  store.set('ft-unlocked', JSON.stringify(earned));
 }
+if (!earned.includes(0)) earned.unshift(0);   // Amber is everyone's first colour, whatever they had before
+store.set('ft-unlocked', JSON.stringify(earned));
 const agWins = () => Number(store.get('ft-gomoku-wins') || 0);
 const agColour = () => myColour;
 function setColour(n) { if (!earned.includes(n)) return; myColour = n; store.set('ft-colour', String(n)); store.set('ft-picked', '1'); tint(); lookOut(); }
