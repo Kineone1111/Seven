@@ -2308,10 +2308,7 @@ function openInvite() {
   if (people.some(p => p.who === who)) return away(`You and ${name} are already connected`, 'Find them on your first screen.');
   if (taken() >= PLACES) return away('All your places are taken.', `Remove someone first, then open ${name}’s invite again.`);
   const hello = `${name} wants to play`;
-  if (!canNotify()) {
-    ask(hello, apple ? 'To take your go, tap Share in Safari, then Add to Home Screen, and open it from the new icon. Playing is free.' : 'To take your go, open this link in Chrome. Playing is free.', 'Not now', false, null);
-  } else {
-    const accept = async () => {
+  const accept = async () => {
       const joinRoom = roomCode || freshCode();
       const yes = { code, name: myName(), room: joinRoom, colour: myColour, who: me, sub: lamp ? lamp.sub : undefined, key: lamp ? lamp.key : undefined };
       // Leave the answer where their app will find it, then try to tell them with a notification
@@ -2331,9 +2328,11 @@ function openInvite() {
       location.href = location.pathname + (state === 'sent' ? '?new&room=' : '?new=later&room=') + joinRoom;
     };
     const words = roomCode ? 'They’ve gone first, so it’s your go. Playing is free.' : 'Say yes, and you’ll stay connected. Playing is free.';
-    if (lamp) ask(hello, words, roomCode ? 'Take your go' : 'Yes', false, accept);
-    else askLamp(hello, words, roomCode ? 'Take your go' : 'Yes', accept, name, accept);
-  }
+    const label = roomCode ? 'Take your go' : 'Yes';
+    // Without notifications (iPhone in Safari), playing still works. Seven can be added to the Home Screen afterwards
+    if (!canNotify()) ask(hello, roomCode ? words : words + ' Add Seven to your Home Screen afterwards to hear from them.', label, false, accept);
+    else if (lamp) ask(hello, words, label, false, accept);
+    else askLamp(hello, words, label, accept, name, accept);
   $('ask').classList.add('soft');
 }
 
