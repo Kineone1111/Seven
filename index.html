@@ -121,7 +121,7 @@
   @media (max-height: 500px) and (min-aspect-ratio: 3/2) and (pointer: coarse) { #upright { display: flex; } }
   @keyframes yourgo { 50% { text-shadow: 0 0 16px rgba(255,196,96,.55); } }
   @media (prefers-reduced-motion: reduce) { #trail-note.mine { animation: none; } }
-  #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
+  #retire.sym, #share-result.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
   [hidden] { display: none !important; }
@@ -231,7 +231,7 @@
   /* Very short screens, like a small iPhone in Safari: the words go up, and the flag and ? go down beside the tick */
   @media (max-height: 600px) {
     #trail-note { top: calc(56px + env(safe-area-inset-top)); } #label.low { top: calc(58px + env(safe-area-inset-top)); }
-    #retire.sym, #help.sym { top: auto; bottom: calc(49px + env(safe-area-inset-bottom)); }
+    #retire.sym, #share-result.sym, #help.sym { top: auto; bottom: calc(49px + env(safe-area-inset-bottom)); }
   }
   @media (max-height: 500px) { #install { display: none; } }   /* it would cover someone. It's in the profile too */
   #gate #what { margin: -22px 0 28px; }
@@ -269,6 +269,7 @@
   <button id="nudge" class="btn primary sym" hidden>Nudge</button>
   <button id="help" class="btn primary sym" hidden aria-label="How to play">?</button>
   <button id="retire" class="btn primary sym" hidden aria-label="Give up this board">⚑</button>
+  <button id="share-result" class="btn primary sym" hidden aria-label="Share the result">↗</button>
 </div>
 <div id="home" hidden>
   <div id="orbs"></div>
@@ -1559,6 +1560,46 @@ function agFinish(stones, who, colour) {
   return best.map(s => { const was = agAt(stones, s.x, s.y); return was && was.who === s.who ? was : { ...s, t: (s.t || 0) + 4 }; });
 }
 const agWinner = stones => { const p = agScore(stones); return p.mine > p.theirs ? me : agOther() || 'them'; };
+// A finished board as a picture: the grid, the score and the colours. No names, and nothing that was drawn freehand
+function resultCard() {
+  const S = 1080, cv = document.createElement('canvas'), x = cv.getContext('2d'), p = agScore(ag.stones), won = p.mine > p.theirs;
+  const rgb = (a, alpha = 1) => `rgba(${a.map(Math.round).join(',')},${alpha})`;
+  cv.width = cv.height = S;
+  const bg = x.createRadialGradient(S / 2, S * 0.42, 60, S / 2, S / 2, S * 0.72);
+  bg.addColorStop(0, '#2a1d16'); bg.addColorStop(1, '#120c09');
+  x.fillStyle = bg; x.fillRect(0, 0, S, S);
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillStyle = rgb(CREAM); x.font = '500 96px Jost, sans-serif';
+  x.fillText(`${won ? 'Won' : 'Lost'} ${p.mine} – ${p.theirs}`, S / 2, 112);
+  const side = 760, cell = side / AG_N, left = (S - side) / 2, top = 200;
+  for (let j = 0; j < AG_N; j++) for (let i = 0; i < AG_N; i++) {
+    const cx = left + (i + 0.5) * cell, cy = top + (j + 0.5) * cell, s = agAt(ag.stones, i, j);
+    if ((ag.bright || []).includes(i + ',' + j)) { x.strokeStyle = rgb(CREAM, 0.7); x.lineWidth = 5; x.beginPath(); x.arc(cx, cy, cell * 0.42, 0, TAU); x.stroke(); }
+    if (!s) { x.fillStyle = rgb(CREAM, 0.1); x.beginPath(); x.arc(cx, cy, cell * 0.06, 0, TAU); x.fill(); continue; }
+    const colour = s.who === me ? agColour() : agTheirs(s.c), lit = rampAt(RAMPS[colour], 0.5);
+    const glow = x.createRadialGradient(cx, cy, 0, cx, cy, cell * 0.55);
+    glow.addColorStop(0, rgb(rampAt(RAMPS[colour], 0.2), 0.9)); glow.addColorStop(1, rgb(lit, 0));
+    x.fillStyle = glow; x.beginPath(); x.arc(cx, cy, cell * 0.55, 0, TAU); x.fill();
+    x.fillStyle = rgb(rampAt(RAMPS[colour], 0.1)); x.beginPath(); x.arc(cx, cy, cell * 0.2, 0, TAU); x.fill();
+  }
+  x.fillStyle = rgb(CREAM, 0.75); x.font = '500 46px Jost, sans-serif';
+  x.fillText('Two lights, one shore', S / 2, 1010);
+  x.fillStyle = rgb(CREAM, 0.5); x.font = '400 36px Jost, sans-serif';
+  x.fillText('feelseven.com', S / 2, 1055);
+  return cv;
+}
+// Opens the system share sheet with the picture, or saves it where sharing isn't offered
+function shareResult() {
+  if (!ag || ag.phase !== 'done' || bot) return;
+  resultCard().toBlob(async blob => {
+    const file = new File([blob], 'seven-result.png', { type: 'image/png' });
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: 'A game for two' }); return; } }
+    catch (e) { if (e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000); say('Saved the picture', 3);
+  }, 'image/png');
+}
+$('share-result').onclick = shareResult;
 function agPickBright() {
   const all = Array.from({ length: AG_FULL }, (_, i) => `${i % AG_N},${Math.floor(i / AG_N)}`).filter(k => !k.endsWith(',' + AG_MID)), out = [];
   while (out.length < AG_BRIGHT) out.push(...all.splice(Math.floor(Math.random() * all.length), 1));
@@ -1820,6 +1861,7 @@ function agShowAll() {
   $('skip').hidden = !drawing || (!!drawing.start && !drawing.preview); $('skip').classList.toggle('low', !!drawing && drawing.preview);
   $('send').hidden = $('again').hidden = !drawing || !drawing.preview;
   $('retire').hidden = idle || !on || ag.phase === 'done';
+  $('share-result').hidden = !over || !!bot;
   $('confirm').hidden = !(on && agMyTurn() && (ag.phase === 'place' && agDraft.length && agDraft.length === agDue()));
   // Dance is offered whenever you're both on the board. It steps aside while a go is waiting to be confirmed
   // and whenever they have Seven open somewhere else, to ask them over
