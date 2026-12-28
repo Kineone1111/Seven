@@ -369,6 +369,14 @@ function watch(ws) {
   ws.on('message', msg => {
     try {
       const d = JSON.parse(msg);
+      // Asking someone who has Seven open to come and dance. It only goes to the other phone on a connection you both have
+      if (d.type === 'dance') {
+        const code = String(d.room || '').slice(0, 32);
+        if (!ws.codes.includes(code) || Date.now() - (ws.askedAt || 0) < 300) return;
+        ws.askedAt = Date.now();
+        for (const s of watching.get(code) || []) if (s.device !== ws.device && s.readyState === 1) s.send(JSON.stringify({ type: 'dance', room: code, act: String(d.act || '').slice(0, 8) }));
+        return;
+      }
       if (d.type !== 'watch' || !Array.isArray(d.rooms)) return;
       ws.lampOn = d.lamp === true; ws.name = String(d.name || '').slice(0, 24); ws.colour = colourOf(d.colour);
       setWatch(ws, [...new Set(d.rooms.slice(0, 8).map(c => String(c).slice(0, 32)))]);

@@ -893,7 +893,7 @@ function offerSignal() {
 }
 function offerDance() {
   const n = shownName();
-  buySeven(`Dance with ${n} again?`, `You’ve had today’s free Dance. There’s another tomorrow, and ${n} can still start one with you.`, 'Wait until tomorrow', () => { if (together && agPlaying) startDance(); });
+  buySeven(`Dance with ${n} again?`, `You’ve had today’s free Dance. There’s another tomorrow, and ${n} can still start one with you.`, 'Wait until tomorrow', () => { if (together ? agPlaying : canAsk()) startDance(); });
   offered = 'dance';
 }
 function offerDraw() {
@@ -901,7 +901,48 @@ function offerDraw() {
   buySeven(`Draw for ${n} again?`, `Your go is in. You’ve sent today’s free drawing, and there’s another tomorrow.`, 'Wait until tomorrow', null, skipDraw);
   offered = 'draw';
 }
-function startDance() { if (!canUse('dance')) return offerDance(); countUse('dance'); agGo('dance', true); }
+function startDance() { if (!canUse('dance')) return offerDance(); if (!together) return askDance(); countUse('dance'); agGo('dance', true); }
+/* If they have Seven open but aren't on your board, Dance asks them to come. The question shows inside Seven, never as a notification.
+   It's asked again every few seconds for a minute, so it goes away by itself if you leave, and it isn't your free Dance until they join. */
+let asking = null;                       // { until, sent, yes }: who you're waiting for is always whoever this board is with
+const canAsk = () => boardOn() && !bot && !together && !!person && !!person.who && online.has(roomKey) && !inviteSetUp();
+const askSend = (at, act) => { if (!eye || eye.readyState !== 1) return false; eye.send(JSON.stringify({ type: 'dance', room: at, act })); return true; };
+function askDance() {
+  if (!canAsk() || asking) return;
+  if (!askSend(roomKey, 'ask')) return say('That didn’t go through. Try again in a moment.', 4);
+  asking = { until: Date.now() + 6e4, sent: Date.now(), yes: false }; buzz(12); agShowAll();
+}
+function stopAsking(words) { if (!asking) return; asking = null; askSend(roomKey, 'stop'); if (words) say(words, 4); agShowAll(); }
+function keepAsking() {
+  if (!asking || together) return;
+  if (document.hidden || !boardOn()) return stopAsking();
+  if (Date.now() > asking.until) return stopAsking(asking.yes ? `${shownName()} couldn’t get here` : `${shownName()} didn’t answer`);
+  if (!asking.yes && !online.has(roomKey)) return stopAsking(`${shownName()} has gone`);
+  if (!asking.yes && Date.now() - asking.sent > 4000) { asking.sent = Date.now(); askSend(roomKey, 'ask'); }
+}
+setInterval(keepAsking, 1000);
+// The other side of it
+let asked = null, askedNo = {};          // { room, at }: the question on screen, and when you last said not now to each person
+function onAsked(m) {
+  if (m.act === 'yes' || m.act === 'no') {
+    if (!asking || m.room !== roomKey) return;
+    if (m.act === 'no') { asking = null; say(`${shownName()} can’t dance just now`, 4); return agShowAll(); }
+    asking.yes = true; asking.until = Date.now() + 2e4; return agShowAll();
+  }
+  if (m.act === 'stop') { if (asked && asked.room === m.room) { asked = null; $('ask').hidden = true; } return; }
+  const p = people.find(x => x.room === m.room);
+  if (m.act !== 'ask' || !p || Date.now() - (askedNo[m.room] || 0) < 6e4) return;
+  if (asked && asked.room === m.room) { asked.at = Date.now(); return; }
+  // Never over the top of something else. They'll ask again in a few seconds
+  if (asked || !$('ask').hidden || !$('me').hidden || lesson || drawing || playing || seeking || intro || together || inviteSetUp() || document.hidden) return;
+  ask(`${nameOf(p) || 'Someone'} wants to dance`, 'Draw together on the open sky.', 'Join', false, () => {
+    asked = null; askSend(p.room, 'yes'); $('ask-yes').disabled = true;
+    location.href = location.pathname + '?room=' + encodeURIComponent(p.room);
+  });
+  asked = { room: m.room, at: Date.now() }; buzz([12, 80, 12]);
+  $('ask-no').onclick = () => { asked = null; askedNo[p.room] = Date.now(); askSend(p.room, 'no'); $('ask').hidden = true; };
+}
+setInterval(() => { if (asked && Date.now() - asked.at > 12000) { asked = null; $('ask').hidden = true; } }, 1000);
 /* What the two of you did in your free week, kept on this phone and only ever shown to you, once, as the week ends */
 const recap = () => load('ft-recap') || { games: [], draws: 0, dances: 0 };
 function remember(what, began) {
@@ -1665,7 +1706,7 @@ function agSettle() {
   agPlaying = !!ag && !agHome && (ag.phase !== 'done' || Date.now() - (ag.lastAt || 0) < 864e5);
 }
 // If they've gone quiet, you can let them know you're waiting. It's offered a day after your go, and once a day at most
-const canNudge = () => boardOn() && !bot && !together && ag.phase === 'place' && !agMyTurn() && !!person && !!person.sub && nudgeDue(room, ag.lastAt);
+const canNudge = () => boardOn() && !bot && !together && ag.phase === 'place' && !agMyTurn() && !!person && !!person.sub && !online.has(roomKey) && nudgeDue(room, ag.lastAt);
 async function sendNudge() {
   if (!canNudge()) return;
   store.set('ft-nudge-' + room, String(Date.now())); agShowAll(); buzz(12);
@@ -1690,7 +1731,9 @@ function agShowAll() {
   $('retire').hidden = idle || !on || ag.phase === 'done';
   $('confirm').hidden = !(on && agMyTurn() && (ag.phase === 'place' && agDraft.length && agDraft.length === agDue()));
   // Dance is offered whenever you're both on the board. It steps aside while a go is waiting to be confirmed
-  $('dance').hidden = !(together && agPlaying && !agHome) || !$('confirm').hidden || inviteSetUp();
+  // and whenever they have Seven open somewhere else, to ask them over
+  $('dance').hidden = !(together ? agPlaying && !agHome : canAsk()) || !$('confirm').hidden || inviteSetUp();
+  $('dance').textContent = !asking ? 'Dance' : over || shownName().length > 12 ? (asking.yes ? 'Coming…' : 'Asking…') : asking.yes ? `${shownName()}’s coming…` : `Asking ${shownName()}…`; $('dance').disabled = !!asking;
   $('reachbar').classList.toggle('pair', over && !$('dance').hidden);
   $('reachbar').classList.toggle('lift', together && !on && !$('stars').hidden);
   if (ag && $('reach')) $('reach').hidden = true;
@@ -2533,6 +2576,7 @@ function lookOut() {
   s.onopen = tell;
   s.onmessage = e => {
     const m = JSON.parse(e.data);
+    if (m.type === 'dance') return onAsked(m);
     if (m.type !== 'here') return;
     online.clear(); for (const k of m.rooms) online.add(k);
     // Pick up a new name or colour
@@ -2665,7 +2709,7 @@ function homeFingers() {
 let checkedAt = Date.now();
 async function freshen() {
   const touching = [...comets.keys()].some(k => /^L\d/.test(k));   // real fingers, not the 7 on the opening screen
-  if (document.hidden || together || touching || intro || playing || drawing || feeling || lesson || seeking || agDraft.length || !$('ask').hidden || !$('me').hidden || Date.now() - checkedAt < 5000) return;
+  if (document.hidden || together || touching || intro || playing || drawing || feeling || lesson || seeking || asking || agDraft.length || !$('ask').hidden || !$('me').hidden || Date.now() - checkedAt < 5000) return;
   checkedAt = Date.now();
   try {
     const v = (await (await fetch('version', { cache: 'no-store' })).text()).trim();
@@ -2734,6 +2778,7 @@ function connect() {
         if (drawing) { if (offered === 'draw') { offered = ''; $('ask').hidden = true; } dropDraw(); agTell = false; agHome = false; }   // they're here, so there's no need
         if (Date.now() - apartAt > 6e4) agMode = '';   // a dropped connection carries on where you were. A real return starts fresh
         if (agMode) sendGame({ act: 'is' + agMode }); else agSettle();
+        if (asking) { const yes = asking.yes; asking = null; if (yes) { countUse('dance'); agGo('dance', true); } }   // they said yes, so off you go
       }
       if (together) { say(person && nameOf(person) ? `There you are, ${nameOf(person)}` : 'There you are', 3); s.send(JSON.stringify({ type: 'hello', who: me, colour: myColour })); }
       else {
