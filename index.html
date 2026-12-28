@@ -762,7 +762,7 @@ const unpack = t => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.r
 // An invite that hasn't been used yet comes first, then a room, then your people
 const invite = (() => {
   const t = new URLSearchParams(location.hash.slice(1)).get('i') || params.get('i');
-  try { const d = unpack(t); return d[0] === 1 && !JSON.parse(store.get('ft-used') || '[]').includes(d[3]) ? d : null; } catch (e) { return null; }
+  try { const d = unpack(t); const used = JSON.parse(store.get('ft-used') || '[]'); return d[0] === 1 && !(Array.isArray(used) && used.includes(d[3])) ? d : null; } catch (e) { return null; }
 })();
 const known = (() => { try { return JSON.parse(store.get('ft-people') || '[]').length > 0; } catch (e) { return false; } })()
   || (() => { try { return Object.keys(localStorage).some(k => k.startsWith('ft-person:')); } catch (e) { return false; } })();
@@ -856,9 +856,9 @@ const reachDay = () => new Date(Date.now() - 5 * 36e5).toDateString();   // a ne
 const isPaid = () => !!store.get('ft-paid');
 const weekLeft = () => { const from = Number(store.get('ft-week')); return from ? from + WEEK - Date.now() : WEEK; };
 function startWeek() { if (people.length && !store.get('ft-week')) store.set('ft-week', String(Date.now())); }
-const usedToday = () => { const u = load('ft-used'); return u && u.day === reachDay() ? u : { day: reachDay() }; };
+const usedToday = () => { const u = load('ft-today'); return u && u.day === reachDay() ? u : { day: reachDay() }; };
 const canUse = what => isPaid() || weekLeft() > 0 || !usedToday()[what] || (what === 'dance' && Date.now() - usedToday().dance < DANCE_ON);
-function countUse(what) { const u = usedToday(); if (what !== 'dance' || !u.dance || Date.now() - u.dance >= DANCE_ON) store.set('ft-used', JSON.stringify({ ...u, [what]: Date.now() })); }
+function countUse(what) { const u = usedToday(); if (what !== 'dance' || !u.dance || Date.now() - u.dance >= DANCE_ON) store.set('ft-today', JSON.stringify({ ...u, [what]: Date.now() })); }
 // $7 covers two people. If you already have Seven, that's two gifts; otherwise it's yours, and one gift
 function buySeven(title, text, no, then, cancel) {
   const had = isPaid(), done = then || (() => {});
@@ -899,6 +899,7 @@ function offerDance() {
 function offerDraw() {
   const n = shownName();
   buySeven(`Draw for ${n} again?`, `Your go is in. You’ve sent today’s free drawing, and there’s another tomorrow.`, 'Wait until tomorrow', null, skipDraw);
+  offered = 'draw';
 }
 function startDance() { if (!canUse('dance')) return offerDance(); countUse('dance'); agGo('dance', true); }
 /* What the two of you did in your free week, kept on this phone and only ever shown to you, once, as the week ends */
@@ -917,6 +918,7 @@ function showRecap() {
   if (recapTimer || !can()) return;
   recapTimer = setTimeout(() => {
     recapTimer = 0;
+    if (intro) return showRecap();
     const r = recap(), some = (n, one, many) => n ? [`${n} ${n === 1 ? one : many}`] : [];
     if (!can() || !(r.games.length + r.draws + r.dances)) return;
     const did = [...some(r.games.length, 'game finished', 'games finished'), ...some(r.draws, 'drawing sent', 'drawings sent'), ...some(r.dances, 'dance', 'dances')];
@@ -929,7 +931,7 @@ function showRecap() {
 }
 // Opening the app with ?preview=limit jumps to the end of the free week, to try this out
 if (params.get('preview') === 'limit') {
-  store.del('ft-paid'); store.set('ft-week', String(Date.now() - 8 * 864e5)); store.set('ft-used', JSON.stringify({ day: reachDay(), signal: 1, draw: 1, dance: 1 }));
+  store.del('ft-paid'); store.set('ft-week', String(Date.now() - 8 * 864e5)); store.set('ft-today', JSON.stringify({ day: reachDay(), signal: 1, draw: 1, dance: 1 }));
   history.replaceState(null, '', location.pathname);
 }
 $('reach').onclick = reachOut;
@@ -1584,13 +1586,13 @@ function drawSeconds() {
   }
 }
 // Sends the move, passes the turn if it's finished, and saves
-function agAct(next, passTurn, tell) {
+function agAct(next, passTurn, tell, home) {
   const prev = ag;
   ag = { ...ag, ...next, turn: passTurn ? agOther() : ag.turn };
   agCheckWin();
   agShowAll();
   saveAg(ag).then(res => {
-    if (res === 'ok') { if (!agTell) agNotify(tell); if (room) learnGo(room, ag); sendGame({ act: 'move' }); return bot ? botGo() : firstLightDone(); }
+    if (res === 'ok') { if (!agTell) agNotify(tell); if (room) learnGo(room, ag); sendGame({ act: 'move' }); if (home && !together) return agGoHome(); return bot ? botGo() : firstLightDone(); }
     agTell = false; if (drawing) { if (!drawing.start && !canUse('draw')) $('ask').hidden = true; dropDraw(); }
     if (res === 'stale') { say('They got there first. Your light wasn’t saved, so here’s the board as it is now.', 5); return loadAg(); }
     ag = prev; agShowAll(); say('Couldn’t save that. Check your connection and try again.', 4);
@@ -1613,7 +1615,7 @@ function agPrompt() {
     if (el.textContent !== note.join('')) { el.textContent = note[0]; const d = document.createElement('div'); d.className = 'days'; d.textContent = note[1]; el.append(d); }
     return;
   }
-  if (!ag && agLost && agLoaded && !drawing && !playing && !waiting() && !bot) {
+  if (!ag && !agHome && agLost && agLoaded && !drawing && !playing && !waiting() && !bot) {
     el.hidden = false; if (el.textContent !== agLost) el.textContent = agLost;
     return;
   }
@@ -1662,7 +1664,7 @@ function agSettle() {
   if (!together || agMode) return;
   agPlaying = !!ag && !agHome && (ag.phase !== 'done' || Date.now() - (ag.lastAt || 0) < 864e5);
 }
-// If they've gone quiet, you can let them know you're waiting. It's offered six hours after the last go, and once a day at most
+// If they've gone quiet, you can let them know you're waiting. It's offered a day after your go, and once a day at most
 const canNudge = () => boardOn() && !bot && !together && ag.phase === 'place' && !agMyTurn() && !!person && !!person.sub && nudgeDue(room, ag.lastAt);
 async function sendNudge() {
   if (!canNudge()) return;
@@ -1714,6 +1716,7 @@ async function loadAg() {
   // Whatever they've drawn for you comes first, so find out about that before showing the board
   if (looked && !agLoaded) await Promise.race([looked, new Promise(ok => setTimeout(ok, 1500))]);
   agLoaded = true;
+  if (agHome) return syncGoes();   // you went home while it was loading
   if (!a) return say('Can’t reach the board right now', 3);   // keep what's on screen rather than clearing it
   const d = a.got && a.got[k] ? read(a.got[k]) : null;
   // Someone else's new board is only shown to you once its first light is down
@@ -1744,7 +1747,7 @@ function onGame(m) {
   loadAg();
 }
 // Boards end after seven days, whether or not anyone has moved
-setInterval(() => { if (ag && Date.now() >= ag.began + AG_MS) { ag = null; if (room) agVanished(); showReach(); } }, 60000);
+setInterval(() => { if (ag && Date.now() >= ag.began + AG_MS) { ag = null; if (room && !agHome) agVanished(); showReach(); } }, 60000);
 /* How to play, shown on a real board rather than told. Each step plays itself on a loop with a finger placing the lights, using
    the game's own rules, and near the end you take a star yourself. It draws a pretend board, so nothing here touches a real game.
    A step's plays are [seconds in, who, x, y]. */
@@ -1917,11 +1920,12 @@ function agCommit() {
   // While an invite's first lights are being placed, there's nothing to draw: the turn just passes
   // It stays on screen until the save lands and the invite page takes over
   // If they're here, or it's the computer, the turn passes and that's that
-  const draw = !together && !bot && !inviteSetUp() && !!person && !!person.who;
+  const apart = !together && !bot && !inviteSetUp() && !!person && !!person.who;
+  // Once today's free drawing has gone it asks once a day, and after that the go just passes and you go home
+  const spent = apart && !canUse('draw'), draw = apart && !(spent && usedToday().asked);
   if (draw) { agTell = true; startDraw(); }
-  agAct({ stones, last, phase: 'place', shape: null }, true);
-  // Today's free drawing has gone. It asks once a day, and after that the go just passes
-  if (draw && !canUse('draw')) { if (usedToday().asked) skipDraw(); else { countUse('asked'); offerDraw(); } }
+  agAct({ stones, last, phase: 'place', shape: null }, true, undefined, apart && !draw);
+  if (draw && spent) { countUse('asked'); offerDraw(); }
 }
 function agUp(e) {
   const d = agDrag;
@@ -2289,7 +2293,7 @@ function openInvite() {
       const p = { name, room: joinRoom, who, colour: paint(tint), ...card };
       if (state === 'off') { p.off = mark(p.sub); delete p.sub; await boxed([{ k: `dead:${joinRoom}:${who}`, v: p.off }]); }
       people.push(p); if (lamp) given[joinRoom] = who;
-      store.set('ft-used', JSON.stringify([...(load('ft-used') || []), code])); save();
+      const opened = load('ft-used'); store.set('ft-used', JSON.stringify([...(Array.isArray(opened) ? opened : []), code])); save();   // for part of 28 December, something else was kept here
       location.href = location.pathname + (state === 'sent' ? '?new&room=' : '?new=later&room=') + joinRoom;
     };
     const words = roomCode ? 'They’ve gone first, so it’s your go. Playing is free.' : 'Say yes, and you’ll stay connected. Playing is free.';
@@ -2661,7 +2665,7 @@ function homeFingers() {
 let checkedAt = Date.now();
 async function freshen() {
   const touching = [...comets.keys()].some(k => /^L\d/.test(k));   // real fingers, not the 7 on the opening screen
-  if (document.hidden || together || touching || intro || playing || drawing || feeling || !$('ask').hidden || !$('me').hidden || Date.now() - checkedAt < 5000) return;
+  if (document.hidden || together || touching || intro || playing || drawing || feeling || lesson || seeking || agDraft.length || !$('ask').hidden || !$('me').hidden || Date.now() - checkedAt < 5000) return;
   checkedAt = Date.now();
   try {
     const v = (await (await fetch('version', { cache: 'no-store' })).text()).trim();
@@ -2727,7 +2731,7 @@ function connect() {
     const m = JSON.parse(e.data), key = 'R' + m.id;
     if (m.type === 'joined') { retry = 1000; const was = together; together = m.others > 0; reaching = 0;
       if (together && !was) {
-        if (drawing) { dropDraw(); agTell = false; agHome = false; }   // they're here, so there's no need
+        if (drawing) { if (offered === 'draw') { offered = ''; $('ask').hidden = true; } dropDraw(); agTell = false; agHome = false; }   // they're here, so there's no need
         if (Date.now() - apartAt > 6e4) agMode = '';   // a dropped connection carries on where you were. A real return starts fresh
         if (agMode) sendGame({ act: 'is' + agMode }); else agSettle();
       }
