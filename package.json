@@ -1,7 +1,7 @@
 {
-  "name": "finger-trails",
+  "name": "seven",
   "version": "0.1.0",
-  "description": "Two-phone finger drawing game",
+  "description": "A game for two, played on two phones",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

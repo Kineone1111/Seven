@@ -23,6 +23,13 @@ const ROOM = 'ABCDEF0123456789ABCDEF0123', WHO = 'abcd1234abcd1234';
   p = await make(390, 844, { 'ft-colour': '1', 'ft-unlocked': '[1,2]' }); r = await look(); ok('anyone moved over without Amber gets it', r.earned === 'Amber,Coral,Rose' && r.board === 'Coral', r.says);
   p = await make(390, 844, { 'ft-colour': '1', 'ft-gomoku-wins': '1', 'ft-picked': '1' }); r = await look(); ok('a past winner has Amber, their colour and one more', r.open === 3 && r.earned.startsWith('Amber,Coral') && r.board === 'Coral', r.earned);
   p = await make(390, 844, { 'ft-colour': '6', 'ft-picked': '1' }); r = await look(); ok('someone who’d picked a colour keeps it', r.earned === 'Amber,Moss' && r.board === 'Moss', r.earned);
+  // A board that won't load
+  { await last.close(); last = null; const c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }), q = await c.newPage(); let down = true, asked = 0;
+    await q.route('**/box', r => { asked++; return down ? r.fulfill({ status: 429, body: '{}' }) : r.fulfill({ json: { got: {}, took: {}, kept: (r.request().postDataJSON().put || []).map(x => x.k) } }); });
+    await q.addInitScript(([ROOM, WHO]) => { localStorage.setItem('ft-people', JSON.stringify([{ name: 'Lib', room: ROOM, who: WHO, colour: 4 }])); localStorage.setItem('ft-outshine-seen3', '1'); sessionStorage.setItem('ft-intro', '1'); }, [ROOM, WHO]);
+    await q.goto(U + '/?go&room=' + ROOM); await q.waitForTimeout(4500); const msg = await q.evaluate(() => $('label').classList.contains('on') ? $('label').textContent : ''); ok('a board that won’t load says so', /Trying again/.test(msg), msg);
+    down = false; for (let i = 0; i < 24 && !(await q.evaluate(() => !!ag)); i++) await q.waitForTimeout(500); await q.waitForTimeout(300); ok('and loads by itself', await q.evaluate(() => !!ag && boardOn() && !/Trying/.test($('label').classList.contains('on') ? $('label').textContent : '')), asked + ' tries'); await c.close(); }
+  p = await make(390, 844, {});
   ok('drawing screen is normal size', await p.evaluate(() => { $('trail-note').classList.add('mine'); drawing = { start: 0, now: new Map(), all: [], preview: false }; agPrompt(); const f = getComputedStyle($('trail-note')).fontSize; drawing = null; return f; }) === '18px');
   for (const [w, h] of [[390, 844], [320, 568]]) {
     p = await make(w, h, {});

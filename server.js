@@ -1,4 +1,4 @@
-// Finger Trails server. Serves the app, passes finger positions between the
+// Seven's server. Serves the app, passes finger positions between the
 // two phones in a room, and forwards "I'm here" notifications.
 // Each phone keeps its own people and keys. What waits here for the other phone is locked and runs out (see The box).
 // Besides that: daily totals, and faults the app reports (see Stats, near the end). If what's kept changes, change privacy.html too.
@@ -24,8 +24,7 @@ const FILES = {
   '/icon-512.png': 'image/png',
   '/share.jpg': 'image/jpeg',
   '/badge-96.png': 'image/png',
-  '/apple-touch-icon.png': 'image/png',
-  '/solo-chords.html': 'text/html; charset=utf-8'
+  '/apple-touch-icon.png': 'image/png'
 };
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'));
 
@@ -42,7 +41,7 @@ const privacyOut = fs.readFileSync(path.join(__dirname, 'privacy.html'), 'utf8')
    This page replaces that copy, and brings their things along to the new address. They travel
    after the # in the link, which browsers never send to a server. */
 const moving = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="referrer" content="strict-origin">
-<title>Seven</title><meta property="og:title" content="Close enough to touch"><meta property="og:image" content="${SITE}/icon-512.png?v=3">
+<title>Seven</title><meta property="og:title" content="Two lights, one shore"><meta property="og:image" content="${SITE}/icon-512.png?v=3">
 <style>body{background:#000;color:#c9a184;font:17px sans-serif;text-align:center;padding-top:40vh}a{color:inherit}</style>
 <p><a href="${SITE}/">Seven now lives at feelseven.com</a>
 <script>(async () => {
@@ -145,7 +144,7 @@ const FROM_APP = ['board_started', 'go_played', 'board_finished', 'board_again',
   'week_1', 'week_2', 'week_3', 'week_4', 'week_5'];   // someone's first go of their nth week with one person
 function addOne(req, res) {
   readJson(req, res, async (d, answer) => {
-    if (d && FROM_APP.includes(d.what) && !tooMany(req, 'count', 300)) count(d.what);
+    if (d && FROM_APP.includes(d.what) && !tooMany(req, 'count', 3000)) count(d.what);
     answer(200, {});
   }, 200);
 }
@@ -155,7 +154,7 @@ const problems = new Map(); // "day what phone version" -> times not yet saved
 const PHONES = ['iPhone app', 'iPhone browser', 'Android app', 'Android browser', 'Other app', 'Other browser'];
 function addProblem(req, res) {
   readJson(req, res, async (d, answer) => {
-    if (pool && d && typeof d.what === 'string' && d.what.trim() && !tooMany(req, 'problem', 30)) {
+    if (pool && d && typeof d.what === 'string' && d.what.trim() && !tooMany(req, 'problem', 100)) {
       const what = d.what.replace(/https?:\/\/\S+/g, '(link)').replace(/[\w-]*[0-9a-f]{12,}[\w-]*/gi, '(code)').replace(/\s+/g, ' ').trim().slice(0, 240);
       const k = JSON.stringify([today(), what, PHONES.includes(d.phone) ? d.phone : 'Other browser', /^[0-9a-f]{12}$/.test(d.version) ? d.version.slice(0, 4) : '?']);
       if (problems.has(k) || problems.size < 200) problems.set(k, (problems.get(k) || 0) + 1);
@@ -204,6 +203,8 @@ function unseal(code, b) {
 // Slow down anyone making invites in bulk or guessing codes
 const counts = new Map();
 setInterval(() => counts.clear(), 10 * 60 * 1000).unref();
+// Many phones can share one address, on a mobile network or an office's Wi-Fi, so these leave room for dozens of people at once.
+// The ones for gifts stay low, because that's where guessing would pay
 function tooMany(req, what, limit) {
   const k = what + ' ' + (String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress);
   counts.set(k, (counts.get(k) || 0) + 1);
@@ -220,7 +221,7 @@ function readJson(req, res, then, most = 4000) {
 function newInvite(req, res) {
   readJson(req, res, async (d, answer) => {
     if (!pool) return answer(501, {});
-    if (tooMany(req, 'make', 30)) return answer(429, {});
+    if (tooMany(req, 'make', 200)) return answer(429, {});
     if (!/^[A-Za-z0-9_-]{20,1500}$/.test(d.payload)) return answer(400, {});
     const code = Array.from({ length: 10 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
     await query('DELETE FROM invites WHERE expires_at < now()');
@@ -232,7 +233,7 @@ function newInvite(req, res) {
 function endInvite(req, res) {
   readJson(req, res, async (d, answer) => {
     const code = cleanCode(d.code);
-    if (pool && code && !tooMany(req, 'end', 60)) { await query('DELETE FROM invites WHERE id = $1', [idOf(code)]); count('invite_closed'); }
+    if (pool && code && !tooMany(req, 'end', 400)) { await query('DELETE FROM invites WHERE id = $1', [idOf(code)]); count('invite_closed'); }
     answer(200, {});
   });
 }
@@ -270,7 +271,7 @@ function useGift(req, res) {
 function boxes(req, res) {
   readJson(req, res, async (d, answer) => {
     if (!pool) return answer(501, {});
-    if (tooMany(req, 'box', 400)) return answer(429, {});
+    if (tooMany(req, 'box', 4000)) return answer(429, {});
     const okKey = k => typeof k === 'string' && k.length >= 26 && k.length <= 140;
     const sizeOf = k => k.startsWith('game:') ? 24000 : k.startsWith('touch:') ? 6000 : k.startsWith('piece:') || k.startsWith('carry:') ? 20000 : 1500;
     const put = (Array.isArray(d.put) ? d.put : []).slice(0, 14).filter(p => p && okKey(p.k) && typeof p.v === 'string' && p.v.length <= sizeOf(p.k));
@@ -283,7 +284,7 @@ function boxes(req, res) {
       const days = p.k.startsWith('carry:') ? 30 : p.k.startsWith('touch:') ? 7 : p.once ? 9 : 90;
       const when = piece ? `$3::timestamptz` : `now() + $3 * interval '1 day'`;
       const q = await query(`INSERT INTO box (id, sealed, expires_at) VALUES ($1, $2, ${when}) ON CONFLICT (id) DO ${p.once ? 'NOTHING' : 'UPDATE SET sealed = excluded.sealed, expires_at = excluded.expires_at'}`, [idOf(p.k), seal(p.k, p.v), piece ? new Date(until) : days]);
-      if (q.rowCount) { kept.push(p.k); if (p.k.startsWith('touch:')) count('touch_left'); }
+      if (q.rowCount) { kept.push(p.k); if (p.k.startsWith('touch:')) count('touch_left'); if (p.k.startsWith('join:') && p.v !== 'cancelled') count('invite_accepted'); }
     }
     if (get.length) {
       const { rows } = await query('SELECT id, sealed FROM box WHERE id = ANY($1) AND expires_at > now()', [get.map(idOf)]);
@@ -301,7 +302,7 @@ async function openInvite(req, res, raw) {
   const go = to => { res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }); res.end(); };
   const code = cleanCode(raw);
   if (!code) return go('/?invite=gone');
-  if (!pool || tooMany(req, 'open', 60)) return go('/?invite=busy');
+  if (!pool || tooMany(req, 'open', 600)) return go('/?invite=busy');
   try {
     const { rows } = await query('SELECT sealed FROM invites WHERE id = $1 AND expires_at > now()', [idOf(code)]);
     if (rows.length) count('invite_opened');
@@ -355,8 +356,7 @@ function reach(req, res) {
         { vapidDetails: { subject: SITE, publicKey: ecdh.getPublicKey().toString('base64url'), privateKey: String(card.key) },
           TTL: join || touch || game ? 7 * 86400 : 120, urgency: 'high', timeout: 8000, ...(join ? {} : { topic: topicOf(game ? 'game' : touch ? 'touch' : 'reach', room) }) }
       );
-      if (touch && !game) count('touch_notified');
-      if (join) count('invite_accepted');
+      if (touch && !game || game === 'light') count('touch_notified');
       done(200, 'sent');
     } catch (e) {
       if (e.statusCode === 404 || e.statusCode === 410) return done(200, 'off');

@@ -79,7 +79,7 @@ async function arrived(d) {
     for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ touched: true });
     return show(`${d.name || 'Your person'} drew you something`, 'Tap to see it', room);
   }
-  return show(`${d.name || 'Your person'} is signalling you`, 'They’re here now', room);
+  return show(`${d.name || 'Your person'} is here`, 'Tap to join them', room);
 }
 self.addEventListener('push', e => {
   let d = {};

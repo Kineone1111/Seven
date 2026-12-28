@@ -10,11 +10,15 @@ const ROOM = 'FACE0123456789ABCDEF012345', WHO = 'abcd1234abcd1234', DAY = 864e5
   const weeks = async ago => { sent.length = 0; await p.evaluate(([ago, R]) => { if (ago !== null) { const w = JSON.parse(localStorage.getItem('ft-weeks')); w[R].at = Date.now() - ago; localStorage.setItem('ft-weeks', JSON.stringify(w)); } countWeek(); countWeek(); }, [ago, ROOM]); await wait(300); return sent.filter(x => x.startsWith('week_')).join(); };
   ok('a real go counts the first week', await p.evaluate(() => { agDraft = [{ x: 3, y: 3 }, { x: 2, y: 3 }].slice(0, agDue()); agCommit(); }).then(() => wait(400)).then(() => sent.filter(x => /week|go_/.test(x)).join()) === 'go_played,week_1', sent.join());
   ok('not twice in a week', await weeks(3 * DAY) === ''); ok('then the second week, once', await weeks(8 * DAY) === 'week_2'); ok('a gap skips to the right week', await weeks(23 * DAY) === 'week_4'); ok('a long run is 5 or more, once', await weeks(90 * DAY) === 'week_5' && await weeks(200 * DAY) === '');
+  // Accepted invites count however the other phone is set, and cancelled ones don't
+  const day = new Date().toISOString().slice(0, 10), yes = async () => ((await (await fetch(U + '/stats?key=test-key&format=json')).json()).days[day] || {}).invite_accepted || 0, before = await yes(), put = (k, v) => fetch(U + '/box', { method: 'POST', body: JSON.stringify({ put: [{ k, v, once: true }] }) });
+  await put('join:' + 'a'.repeat(20) + Date.now(), '{"name":"x"}'); await put('join:' + 'b'.repeat(20) + Date.now(), 'cancelled');
   // Faults
   await p.evaluate(() => { setTimeout(() => { throw new Error('test fault <b>x</b> in room FACE0123456789ABCDEF012345 at https://feelseven.com/?room=SECRET'); }, 0); setTimeout(() => { Promise.reject(new TypeError('promise fault')); Promise.reject(new TypeError('Failed to fetch')); }, 0); });
   await wait(800); console.log('   waiting a minute for the totals to be saved'); await wait(62000);
   const get = q => fetch(U + '/stats' + q), j = await (await get('?key=test-key&format=json')).json(), html = await (await get('?key=test-key')).text();
   ok('weeks are saved', j.weeks.week_1 >= 1 && j.weeks.week_2 === 1 && j.weeks.week_5 === 1, JSON.stringify(j.weeks));
+  ok('one accepted invite is counted', await yes() === before + 1);
   const f = j.problems.map(x => x.what).join(' | '); ok('both faults arrive, and no signal is ignored', /test fault/.test(f) && /promise fault/.test(f) && !/fetch/.test(f), f);
   ok('no room or link is kept', !/FACE0123|SECRET/.test(f)); ok('the page shows them safely', html.includes('test fault') && !html.includes('<b>x</b>') && /Do people come back/.test(html));
   ok('stats stay locked', (await get('')).status === 404 && (await get('?key=wrong')).status === 404);
