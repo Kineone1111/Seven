@@ -35,9 +35,9 @@ const SERVER = crypto.createHash('sha256').update(['server.js', 'sw.js', 'privac
 const VERSION = crypto.createHash('sha256').update(page).digest('hex').slice(0, 12);
 const pageOut = page.replace('__VERSION__', VERSION).replace('__OLD__', OLD).replace('__SITE__', SITE);
 
-// The privacy page. Set CONTACT_EMAIL in Render to put a contact address on it
-const contact = /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(process.env.CONTACT_EMAIL || '') ? process.env.CONTACT_EMAIL : '';
-const privacyOut = fs.readFileSync(path.join(__dirname, 'privacy.html'), 'utf8').replace('__CONTACT__', () => contact ? `Write to <a href="mailto:${contact}">${contact}</a>.` : 'A contact address will be here shortly.');
+// The privacy page. CONTACT_EMAIL in Render replaces this address if it ever changes
+const contact = /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(process.env.CONTACT_EMAIL || '') ? process.env.CONTACT_EMAIL : 'kinone252@gmail.com';
+const privacyOut = fs.readFileSync(path.join(__dirname, 'privacy.html'), 'utf8').replace('__CONTACT__', () => `Write to <a href="mailto:${contact}">${contact}</a>.`);
 
 /* Phones that started at the old address hold their own copy of the app, and their people.
    This page replaces that copy, and brings their things along to the new address. They travel
