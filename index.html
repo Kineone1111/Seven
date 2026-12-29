@@ -191,7 +191,7 @@
   /* While the 7 turns into your star, playIntro moves your light and fades the rest in, through these */
   #home.intro button { pointer-events: none; } #home.intro .orb:not(.me) { opacity: var(--rest, 0); } #home.intro .orb.me span { opacity: var(--name, 0); }
   #home.intro .orb.me i { position: relative; animation: none; transition: none; opacity: var(--star, 0); transform: translate(var(--sx, 0), var(--sy, 0)) scale(var(--size, 1)); }
-  #home.intro .orb.me i::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, #fffaf0 0 16%, rgba(255,236,208,.75) 32%, rgba(255,236,208,0) 70%); opacity: var(--shine, 0); }
+  #home.intro .orb.me i::before { content: ''; position: absolute; z-index: 1; inset: 0; border-radius: 50%; background: radial-gradient(circle, #fffaf0 0 16%, rgba(255,236,208,.75) 32%, rgba(255,236,208,0) 70%); opacity: var(--shine, 0); }
   #home.intro .orb.me i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--lit-glow, none); opacity: var(--lit, 0); }
   #home.skipped { animation: fadein .5s ease-out; } @keyframes fadein { from { opacity: 0; } }
   .quiet #home { opacity: 0; } .quiet #home button { pointer-events: none; }
