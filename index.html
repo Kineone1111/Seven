@@ -439,27 +439,42 @@ function program(vs, fs) {
 }
 let lightProg, smokeProg, trailProg, lightVao, trailVao, emptyVao, lightBuf, trailBuf, smokeTex, uSize, uSmoke, uTrail, uInk;
 function initGL() {
-  lightProg = program(`layout(location=0) in vec2 p; layout(location=1) in vec3 q; layout(location=2) in vec3 col;
-    uniform vec2 size; out vec3 v; out vec3 k;
-    void main() { v = q; k = col; gl_Position = vec4(p / size * 2. - 1., 0, 1) * vec4(1, -1, 1, 1); }`,
-  `in vec3 v; in vec3 k; out vec4 o;
-    float ray(float along, float off) {   // a beam that narrows to a point
-      float left = max(0., 1. - abs(along)); float wide = .012 + .085 * left * left * left;
+  lightProg = program(`layout(location=0) in vec2 p; layout(location=1) in vec3 q; layout(location=2) in vec4 col;
+    uniform vec2 size; out vec3 v; out vec4 ink;
+    void main() { v = q; ink = col; gl_Position = vec4(p / size * 2. - 1., 0, 1) * vec4(1, -1, 1, 1); }`,
+  // Edges are measured in the screen's own pixels, so they're as sharp as the screen can show at any size.
+  // Alpha 0 adds light to what's there. The solid shapes cover it instead, so their colours never burn out
+  `in vec3 v; in vec4 ink; out vec4 o;
+    float ray(float along, float off, float px) {   // a beam that narrows to a point
+      float left = max(0., 1. - abs(along)); float wide = max(.7 * px, .008 + .085 * left * left * left);
       return exp(-off * off / (wide * wide)) * left * sqrt(left);
     }
+    float inside(float edge, float d, float px) { return clamp((edge - d) / px + .5, 0., 1.); }
     void main() {
-      float d = length(v.xy), aa = fwidth(d) * .9;
-      if (v.z > 2.5) {        // a thin halo
-        float f = d - .74, line = exp(-f * f * 900.), air = exp(-f * f * 70.) * .28;
-        o = vec4(k * (line + air) * (1. - smoothstep(.88, 1., d)), 1); return;
+      vec2 f = fwidth(v.xy); float d = length(v.xy), px = f.x; vec3 k = ink.rgb;
+      vec3 g = fract(vec3(gl_FragCoord.xyx + v.xyx * 61.) * .1031); g += dot(g, g.yzx + 33.33); float n = (fract((g.x + g.y) * g.z) - .5) / 255.;   // hides the steps in a faint glow
+      if (v.z > 4.5) {        // a line between two lights, along whichever way is longer
+        vec2 s = 1. / f, p = abs(v.xy) * s; if (s.y > s.x) { p = p.yx; s = s.yx; }
+        float gap = length(vec2(max(0., p.x - s.x * .515), p.y)) / s.x;
+        float line = inside(max(.8, s.x * .028), p.y, 1.) * inside(s.x * .515, p.x, 1.);
+        o = vec4(k * (line + exp(-gap * gap * 60.) * .4 * (1. - line) * (1. - smoothstep(.8, 1., max(abs(v.x), abs(v.y))))) + n, ink.a * line); return;
+      }
+      if (v.z > 3.5) {        // a solid light: white hot in the middle, full colour at a clean edge
+        float body = inside(.94, d, px), hot = v.z > 4.2 ? 0. : exp(-d * d * d * 4.2);
+        vec3 c = mix(k, vec3(1., .985, .95) * ink.a, hot);
+        o = vec4(c * body, ink.a * body); return;
+      }
+      if (v.z > 2.5) {        // a thin ring
+        float e = abs(d - .74), line = inside(max(.75 * px, v.z < 2.9 ? .017 : .034), e, px), air = exp(-e * e * 90.) * .3;
+        o = vec4(k * (line + air * (1. - smoothstep(.88, 1., d))) + n, 0); return;
       }
       if (v.z > 1.5) {        // a four-pointed star
-        float beams = max(ray(v.x, v.y), ray(v.y, v.x));
-        o = vec4(k * (beams + exp(-d * d * 60.) + max(0., exp(-d * d * 7.) - .001) * .16), 1); return;
+        float beams = max(ray(v.x, v.y, px), ray(v.y, v.x, px));
+        o = vec4(k * (beams + exp(-d * d * 60.) + max(0., exp(-d * d * 7.) - .001) * .16) + n, 0); return;
       }
       float glow = max(0., exp(-d * d * 5.) - .0067);
-      float core = 1. - smoothstep(.36 - aa, .40 + aa, d);
-      o = vec4(k * mix(glow, glow * .55 + core * .6, v.z), 1);
+      float core = inside(.38, d, px);
+      o = vec4(k * mix(glow, glow * .55 + core * .6, v.z) + n, 0);
     }`);
   smokeProg = program(`out vec2 uv; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; uv = vec2(p.x, 1. - p.y); gl_Position = vec4(p * 2. - 1., 0, 1); }`,
   `in vec2 uv; out vec4 o; uniform sampler2D tex; uniform vec3 ka, kb; uniform vec4 g;   // g = cells across, cells down, grid size
@@ -493,7 +508,7 @@ function initGL() {
       float r = max(mix(A.z, B.z, t), .01), px = length(p - A.xy - d * t), q = px / r, aa = .7 / size.z;
       vec3 k = mix(CA, CB, t);
       float body = max(0., exp(-q * q * 4.4) - .0123) * .8;
-      float edge = max(.45, r * r * .0022), thread = 1. - smoothstep(edge - aa, edge + aa + r * .06, px);
+      float edge = max(.45, r * r * .0022), thread = 1. - smoothstep(edge - aa, edge + aa + r * .015, px);
       o = vec4(k * body + (k * .5 + dot(k, vec3(.35)) * vec3(1., .86, .68) * .5) * thread * .6, 1);
     }`);
   uTrail = gl.getUniformLocation(trailProg, 'size'); trailVao = gl.createVertexArray(); trailBuf = gl.createBuffer();
@@ -502,21 +517,22 @@ function initGL() {
   uSize = gl.getUniformLocation(lightProg, 'size'); uSmoke = gl.getUniformLocation(smokeProg, 'g'); uInk = [gl.getUniformLocation(smokeProg, 'ka'), gl.getUniformLocation(smokeProg, 'kb')];
   emptyVao = gl.createVertexArray(); lightVao = gl.createVertexArray(); lightBuf = gl.createBuffer();
   gl.bindVertexArray(lightVao); gl.bindBuffer(gl.ARRAY_BUFFER, lightBuf); gl.bufferData(gl.ARRAY_BUFFER, verts.byteLength, gl.DYNAMIC_DRAW);
-  [2, 3, 3].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 32, [0, 8, 20][i]); });
+  [2, 3, 4].forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 36, [0, 8, 20][i]); });
   smokeTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, smokeTex);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
 }
 const MAX_TRAIL = 6000, trail = new Float32Array(MAX_TRAIL * 12);
-const MAX_VERTS = 12000, verts = new Float32Array(MAX_VERTS * 8);
+const MAX_VERTS = 12000, verts = new Float32Array(MAX_VERTS * 9);
 let vn = 0, tn = 0;
 function vert(x, y, u, v, crisp, col, a) {
-  const o = vn++ * 8;
+  const o = vn++ * 9;
   verts[o] = x; verts[o + 1] = y; verts[o + 2] = u; verts[o + 3] = v; verts[o + 4] = crisp;
-  verts[o + 5] = col[0] / 255 * a; verts[o + 6] = col[1] / 255 * a; verts[o + 7] = col[2] / 255 * a;
+  verts[o + 5] = col[0] / 255 * a; verts[o + 6] = col[1] / 255 * a; verts[o + 7] = col[2] / 255 * a; verts[o + 8] = crisp >= ORB ? a : 0;
 }
-// One light. shape 0 = pure glow, 1 = a clean bright disc with a halo, STAR = four beams, HALO = a thin ring.
+// One light. shape 0 = pure glow, 1 = a clean bright disc with a halo, STAR = four beams, HALO = a thin ring,
+// RING = the same but bolder, ORB = a solid light with a clean edge (PLAIN has no bright middle), LINK = a line half as long as its box.
 // Give ry as well to stretch it into an oval
-const STAR = 2, HALO = 3;
+const STAR = 2, HALO = 2.75, RING = 3, ORB = 4, PLAIN = 4.4, LINK = 5;
 function stamp(col, x, y, r, a, shape = 0, ry = r) {
   a *= fadeMul;
   if (a < 0.004 || vn + 6 > MAX_VERTS) return;
@@ -538,14 +554,21 @@ function drawTrails() {
   gl.blendEquation(gl.FUNC_ADD);
 }
 function drawLights() {
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.useProgram(lightProg); gl.uniform2f(uSize, w, h);
   gl.bindVertexArray(lightVao); gl.bindBuffer(gl.ARRAY_BUFFER, lightBuf);
-  gl.bufferSubData(gl.ARRAY_BUFFER, 0, verts, 0, vn * 8);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, verts, 0, vn * 9);
   gl.drawArrays(gl.TRIANGLES, 0, vn);
 }
+let dots = null, dotsNew = false;
+if (window.ResizeObserver) try {
+  new ResizeObserver(l => { const b = l[0].devicePixelContentBoxSize; if (b) { dots = { w: b[0].inlineSize, h: b[0].blockSize }; dotsNew = dots.w !== c.width || dots.h !== c.height; } }).observe(c, { box: 'device-pixel-content-box' });
+} catch (e) {}   // Safari can't say, and its screens don't need it
 function setSize() {
   dpr = Math.min(window.devicePixelRatio || 1, sharpness);
-  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  // The exact number of dots the screen gives us. With 125% scaling or a zoomed page, working it out can be one off, and the whole picture goes soft
+  const own = dots && dpr === window.devicePixelRatio && Math.abs(dots.w - w * dpr) < 2 && Math.abs(dots.h - h * dpr) < 2;
+  c.width = own ? dots.w : Math.round(w * dpr); c.height = own ? dots.h : Math.round(h * dpr);
   gl.viewport(0, 0, c.width, c.height);
 }
 function resize() { w = window.innerWidth; h = window.innerHeight; findInset(); setSize(); initSmoke(); }
@@ -1520,6 +1543,20 @@ function countWeek() {
   const keep = Object.fromEntries(Object.entries(all).filter(([r]) => people.some(p => p.room === r)));
   store.set('ft-weeks', JSON.stringify({ ...keep, [roomKey]: { at: o.at, n } }));
 }
+// How far people from an open link get: a first go, back another day, inviting someone. Each counts once, and what's been counted stays on this phone
+function openStep(what) {
+  const o = load('ft-launch');
+  if (!o || o[what]) return;
+  store.set('ft-launch', JSON.stringify({ ...o, [what]: 1 })); tick('open_' + what);
+}
+function openBack() {
+  const o = load('ft-launch'), p = people.find(p => p.host);
+  if (!o && p) {   // joined before this was counted
+    const w = (load('ft-weeks') || {})[p.room]; store.set('ft-launch', JSON.stringify({ at: w ? w.at : Date.now() })); if (w) openStep('go');
+    return;
+  }
+  if (o && !document.hidden && Date.now() - o.at > 4 * 36e5 && new Date(o.at).toDateString() !== new Date().toDateString()) openStep('back');   // not someone who joined at five to midnight
+}
 const tick = what => { fetch('count', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what }), keepalive: true }).catch(() => {}); };
 // Nothing's sent while you're both here, because they can see it. If their phone locks, you're parted at once and it starts again
 const agNotify = (game = 'outshine') => { if (!bot && !together) notify(person, { game }).catch(() => {}); };
@@ -1605,6 +1642,7 @@ function earnByInvite(p) {
   const had = load('ft-invited') || [];
   if (had.includes(p.who)) return;
   store.set('ft-invited', JSON.stringify([...had, p.who].slice(-30)));
+  if (load('ft-launch')) tick('open_friend');
   const c = earnNext(p.colour);
   if (c === undefined) return;
   tick('colour_invited'); store.set('ft-praise', JSON.stringify([...(load('ft-praise') || []), { c, name: p.name }]));
@@ -1785,7 +1823,7 @@ function agDayArc(cx, cy, r, d, f, colour, dim) {
 // ordinary sight and the two common kinds of colour blindness: Amber and Coral, for one, are nearly the same. The last is the clearest
 const CLEAR = [[5, 4, 3], [4, 3], [3, 4], [5, 2, 1, 6, 0], [2, 1, 6, 0], [0, 3], [4, 3]];
 function agTheirs(c) { const good = CLEAR[agColour()]; return [c, theirColour].find(n => good.includes(n)) ?? good[good.length - 1]; }
-function agDrawStone(c, cell, colour, mine, ring) {
+function agDrawStone(c, cell, colour, mine, ring, star) {
   // A glowing orb, like the ones on the home screen. Yours is bigger. Theirs breathes like the home screen does when they're here
   const here = !mine && (bot ? botBusy : person && online.has(person.room));
   const breath = here ? 1 + 0.09 * (0.5 - 0.5 * Math.cos(T * TAU / 2.4)) : 1;
@@ -1793,8 +1831,8 @@ function agDrawStone(c, cell, colour, mine, ring) {
   stamp(rampAt(RAMPS[colour], 0.5), c.x, c.y, cell * 0.95 * z, 0.22 * a);
   stamp(rampAt(RAMPS[colour], 0.6), c.x, c.y, cell * 0.62 * z, 0.4 * a);
   // Yours is solid and theirs is a ring, so you can tell them apart without the colour
-  if (mine) { stamp(rampAt(RAMPS[colour], 0.35), c.x, c.y, cell * 0.4 * z, 0.85 * a); stamp(rampAt(RAMPS[colour], 0.1), c.x, c.y, cell * 0.2 * z, a); }
-  else { stamp(rampAt(RAMPS[colour], 0.35), c.x, c.y, cell * 0.36 * z, 0.3 * a); stamp(rampAt(RAMPS[colour], 0.15), c.x, c.y, cell * 0.27 * z, a, HALO); stamp(rampAt(RAMPS[colour], 0.25), c.x, c.y, cell * 0.25 * z, 0.8 * a, HALO); }
+  if (mine) { stamp(rampAt(RAMPS[colour], 0.35), c.x, c.y, cell * 0.36 * z, 0.6 * a); stamp(rampAt(RAMPS[colour], star ? 0.42 : 0.38), c.x, c.y, cell * 0.17 * z, a, star ? PLAIN : ORB); }
+  else { stamp(rampAt(RAMPS[colour], 0.35), c.x, c.y, cell * 0.36 * z, 0.3 * a); stamp(rampAt(RAMPS[colour], 0.12), c.x, c.y, cell * 0.27 * z, a, RING); }
   if (ring > 0.01) stamp(rampAt(RAMPS[colour], 0.22), c.x, c.y, cell * 0.62, 0.75 * ring, HALO);
 }
 // Lights on the same side that touch are joined by a soft bridge of light, so you can see who's protecting whom
@@ -1806,9 +1844,9 @@ function agLinks(on, cell) {
       if (!b || b.who !== a.who) continue;
       const grow = clamp((T - Math.max(a.at, b.at)) / 0.5, 0, 1);
       if (!grow) continue;
-      const mx = (a.c.x + b.c.x) / 2, my = (a.c.y + b.c.y) / 2, long = cell * 0.62, soft = cell * 0.36, thin = cell * 0.13;
-      stamp(rampAt(RAMPS[a.colour], 0.55), mx, my, dx ? long : soft, 0.34 * grow, 0, dx ? soft : long);
-      stamp(rampAt(RAMPS[a.colour], 0.35), mx, my, dx ? long : thin, 0.42 * grow, 0, dx ? thin : long);
+      const mx = (a.c.x + b.c.x) / 2, my = (a.c.y + b.c.y) / 2, long = cell * 0.62, soft = cell * 0.36, half = cell * 0.5, wide = cell * 0.3;
+      stamp(rampAt(RAMPS[a.colour], 0.55), mx, my, dx ? long : soft, 0.26 * grow, 0, dx ? soft : long);
+      stamp(rampAt(RAMPS[a.colour], 0.38), mx, my, dx ? half : wide, grow, LINK, dx ? wide : half);
     }
   }
 }
@@ -1844,7 +1882,7 @@ function drawAg() {
     // The board's corners: small and warm, so the lights are always the brightest thing on it. Each has its own slow, uneven pulse
     for (let i = 0; i <= AG_N; i++) for (let j = 0; j <= AG_N; j++) {
       const pulse = clamp(0.5 + 0.7 * agNoise(T * 0.9 + i * 0.4, i * 7.31 + j * 3.17), 0, 1);
-      stamp(CREAM, g.left + i * g.cell, g.top + j * g.cell, g.cell * (0.06 + 0.03 * pulse), 0.3 + 0.35 * pulse);
+      stamp(CREAM, g.left + i * g.cell, g.top + j * g.cell, g.cell * (0.045 + 0.015 * pulse), 0.35 + 0.35 * pulse, 1);
     }
     // On your go, every square you can play breathes, a little out of step with the others, so it's obvious where to tap
     const choosing = ag.phase === 'place' && agMyTurn(), view = agView();
@@ -1852,7 +1890,7 @@ function drawAg() {
     for (const { x, y } of open) {
       const c = agCentre(g, x, y), breath = 0.5 + 0.5 * Math.sin(T * 2.6 + x * 1.3 - y * 0.9);
       stamp(rampAt(RAMPS[myColour], 0.5), c.x, c.y, g.cell * few * (0.38 + 0.2 * breath), 0.14 + 0.28 * breath);
-      stamp(rampAt(RAMPS[myColour], 0.4), c.x, c.y, g.cell * few * (0.13 + 0.07 * breath), 0.25 + 0.45 * breath);
+      stamp(rampAt(RAMPS[myColour], 0.4), c.x, c.y, g.cell * few * (0.1 + 0.05 * breath), 0.4 + 0.5 * breath, 1);
     }
     const old = agSeen; agSeen = new Map(); agSeen.shown = true;
     const on = new Map(view.map(s => [s.x + ',' + s.y, s]));
@@ -1873,7 +1911,7 @@ function drawAg() {
     for (const [k, now] of agSeen) {
       const { c, colour } = now, mine = now.who === me, age = T - now.at;
       if (now.by && age > -0.2 && age < 0.06) agSpark(agCentre(g, now.by.x, now.by.y), c, clamp((age + 0.2) / 0.2, 0, 1), g.cell, colour);
-      if (age < 0) { if (now.from != null) agDrawStone(c, g.cell, now.from, now.mine, 0); continue; }
+      if (age < 0) { if (now.from != null) agDrawStone(c, g.cell, now.from, now.mine, 0, (ag.bright || []).includes(k)); continue; }
       if (!now.told) { now.told = true; if (age < 1 && (ag.bright || []).includes(k)) agPlus(c, colour); }
       const grow = Math.min(1, age / 0.35), swell = 1 + 0.35 * Math.sin(Math.min(1, age / 0.6) * Math.PI);
       // A halo opens out from a light that lands, and a brighter one from a light that changes sides
@@ -1882,7 +1920,7 @@ function drawAg() {
       // Their last go keeps a halo, which melts away once you start yours
       const ring = laid || (choosing && !agDraft.length && !mine && (ag.last || []).includes(k)) ? 1 : 0;
       now.ring += (ring - now.ring) * (1 - Math.exp(-lastDt * 7));
-      agDrawStone(c, g.cell * (0.4 + 0.6 * grow) * swell * (laid ? 1 + 0.06 * Math.sin(T * 3.2) : 1), colour, mine, now.ring);
+      agDrawStone(c, g.cell * (0.4 + 0.6 * grow) * swell * (laid ? 1 + 0.06 * Math.sin(T * 3.2) : 1), colour, mine, now.ring, (ag.bright || []).includes(k));
     }
     (ag.bright || []).forEach((k, i) => { const [x, y] = k.split(',').map(Number); agDrawBright(agCentre(g, x, y), g.cell, i, agSeen.has(k)); });
     // A clock above the board: seven segments, one per day, going dark as each day passes
@@ -2306,7 +2344,7 @@ function agMove(e) {
 }
 // Sends the whole go and passes the turn, or ends the game. If they aren't here, you can then draw for them
 function agCommit() {
-  if (!bot) { tick('go_played'); countWeek(); if (!ag.stones.length || ag.led && ag.stones.length === AG_OPENING) tick('board_started'); }
+  if (!bot) { tick('go_played'); countWeek(); if (person && person.host) openStep('go'); if (!ag.stones.length || ag.led && ag.stones.length === AG_OPENING) tick('board_started'); }
   const laid = agView(), last = agDraft.map(d => d.x + ',' + d.y), g = agGeom();
   for (const d of agDraft) { const c = agCentre(g, d.x, d.y); bloom(c.x, c.y, 40, 160, myColour); }
   buzz([10, 60, 10]);
@@ -2701,8 +2739,8 @@ function offer(inv) {
     try {
       if (navigator.share) await navigator.share({ text: inv.room ? 'I’ve gone first, so it’s your go. Playing is free.' : 'Come and play Seven with me.', url: inv.link });
       else { await navigator.clipboard.writeText(inv.link); say('Link copied', 3); }
-      $('ask').hidden = true; thenNotify(inv);
-    } catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(inv.link); $('ask').hidden = true; say('Link copied', 3); thenNotify(inv); } catch (e2) { say('Couldn’t copy the link', 3); } } }
+      openStep('invited'); $('ask').hidden = true; thenNotify(inv);
+    } catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(inv.link); openStep('invited'); $('ask').hidden = true; say('Link copied', 3); thenNotify(inv); } catch (e2) { say('Couldn’t copy the link', 3); } } }
   });
   $('ask-no').textContent = 'Later'; $('ask-no').onclick = () => { $('ask').hidden = true; thenNotify(inv); };
   $('ask-alt').textContent = 'Cancel invite'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => remove({ i: inv });
@@ -2730,6 +2768,7 @@ function openInvite() {
     const got = await boxed([], [`lamp:${code}`]), l = got && read(got.got[`lamp:${code}`]), card = l && goodSub(l.sub) && l.key ? { sub: l.sub, key: l.key } : {};
     keepHello(a.room, a.hello);
     people.push({ name, room: a.room, who, colour: paint(tint), host: 1, ...card }); if (lamp) given[a.room] = who;
+    if (!load('ft-launch')) store.set('ft-launch', JSON.stringify({ at: Date.now() }));
     const opened = load('ft-used'); store.set('ft-used', JSON.stringify([...(Array.isArray(opened) ? opened : []), code])); save();
     location.href = location.pathname + '?go=start&new&room=' + a.room;
   };
@@ -3498,7 +3537,7 @@ function carryPack(withKeep = true) {
     else if (k === 'ft-given' || k === 'ft-weeks') all[i] = [k, JSON.stringify(Object.fromEntries(Object.entries(load(k) || {}).filter(([r]) => !rooms.has(r))))];
   }
   const most = JSON.stringify(all);
-  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|weeks|gomoku-wins|unlocked|invited|praise|found|outshine-seen3|keep|brought|gone|host)$/.test(k)));
+  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|weeks|gomoku-wins|unlocked|invited|praise|found|outshine-seen3|keep|brought|gone|host|launch)$/.test(k)));
 }
 async function carryUp() {
   if (!carries || Date.now() < carryAt || !carryCode()) return;
@@ -3644,13 +3683,25 @@ for (const b of document.querySelectorAll('#solo button')) b.onclick = () => {
 };
 
 /* ---------- Main loop ---------- */
-let T = 0, lastTouch = 0, before = 0, owed = 0, quietUntil = 0, slow = 16, checked = 0;
+let T = 0, lastTouch = 0, before = 0, owed = 0, quietUntil = 0;
+// If this phone can't keep up, trade a little sharpness for smoothness. If that doesn't make it smoother, the drawing wasn't
+// what held it back (a phone saving its battery runs at half speed whatever we do), so the sharpness comes back for ten minutes at least
+let slow = 16, checked = 0, tried = null, sharpFor = 0;
+function keepSharp(gap) {
+  if (gap > 200) { slow = 16; checked = T; return; }   // back from another app, which says nothing about speed
+  slow += (gap - slow) * 0.03;
+  if (T - checked < 3) return;
+  checked = T;
+  if (tried) {
+    if (slow > tried.slow * 0.85) { sharpness = tried.from; sharpFor = T + 600; setSize(); }
+    tried = null;
+  } else if (slow > 23 && T > sharpFor && dpr > 1.5) { tried = { slow, from: dpr }; sharpness = Math.max(1.5, dpr - 0.5); setSize(); }
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = clamp((now - before) / 1000, 0.001, 0.05); T += dt; lastDt = dt;
-  // If this phone can't keep up, trade a little sharpness for smoothness
-  slow += (now - before - slow) * 0.03; before = now;
-  if (T - checked > 3) { checked = T; if (slow > 23 && slow < 200 && dpr > 1.75) { sharpness = Math.max(1.75, dpr - 0.5); setSize(); } }
+  if (dotsNew) { dotsNew = false; setSize(); }
+  keepSharp(now - before); before = now;
   for (const id of moved) { const m = comets.get('L' + id); if (m) sendLive('move', id, m.tx, m.ty); }
   moved.clear();
   if (solo || invite) soloFingers();
@@ -3729,6 +3780,7 @@ if (params.has('invite')) {
 ready = true; tint(); try { if (sessionStorage.getItem('ft-back')) { sessionStorage.removeItem('ft-back'); setTimeout(() => say('Welcome back', 5.5), 1200); } if (sessionStorage.getItem('ft-carried')) { sessionStorage.removeItem('ft-carried'); setTimeout(() => say('Your people and games came with you', 5.5), 1200); } } catch (e) {} if (!invite && !solo) looked = syncCards();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !invite && !solo) syncCards(); });
 if (gl) playIntro();
+openBack(); document.addEventListener('visibilitychange', openBack);
 if (KEEP_ON && atHome) askWaiting();
 try {
   if (sessionStorage.getItem('ft-moved') && !invite && !room) {
