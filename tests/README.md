@@ -1,6 +1,6 @@
 # Tests
 
-Run `npm test` before pushing to main. It takes about five minutes. `npm test -- board` runs one file.
+Run `npm test` before pushing to main. It takes about ten minutes. `npm test -- board` runs one file.
 
 It starts Seven with a throwaway Postgres on this computer and plays it on simulated phones. It never touches the live database.
 

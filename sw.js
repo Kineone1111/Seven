@@ -43,7 +43,22 @@ const run = async (store, mode, fn) => {
   const d = await db();
   return new Promise((ok, no) => { const q = fn(d.transaction(store, mode).objectStore(store)); q.onsuccess = () => ok(q.result); q.onerror = e => { e.preventDefault(); no(q.error); }; });
 };
-const show = (title, body, room, extra) => self.registration.showNotification(title, {
+// Someone playing lots of people (see Open links in server.js) would get hundreds of these. Once seven people are waiting they
+// become one that counts up quietly. With six places, nobody else ever reaches seven
+const MANY = 7;
+async function show(title, body, room, extra) {
+  if (room && !extra) try {
+    const old = await self.registration.getNotifications(), rooms = new Set([room, ...old.flatMap(n => n.data && (n.data.rooms || [n.data.room]) || [])].filter(Boolean));
+    if (rooms.size >= MANY) {
+      const first = !old.some(n => n.tag === 'seven-many');
+      await self.registration.showNotification(`${rooms.size} people are waiting`, { body: 'Tap to see whose go it is', badge: 'badge-96.png?v=1', tag: 'seven-many', silent: !first, renotify: false, data: { room: '', rooms: [...rooms] } });
+      for (const n of old) if (n.tag !== 'seven-many') n.close();
+      return;
+    }
+  } catch (e) {}
+  return single(title, body, room, extra);
+}
+const single = (title, body, room, extra) => self.registration.showNotification(title, {
   body, badge: 'badge-96.png?v=1', tag: 'seven-' + room, vibrate: [12, 80, 12], renotify: true, data: { room }, ...extra   // renotify: replacing an unread one still buzzes
 });
 
