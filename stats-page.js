@@ -1,8 +1,8 @@
 // The stats page, as a picture of how Seven's doing for someone who doesn't write code. It only draws: server.js looks everything up
 const LABELS = { visit: 'Seven opened', board_started: 'Boards started', go_played: 'Goes played', board_finished: 'Boards finished', board_again: 'Play again tapped',
   board_given_up: 'Boards given up', board_ran_out: 'Boards ran out', dance_started: 'Dances', star_started: 'Practice games started', star_finished: 'Practice games finished', nudge_sent: 'Nudges', phone_joined: 'Phones in a room', room_paired: 'Rooms with two',
-  room_full: 'Turned away, room full', live_touch_started: 'Live touches started', touch_left: 'Drawings left',
-  touch_notified: 'Drawing notifications', reach_sent: 'Notifications sent', reach_off: 'Notifications, phone off',
+  room_full: 'Turned away, room full', live_touch_started: 'Live touches started', touch_left: 'Light drawings left',
+  touch_notified: 'Light drawing notifications', reach_sent: 'Notifications sent', reach_off: 'Notifications, phone off',
   reach_wait: 'Notifications held back', reach_failed: 'Notifications failed', invite_made: 'Invites made',
   invite_opened: 'Invite links opened, any kind', invite_accepted: 'Invites accepted', invite_closed: 'Invites closed', next_asked: 'Asked to invite someone', next_yes: 'Said yes to inviting',
   open_opened: 'Opened your link', open_joined: 'Joined from your link', open_go: 'Took their first go', open_back: 'Came back another day', open_invited: 'Invited someone', open_friend: 'Friends they brought in', open_full: 'Turned away, link full',
@@ -82,7 +82,7 @@ details{border-top:1px solid rgba(57,44,35,.25);padding:14px 0}details:last-of-t
 <section><h2>Your open link</h2><p class="story">${story}</p>
 <ul class="steps">${steps.map(([l, n, t]) => row(l, n, most, t)).join('')}</ul>
 <div class="make"><h3>Play lots of people</h3><p>One link that anyone can use to play you. Open this on the phone you’ll play from. Share the link Seven gives you, never this page.</p><a href="/#host=${host}">Get your link</a></div></section>
-<section><h2>The last seven days</h2><ul class="tiles">${tile('People joined', 'invite_accepted', 'open_joined')}${tile('Goes played', 'go_played')}${tile('Boards finished', 'board_finished')}${tile('Drawings left', 'touch_left')}</ul></section>
+<section><h2>The last seven days</h2><ul class="tiles">${tile('People joined', 'invite_accepted', 'open_joined')}${tile('Goes played', 'go_played')}${tile('Boards finished', 'board_finished')}${tile('Light drawings left', 'touch_left')}</ul></section>
 <section><h2>Goes played each day</h2><p>${top ? `The busiest day was ${dated(last[best])}, with ${num(top)} ${top === 1 ? 'go' : 'goes'}.` : 'No goes in the last 30 days.'}</p>
 <div class="chart"><div class="plot" role="img" aria-label="Goes played each day for 30 days. The numbers are under Every day, below.">${bars}</div><div class="dates"><span>${dated(last[0])}</span><span>Today</span></div></div></section>
 <section><h2>Do people come back?</h2><p>Each person counts once a week for each friend they play. If 10 played in a 1st week and 6 in a 2nd, about 6 in 10 came back, once those 10 have had time to.</p>
