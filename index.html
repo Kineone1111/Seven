@@ -1227,19 +1227,17 @@ function startDraw(kind) {
 }
 /* ---------- A drawing that comes with an invite ----------
    Once your first lights are down you can draw for whoever you're inviting. It doesn't count as the day's drawing. Their phone picks it
-   up when they say yes and plays it once, after their first go, so nothing comes between them and the game. An open link can carry
+   up when they say yes and plays it once, before the board. An open link can carry
    one too: you draw it once, everyone who joins sees it once, and it's kept with the link until you change it, take it off or stop the link. */
 const helloKey = r => `touch:${r}:hello`;
 const strokes = d => d && Array.isArray(d.s) ? d.s.filter(q => Array.isArray(q) && q[0] >= 0 && q[0] <= 141 && /^([\w-]{4}){1,141}$/.test(q[1])).slice(0, 8) : [];
 const keepHello = (r, v) => { if (strokes(read(v || '')).length) store.set('ft-hello-' + r, v); };
-// Plays the one that came with your invite, if there is one, then carries on
-function playHello(then) {
-  const k = 'ft-hello-' + room, d = read(store.get(k) || ''), s = strokes(d);
-  if (!s.length) { store.del(k); return false; }
-  if (paint(d.c) !== null) theirColour = d.c;
-  playing = { ...playable(s, 0.9), then: () => { store.del(k); say(''); then(); } };
+// The one that came with your invite plays as you arrive, before the lesson and the board, whether or not they're here
+let hello = null;   // it, until it's played
+function playHello() {
+  if (paint(hello.c) !== null) theirColour = hello.c;
+  playing = { ...playable(strokes(hello), 0.9), then: () => { hello = null; store.set('ft-hello-' + room, 'seen'); say(''); } };
   say(`${shownName()} drew you something`); buzz([10, 60, 10]); showReach();
-  return true;
 }
 // Done with the invite's drawing, sent or skipped: on to sending the link
 function helloDone() { dropDraw(); location.href = location.pathname; }
@@ -1307,7 +1305,9 @@ async function sendDraw() {
 // when you're really looking: never in the background, over a message, or while you're drawing one yourself
 let feelAt = 0;                          // after a failed try, when to try again
 function offerTouch() {
-  if (!room || agHome || together || playing || drawing || lesson || intro || document.hidden || !$('ask').hidden || !$('me').hidden || Date.now() < feelAt || !left.has(roomKey)) return;
+  if (!room || agHome || playing || drawing || lesson || intro || document.hidden || !$('ask').hidden || !$('me').hidden) return;
+  if (hello) return playHello();
+  if (together || Date.now() < feelAt || !left.has(roomKey)) return;
   feelTouch();
 }
 setInterval(offerTouch, 1000);
@@ -1914,13 +1914,13 @@ function agAct(next, passTurn, tell, home) {
   agShowAll();
   saveAg(ag).then(res => {
     if (res === 'ok') { if (!agTell) agNotify(tell); if (room) learnGo(room, ag); sendGame({ act: 'move' }); if (home && !together) return agGoHome(); return bot ? botGo() : firstLightDone(); }
-    agTell = false; if (playing && playing.then) { playing = null; clearPictures(); say(''); } if (drawing) { if (!drawing.start && !canUse('draw')) $('ask').hidden = true; dropDraw(); }
+    agTell = false; if (drawing) { if (!drawing.start && !canUse('draw')) $('ask').hidden = true; dropDraw(); }
     if (res === 'stale') { say('They got there first. Your light wasn’t saved, so here’s the board as it is now.', 5); return loadAg(); }
     ag = prev; agShowAll(); say('Couldn’t save that. Check your connection and try again.', 4);
   });
 }
 // True while a board is on screen
-const waiting = () => !together && !!room && left.has(roomKey);   // they've drawn you something, and it comes before the board
+const waiting = () => !!hello || !together && !!room && left.has(roomKey);   // they've drawn you something, and it comes before the board
 const boardOn = () => !!ag && !agHome && !drawing && !playing && !seeking && !waiting() && (agPlaying || !together);
 function agPrompt() {
   const el = $('trail-note');
@@ -1929,7 +1929,7 @@ function agPrompt() {
   if (drawing) {
     el.hidden = !!drawing.start;
     const words = drawing.forAll ? 'Draw something for everyone who joins' : `Draw something ${drawing.back ? 'back ' : ''}for ${shownName()}`;
-    const small = drawing.hello || drawing.forAll ? 'They’ll see it after their first go. You have seven seconds, from when you touch' : 'You have seven seconds, from when you touch';
+    const small = drawing.hello || drawing.forAll ? 'They’ll see it when they join. You have seven seconds, from when you touch' : 'You have seven seconds, from when you touch';
     if (el.textContent !== words + small) { el.textContent = words; const d = document.createElement('div'); d.className = 'days'; d.textContent = small; el.append(d); }
     return;
   }
@@ -2320,12 +2320,12 @@ function agCommit() {
   const apart = !together && !bot && !inviteSetUp() && !!person && !!person.who, crowded = apart && person.open;   // a host has too many goes to take to draw after each one
   // Once today's free drawing has gone it asks once a day, and after that the go just passes and you go home
   const spent = apart && !canUse('draw'), draw = apart && !crowded && !(spent && usedToday().asked);
-  const next = back => { if (!draw) return agGoHome(); startDraw({ back }); if (spent) { countUse('asked'); offerDraw(); } };
-  if (draw) agTell = true;
-  const hello = apart && playHello(() => next(true));   // the drawing that came with their invite plays first
-  if (draw && !hello) startDraw({});
-  agAct({ stones, last, phase: 'place', shape: null }, true, undefined, apart && !draw && !hello);
-  if (draw && spent && !hello) { countUse('asked'); offerDraw(); }
+  // After someone's first go, the drawing that came with their invite can be answered with one back
+  const seen = 'ft-hello-' + room, back = apart && store.get(seen) === 'seen';
+  if (back) store.del(seen);
+  if (draw) { agTell = true; startDraw({ back }); }
+  agAct({ stones, last, phase: 'place', shape: null }, true, undefined, apart && !draw);
+  if (draw && spent) { countUse('asked'); offerDraw(); }
 }
 function agUp(e) {
   const d = agDrag;
@@ -3009,7 +3009,7 @@ function openCrowd() { if (!hosting()) return; $('crowd').hidden = false; drawCr
 $('crowd-open').onclick = openCrowd;
 $('crowd-draw').onclick = () => {
   if (!hosting().hello) return drawForAll();
-  ask('Your drawing', 'Everyone who joins sees it once, after their first go.', 'Draw a new one', false, () => { $('ask').hidden = true; drawForAll(); });
+  ask('Your drawing', 'Everyone who joins sees it once, before their first go.', 'Draw a new one', false, () => { $('ask').hidden = true; drawForAll(); });
   $('ask-alt').textContent = 'Take it off'; $('ask-alt').hidden = false; $('ask-no').textContent = 'Close';
   $('ask-alt').onclick = async () => {
     const h = hosting(), a = await gifting('/open/set', { code: h.code, token: h.token, hello: '' });
@@ -3552,10 +3552,10 @@ function connect() {
         if (agMode) sendGame({ act: 'is' + agMode }); else agSettle();
         if (asking) { const yes = asking.yes; asking = null; if (yes) { countUse('dance'); agGo('dance', true); } }   // they said yes, so off you go
       }
-      if (together) { if (!(boardOn() && ag.phase === 'done')) say(person && nameOf(person) ? `There you are, ${nameOf(person)}` : 'There you are', 3); s.send(JSON.stringify({ type: 'hello', who: me, colour: myColour })); }
+      if (together) { if (!hello && !(boardOn() && ag.phase === 'done')) say(person && nameOf(person) ? `There you are, ${nameOf(person)}` : 'There you are', 3); s.send(JSON.stringify({ type: 'hello', who: me, colour: myColour })); }
       else {
         const fresh = params.has('new');
-        say(fresh ? 'You’re connected' : '', 2);   // short, because it sits where it says it's your go
+        if (!hello) say(fresh ? 'You’re connected' : '', 2);   // short, because it sits where it says it's your go
         offerTouch();
       }
       showReach(); }
@@ -3716,7 +3716,7 @@ if (gl) {
 if (solo) { $('solo').hidden = $('leave').hidden = false; $('leave').textContent = 'Back'; }
 else if (bot) { $('leave').hidden = false; loadAg(); showReach(); }
 else if (invite) openInvite();
-else if (room) { store.set('ft-room', room); store.del('ft-left'); iconFor(room); showReach(); $('leave').hidden = false; connect(); if (FINISH_ON) loadPiece(); if (GAMES_ON) loadAg(); }
+else if (room) { store.set('ft-room', room); store.del('ft-left'); iconFor(room); showReach(); $('leave').hidden = false; hello = read(store.get('ft-hello-' + room) || ''); if (!strokes(hello).length) hello = null; offerTouch(); connect(); if (FINISH_ON) loadPiece(); if (GAMES_ON) loadAg(); }
 else atHome = true;
 // From the stats page, to become a host. The key comes out of the address straight away
 { const key = new URLSearchParams(location.hash.slice(1)).get('host'); if (key) { history.replaceState(null, '', location.pathname + location.search); if (atHome) setTimeout(() => becomeHost(key), 600); } }
