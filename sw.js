@@ -16,14 +16,18 @@ self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 // The page itself notices when the fresh copy is newer.
 const keep = async (key, req) => {
   const r = await fetch(req);
-  if (r.ok && !r.redirected) await (await caches.open('seven')).put(key, r.clone());
+  if (r.ok && !r.redirected) {
+    const c = await caches.open('seven'); await c.put(key, r.clone());
+    // Words from an older version aren't needed once newer ones are here
+    if (key.startsWith('/lang/')) for (const old of await c.keys()) { const u = new URL(old.url); if (/^\/lang\/..\.js$/.test(u.pathname) && u.pathname + u.search !== key) await c.delete(old); }
+  }
   return r;
 };
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
   const page = e.request.mode === 'navigate' && u.pathname === '/';
-  if (!page && !/^\/(jost\.woff2|icon-\d+\.png|favicon-\d+\.png|badge-\d+\.png|apple-touch-icon\.png)$/.test(u.pathname)) return;
+  if (!page && !/^\/(jost\.woff2|icon-\d+\.png|favicon-\d+\.png|badge-\d+\.png|apple-touch-icon\.png|lang\/[a-z]{2}\.js)$/.test(u.pathname)) return;
   const key = page ? '/' : u.pathname + u.search;
   e.respondWith((async () => {
     const mine = await caches.match(key, { cacheName: 'seven' });
@@ -43,6 +47,10 @@ const run = async (store, mode, fn) => {
   const d = await db();
   return new Promise((ok, no) => { const q = fn(d.transaction(store, mode).objectStore(store)); q.onsuccess = () => ok(q.result); q.onerror = e => { e.preventDefault(); no(q.error); }; });
 };
+// The words in the language this phone uses, left here by the page. None means English. The same as tr in index.html
+let words = {};
+const tr = (s, ...gaps) => { const k = typeof s === 'string' ? s : s.reduce((all, part, i) => all + '{' + (i - 1) + '}' + part); return (words[k] || k).replace(/\{(\d)\}/g, (all, i) => i in gaps ? gaps[i] : all); };
+const learn = async () => { try { const r = await caches.match('/lang/now', { cacheName: 'seven' }); words = r ? await r.json() : {}; } catch (e) {} };
 // Someone playing lots of people (see Open links in server.js) would get hundreds of these. Once seven people are waiting they
 // become one that counts up quietly. With six places, nobody else ever reaches seven
 const MANY = 7;
@@ -51,7 +59,7 @@ async function show(title, body, room, extra) {
     const old = await self.registration.getNotifications(), rooms = new Set([room, ...old.flatMap(n => n.data && (n.data.rooms || [n.data.room]) || [])].filter(Boolean));
     if (rooms.size >= MANY) {
       const first = !old.some(n => n.tag === 'seven-many');
-      await self.registration.showNotification(`${rooms.size} people are waiting`, { body: 'Tap to see whose go it is', badge: 'badge-96.png?v=1', tag: 'seven-many', silent: !first, renotify: false, data: { room: '', rooms: [...rooms] } });
+      await self.registration.showNotification(tr`${rooms.size} people are waiting`, { body: tr('Tap to see whose go it is'), badge: 'badge-96.png?v=1', tag: 'seven-many', silent: !first, renotify: false, data: { room: '', rooms: [...rooms] } });
       for (const n of old) if (n.tag !== 'seven-many') n.close();
       return;
     }
@@ -64,12 +72,13 @@ const single = (title, body, room, extra) => self.registration.showNotification(
 
 async function arrived(d) {
   const room = d.room || '';
+  await learn();
   if (d.join) {
     // An invite works once: the first person to accept it gets the place
     try { await run('joins', 'readwrite', s => s.add({ ...d.join, name: d.name, room }, d.join.code)); }
-    catch (err) { return show('An old invite was opened', 'It had already been used, so nobody was added.', ''); }
+    catch (err) { return show(tr('An old invite was opened'), tr('It had already been used, so nobody was added.'), ''); }
     for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ joined: true });
-    return show(`${d.name || 'Someone'}’s in`, 'You’re connected. Tap to see their light.', room);
+    return show(tr`${d.name || tr('Someone')}’s in`, tr('You’re connected. Tap to see their light.'), room);
   }
   let blocked = false;
   try { blocked = await run('blocked', 'readonly', s => s.get(room)); } catch (err) {}
@@ -80,21 +89,21 @@ async function arrived(d) {
   }
   if (d.game) {
     for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ touched: true });   // an open first screen catches up
-    const who = d.name || 'Your person';
+    const who = d.name || tr('Your person');
     const [title, body] = {
-      light: ['Your go', `${who}’s played, and drew you something`],
-      over: [`${who}’s finished the board`, 'See who won'],
-      again: [`${who} wants another game`, 'You go first'],
-      gaveup: [`${who} gave up`, 'You win this one'],
-      nudge: d.touch ? [`${who} drew you something`, 'It’s waiting, and so is your go'] : [`${who}’s waiting for your go`, 'Tap to see the board']
-    }[d.game] || ['Your go', `${who}’s played`];
+      light: [tr('Your go'), tr`${who}’s played, and drew you something`],
+      over: [tr`${who}’s finished the board`, tr('See who won')],
+      again: [tr`${who} wants another game`, tr('You go first')],
+      gaveup: [tr`${who} gave up`, tr('You win this one')],
+      nudge: d.touch ? [tr`${who} drew you something`, tr('It’s waiting, and so is your go')] : [tr`${who}’s waiting for your go`, tr('Tap to see the board')]
+    }[d.game] || [tr('Your go'), tr`${who}’s played`];
     return show(title, body, room);
   }
   if (d.touch) {
     for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage({ touched: true });
-    return show(`${d.name || 'Your person'} drew you something`, 'Tap to see it', room);
+    return show(tr`${d.name || tr('Your person')} drew you something`, tr('Tap to see it'), room);
   }
-  return show(`${d.name || 'Your person'} is here`, 'Tap to join them', room);
+  return show(tr`${d.name || tr('Your person')} is here`, tr('Tap to join them'), room);
 }
 self.addEventListener('push', e => {
   let d = {};

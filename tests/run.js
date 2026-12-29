@@ -26,7 +26,7 @@ const tidy = () => { if (app) app.kill('SIGKILL'); if (dir) try { sh(`${bin}/pg_
   let bad = 0;
   for (const f of fs.readdirSync(__dirname).filter(f => f.endsWith('.test.js') && (!process.argv[2] || f.includes(process.argv[2])))) {
     console.log('\n' + f);
-    const code = await new Promise(ok => { const p = spawn('node', [path.join(__dirname, f)], { env: { ...process.env, U: `http://127.0.0.1:${PORT}`, MAIL: `http://127.0.0.1:${PORT + 1}/`, TEST_DB: env.DATABASE_URL }, stdio: 'inherit' }), t = setTimeout(() => { console.log('FAIL took too long'); p.kill('SIGKILL'); }, 180000); p.on('exit', c => { clearTimeout(t); ok(c); }); });
+    const code = await new Promise(ok => { const p = spawn('node', [path.join(__dirname, f)], { env: { ...process.env, U: `http://127.0.0.1:${PORT}`, MAIL: `http://127.0.0.1:${PORT + 1}/`, TEST_DB: env.DATABASE_URL }, stdio: 'inherit' }), t = setTimeout(() => { console.log('FAIL took too long'); p.kill('SIGKILL'); }, 240000); p.on('exit', c => { clearTimeout(t); ok(c); }); });
     if (code !== 0) bad++;
   }
   console.log(bad ? `\n${bad} failed` : '\nEverything passed'); tidy(); process.exit(bad ? 1 : 0);

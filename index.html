@@ -91,6 +91,15 @@
   }
   { const q = new URLSearchParams(location.search); iconFor(q.get('room'), new URLSearchParams(location.hash.slice(1)).get('i') || q.get('i')); }
 </script>
+<script>
+  // Seven speaks whichever of its languages comes first on this phone, unless you've picked one yourself. English is written in the
+  // page. Every other language is a file in lang/, loaded before anything shows (see tr)
+  const LANGS = __LANGS__, LANG = (() => {
+    let own = ''; try { own = localStorage.getItem('ft-lang'); } catch (e) {}
+    return [own, ...(navigator.languages || [navigator.language])].map(l => String(l || '').slice(0, 2).toLowerCase()).find(l => Object.hasOwn(LANGS, l)) || 'en';
+  })();
+  if (LANG !== 'en') document.write('<script src="/lang/' + LANG + '.js?v=__WORDS__"><\/script>');
+</script>
 <link rel="icon" href="favicon-32.png?v=5" type="image/png" sizes="32x32">
 <link rel="icon" href="favicon-64.png?v=5" type="image/png" sizes="64x64">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
@@ -224,7 +233,7 @@
   .note img { width: 38px; height: 38px; border-radius: 9px; } .note b { display: block; font-size: 16px; } .note span { font-size: 14px; color: #d8b797; }
   #me { position: fixed; inset: 0; z-index: 5; animation: arrive .45s ease-out; background: #000; overflow-y: auto; display: flex; }
   #me .step { margin: auto; padding: 16px 0 calc(14px + env(safe-area-inset-bottom)); }
-  #me-light { display: block; width: 100px; height: 100px; margin: 0 auto 4px; border-radius: 50%; animation: breathe 5s ease-in-out infinite; }
+  #me-light { display: block; width: 90px; height: 90px; margin: 0 auto 4px; border-radius: 50%; animation: breathe 5s ease-in-out infinite; }
   #me .head { margin: 18px 0 8px; font-size: 15px; color: var(--soft); }
   #me-colours { display: flex; justify-content: space-between; margin: 0 -6px 16px; }
   #me-colours button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid transparent; background: none; padding: 4px; } #me-colours button[aria-pressed=true] { border-color: var(--cream); }
@@ -253,7 +262,7 @@
   #crowd-done { position: fixed; z-index: 1; top: calc(10px + env(safe-area-inset-top)); left: 8px; padding: 12px; border: 0; border-radius: 999px; background: #000; color: var(--soft); font: inherit; font-size: 14px; }
   #crowd .row { text-align: left; padding: 9px 2px; touch-action: pan-y; } #crowd .row i { flex: none; width: 42px; height: 42px; margin-right: 12px; border-radius: 50%; }
   #crowd .row span { min-width: 0; } #crowd .row b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #crowd .row.due small { color: var(--cream); }
-  #me-version { margin: 10px 0 0; font-size: 13px; color: #8f745e; }
+  #me-version { display: inline; margin: 0; font-size: 13px; color: #8f745e; }
   #lesson { position: fixed; inset: 0; z-index: 5; text-align: center; animation: arrive .45s ease-out; touch-action: manipulation; }
   body.learning :is(#leave, #fs, #trail-note, #reachbar, #label, #piece-day, #home, #bot, #install) { visibility: hidden; }
   body.learning :is(#leave, #fs, #trail-note, #reachbar, #label, #piece-day, #home, #bot, #install) * { visibility: hidden; }
@@ -268,8 +277,9 @@
   @media (max-height: 640px) { #lesson-words { padding-top: calc(30px + env(safe-area-inset-top)); } #lesson-title { font-size: 20px; margin-bottom: 4px; } #lesson-text { font-size: 14px; line-height: 1.3; } #lesson-foot { bottom: calc(10px + env(safe-area-inset-bottom)); } #lesson-dots { margin-bottom: 0; } #lesson-dots button { padding: 8px 9px; } #lesson-next { padding: 12px; } }
   #ask-text { white-space: pre-line; }
   #ask.soft { background: linear-gradient(rgba(0,0,0,0) 48%, rgba(0,0,0,.85) 58%); align-items: flex-end; padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
-  #ask { position: fixed; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; background: #000; animation: arrive .45s ease-out; }
+  #ask { position: fixed; inset: 0; z-index: 6; overflow-y: auto; touch-action: pan-y; display: flex; align-items: flex-start; justify-content: center; background: #000; animation: arrive .45s ease-out; }
   @keyframes arrive { from { opacity: 0; } }
+  #ask:not(.soft) .step { margin: auto; }   /* like this, a short phone can scroll to all of it */
   #ask .small { margin: 0 0 22px; line-height: 1.45; } #ask .lead { margin-bottom: 12px; }
   #gate { position: fixed; inset: 0; z-index: 4; display: flex; align-items: flex-end; justify-content: center; padding-bottom: calc(7vh + env(safe-area-inset-bottom)); box-sizing: border-box; pointer-events: none; }
   #gate button, #gate input { pointer-events: auto; }
@@ -295,6 +305,10 @@
   #ask input:-webkit-autofill, #me-name:-webkit-autofill, #ask input:-webkit-autofill:focus, #me-name:-webkit-autofill:focus { box-shadow: inset 0 -1px #5a4637, inset 0 0 0 100px #000; -webkit-text-fill-color: #fff5e8; caret-color: #fff5e8; }
   #ask input:autofill, #me-name:autofill { box-shadow: inset 0 -1px #5a4637, inset 0 0 0 100px #000; -webkit-text-fill-color: #fff5e8; caret-color: #fff5e8; }
   /* Seven lights, one for each dollar. The slider lies over them, unseen */
+  #ask-list button { display: block; width: 100%; padding: 13px 0; border: 0; border-top: 1px solid rgba(var(--umber),.9); background: none; color: var(--soft); font: inherit; font-size: 19px; } #ask-list button:first-child { border: 0; }
+  #ask-list button[aria-pressed=true] { color: rgb(var(--g1)); } #ask-list { margin: 0 0 14px; }
+  #gate-lang { left: 8px; }
+  #me-lang { padding: 10px 2px; } #me-lang span { display: flex; justify-content: center; align-items: baseline; gap: 10px; } #me-lang small { margin: 0; }
   #ask input::placeholder, #me-name::placeholder { color: #8f745e; }
 </style>
 </head>
@@ -355,6 +369,7 @@
   <button class="btn primary" id="me-pay"></button>
   <div id="me-gifts"><button id="me-give">Give it to someone</button><button id="me-gift">I have a gift code</button></div>
   <button class="row" id="me-keep" hidden><span><b></b><small></small></span></button>
+  <button class="row" id="me-lang"><span><b>Language</b><small></small></span></button>
   <button class="btn" id="me-done">Done</button>
   <p id="me-version"></p>
   <a class="quiet-link" href="/privacy">Privacy and contact</a>
@@ -368,12 +383,14 @@
   <p class="lead" id="ask-title"></p>
   <div class="note" id="ask-note" hidden><img src="icon-192.png?v=3" alt=""><div><b>Your go</b><span id="note-who"></span></div></div>
   <p class="small" id="ask-text"></p>
+  <div id="ask-list" hidden></div>
   <input id="ask-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
   <button class="btn primary" id="ask-yes"></button>
   <button class="btn" id="ask-alt" hidden></button>
   <button class="btn text" id="ask-no">Not now</button>
 </div></div>
 <div id="gate" hidden>
+  <button id="gate-lang" class="corner"></button>
   <div id="step-start" class="step">
     <h1>Seven</h1>
     <p class="lead" id="lead">Two lights, one shore.</p>
@@ -389,6 +406,24 @@
 'use strict';
 const VERSION = '__VERSION__';
 const $ = id => document.getElementById(id);
+/* ---------- Languages ----------
+   Everything people read goes through tr, as tr('Your go') or tr`${name} wants to play`. The English is the key in lang/*.json, with
+   {0}, {1} where the gaps are, so changing the English means changing the key there too. Anything missing shows in English.
+   Write whole sentences, because other languages put words in another order. tests/words.test.js finds what's missing. */
+const HEARD = typeof WORDS === 'object' ? WORDS : null;
+const tr = (s, ...gaps) => { const k = typeof s === 'string' ? s : s.reduce((all, part, i) => all + '{' + (i - 1) + '}' + part); return ((HEARD && HEARD[k]) || k).replace(/\{(\d)\}/g, (all, i) => i in gaps ? gaps[i] : all); };
+const listed = l => l.length < 2 ? l.join('') : new Intl.ListFormat(LANG === 'en' ? 'en-GB' : LANG).format(l);   // Ann, Bo and Cy
+if (HEARD) {
+  document.documentElement.lang = LANG;
+  for (const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); walk.nextNode();) { const n = walk.currentNode, t = n.data.trim(); if (t && HEARD[t]) n.data = n.data.replace(t, () => HEARD[t]); }
+  for (const a of ['aria-label', 'placeholder']) for (const e of document.querySelectorAll('[' + a + ']')) e.setAttribute(a, tr(e.getAttribute(a)));
+}
+// Notifications are written by sw.js, which can't see the choice, so a copy of the words waits where it can
+if (window.caches) caches.open('seven').then(async c => {
+  if (!HEARD) return c.delete('/lang/now');
+  await c.put('/lang/now', new Response(JSON.stringify(HEARD)));
+  const mine = '/lang/' + LANG + '.js?v=__WORDS__'; if (!await c.match(mine)) await c.add(mine);
+}).catch(() => {});
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -980,7 +1015,7 @@ const myName = () => store.get('ft-name') || (lamp && lamp.name) || '';
 let went = false, here = '';                 // here = who is in the room right now
 const nameOf = p => p.called || p.name;   // your own name for someone wins over the one they gave
 const invitedName = () => (invites.find(i => i.room && i.room === room) || {}).name || '';   // before they've joined
-const shownName = () => (person && nameOf(person)) || invitedName() || 'them';
+const shownName = () => (person && nameOf(person)) || invitedName() || tr('them');
 
 function giveLamp() {
   if (!lamp || !here) return;
@@ -1004,12 +1039,12 @@ function onCard(c) {
     person = fresh; save(); showReach();
   };
   if (person && person.who !== c.who) {
-    return ask(`Is this ${shownName()} on a new phone?`, `${fresh.name ? `Someone called ${fresh.name}` : 'Someone'} is here. Only say yes if you know it’s them.`, 'Yes, it’s them', false, () => { $('ask').hidden = true; keep(); });
+    return ask(tr`Is this ${shownName()} on a new phone?`, fresh.name ? tr`Someone called ${fresh.name} is here. Only say yes if you know it’s them.` : tr('Someone is here. Only say yes if you know it’s them.'), tr('Yes, it’s them'), false, () => { $('ask').hidden = true; keep(); });
   }
-  if (!person && taken() >= PLACES) return say('All your places are taken', 5.5);
+  if (!person && taken() >= PLACES) return say(tr('All your places are taken'), 5.5);
   const first = !person;
   keep();
-  if (first) say(`You and ${shownName()} are connected`, 5.5);
+  if (first) say(tr`You and ${shownName()} are connected`, 5.5);
 }
 let playing = null;                      // a touch being felt
 const left = new Set();                  // rooms where a touch is waiting for you
@@ -1022,7 +1057,7 @@ function showReach() {
   $('reachbar').hidden = solo || (!(drawing && drawing.forAll) && (agHome || !(room || bot))) || (!!playing && !playing.preview) || waiting();
   agShowAll();
   $('light').hidden = boardOn() || !(together && here && !(lamp && given[roomKey] === here));
-  $('light').textContent = person && person.who === here ? `Let ${shownName()} notify you` : 'Let them notify you';
+  $('light').textContent = person && person.who === here ? tr`Let ${shownName()} notify you` : tr('Let them notify you');
 }
 /* ---------- A free week of drawing, then one a day ----------
    Playing is always free, and so is being drawn for or danced with. What's limited is drawing: leaving one for someone, or
@@ -1042,12 +1077,12 @@ function buySeven(title, text, no, then, cancel) {
   offered = ''; tick('pay_shown');
   // It's for two, so it names the other person when there's an obvious one. The gift can still go to anyone
   const one = person && nameOf(person) || (people.length === 1 && nameOf(people[0]));
-  ask(title, `${text}${had ? ` $${PRICE}, once.` : `\n\n${one ? `Get unlimited light drawing for you and ${one}, or anyone you choose` : 'Get unlimited light drawing for you and someone else'}. $${PRICE}, once, for good.`}\n(This is a test, so nothing is charged.)`.trim(), `Pay $${PRICE}`, false, async () => {
-    offered = ''; $('ask-yes').disabled = true; $('ask-yes').textContent = 'One moment…';
+  ask(title, `${text}${had ? tr` $${PRICE}, once.` : '\n\n' + (one ? tr`Get unlimited light drawing for you and ${one}, or anyone you choose. $${PRICE}, once, for good.` : tr`Get unlimited light drawing for you and someone else. $${PRICE}, once, for good.`)}\n${tr('(This is a test, so nothing is charged.)')}`.trim(), tr`Pay $${PRICE}`, false, async () => {
+    offered = ''; $('ask-yes').disabled = true; $('ask-yes').textContent = tr('One moment…');
     const codes = [];
     for (let i = had ? 2 : 1; i--;) { const { code } = await gifting('/gift', {}); if (code) codes.push(code); }
     $('ask-yes').disabled = false;
-    if (had && !codes.length) { $('ask-yes').textContent = `Pay $${PRICE}`; $('ask-text').textContent = 'That didn’t work, and nothing was charged. Try again in a moment.'; return; }
+    if (had && !codes.length) { $('ask-yes').textContent = tr`Pay $${PRICE}`; $('ask-text').textContent = tr('That didn’t work, and nothing was charged. Try again in a moment.'); return; }
     tick('pay_yes');
     store.set('ft-gifts', JSON.stringify([...(load('ft-gifts') || []), ...codes]));
     const owed = (had ? 2 : 1) - codes.length;
@@ -1056,22 +1091,22 @@ function buySeven(title, text, no, then, cancel) {
     if (!$('me').hidden) drawMe();
     const close = () => { $('ask').hidden = true; done(); };
     if (had) return give();
-    if (!codes.length) { ask('You have Seven, for good', 'Your gift for someone else couldn’t be made just now. You’ll find it in your profile.', 'Done', false, null); onYes = close; return; }
-    ask('You have Seven, for good', `And here’s a gift for someone else:\n\n${spaced(codes[0])}\n\nThe code works once, and it’s in your profile until you need it.`, navigator.share ? 'Send it to someone' : 'Copy it', false, async () => { await sendGift(codes[0]); if ($('ask').hidden) done(); });
-    $('ask-no').textContent = 'Later'; $('ask-no').onclick = close;
+    if (!codes.length) { ask(tr('You have Seven, for good'), tr('Your gift for someone else couldn’t be made just now. You’ll find it in your profile.'), tr('Done'), false, null); onYes = close; return; }
+    ask(tr('You have Seven, for good'), tr`And here’s a gift for someone else:\n\n${spaced(codes[0])}\n\nThe code works once, and it’s in your profile until you need it.`, navigator.share ? tr('Send it to someone') : tr('Copy it'), false, async () => { await sendGift(codes[0]); if ($('ask').hidden) done(); });
+    $('ask-no').textContent = tr('Later'); $('ask-no').onclick = close;
   });
   $('ask-no').textContent = no; $('ask-no').onclick = () => { offered = ''; $('ask').hidden = true; if (cancel) cancel(); };
-  if (!had) { $('ask-alt').textContent = 'I have a gift code'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => { offered = ''; openGift(done, cancel); }; }
+  if (!had) { $('ask-alt').textContent = tr('I have a gift code'); $('ask-alt').hidden = false; $('ask-alt').onclick = () => { offered = ''; openGift(done, cancel); }; }
 }
 let offered = '';                        // which extra it's asking about
 function offerDance() {
   const n = shownName();
-  buySeven(`Draw with ${n} again?`, `You’ve had today’s free light drawing, and there’s another tomorrow. It’s always free when ${n} starts one with you.`, 'Wait until tomorrow', () => { if (together ? agPlaying : canAsk()) startDance(); });
+  buySeven(tr`Draw with ${n} again?`, tr`You’ve had today’s free light drawing, and there’s another tomorrow. It’s always free when ${n} starts one with you.`, tr('Wait until tomorrow'), () => { if (together ? agPlaying : canAsk()) startDance(); });
   offered = 'dance';
 }
 function offerDraw() {
   const n = shownName();
-  buySeven(`Draw for ${n} again?`, `Your go is in. You’ve had today’s free light drawing, and there’s another tomorrow.`, 'Wait until tomorrow', null, skipDraw);
+  buySeven(tr`Draw for ${n} again?`, tr`Your go is in. You’ve had today’s free light drawing, and there’s another tomorrow.`, tr('Wait until tomorrow'), null, skipDraw);
   offered = 'draw';
 }
 function startDance() { if (!canUse('dance')) return offerDance(); if (!together) return askDance(); countUse('dance'); agGo('dance', true); }
@@ -1082,15 +1117,15 @@ const canAsk = () => boardOn() && !bot && !together && !!person && !!person.who 
 const askSend = (at, act) => { if (!eye || eye.readyState !== 1) return false; eye.send(JSON.stringify({ type: 'dance', room: at, act })); return true; };
 function askDance() {
   if (!canAsk() || asking) return;
-  if (!askSend(roomKey, 'ask')) return say('That didn’t go through. Try again in a moment.', 4);
+  if (!askSend(roomKey, 'ask')) return say(tr('That didn’t go through. Try again in a moment.'), 4);
   asking = { until: Date.now() + 6e4, sent: Date.now(), yes: false }; buzz(12); agShowAll();
 }
 function stopAsking(words) { if (!asking) return; asking = null; askSend(roomKey, 'stop'); if (words) say(words, 4); agShowAll(); }
 function keepAsking() {
   if (!asking || together) return;
   if (document.hidden || !boardOn()) return stopAsking();
-  if (Date.now() > asking.until) return stopAsking(asking.yes ? `${shownName()} couldn’t get here` : `${shownName()} didn’t answer`);
-  if (!asking.yes && !online.has(roomKey)) return stopAsking(`${shownName()} has gone`);
+  if (Date.now() > asking.until) return stopAsking(asking.yes ? tr`${shownName()} couldn’t get here` : tr`${shownName()} didn’t answer`);
+  if (!asking.yes && !online.has(roomKey)) return stopAsking(tr`${shownName()} has gone`);
   if (!asking.yes && Date.now() - asking.sent > 4000) { asking.sent = Date.now(); askSend(roomKey, 'ask'); }
 }
 setInterval(keepAsking, 1000);
@@ -1099,7 +1134,7 @@ let asked = null, askedNo = {};          // { room, at }: the question on screen
 function onAsked(m) {
   if (m.act === 'yes' || m.act === 'no') {
     if (!asking || m.room !== roomKey) return;
-    if (m.act === 'no') { asking = null; say(`${shownName()} can’t dance just now`, 4); return agShowAll(); }
+    if (m.act === 'no') { asking = null; say(tr`${shownName()} can’t dance just now`, 4); return agShowAll(); }
     asking.yes = true; asking.until = Date.now() + 2e4; return agShowAll();
   }
   if (m.act === 'stop') { if (asked && asked.room === m.room) { asked = null; $('ask').hidden = true; } return; }
@@ -1108,7 +1143,7 @@ function onAsked(m) {
   if (asked && asked.room === m.room) { asked.at = Date.now(); return; }
   // Never over the top of something else. They'll ask again in a few seconds
   if (asked || !$('ask').hidden || !$('me').hidden || lesson || drawing || playing || seeking || intro || together || inviteSetUp() || document.hidden) return;
-  ask(`${nameOf(p) || 'Someone'} wants to dance`, 'Draw together on the open sky.', 'Join', false, () => {
+  ask(tr`${nameOf(p) || tr('Someone')} wants to dance`, tr('Draw together on the open sky.'), tr('Join'), false, () => {
     asked = null; askSend(p.room, 'yes'); $('ask-yes').disabled = true;
     location.href = location.pathname + '?room=' + encodeURIComponent(p.room);
   });
@@ -1133,14 +1168,14 @@ function showRecap() {
   recapTimer = setTimeout(() => {
     recapTimer = 0;
     if (intro) return showRecap();
-    const r = recap(), some = (n, one, many) => n ? [`${n} ${n === 1 ? one : many}`] : [];
+    const r = recap(), some = (n, one, many) => n ? [n === 1 ? one : many] : [];
     if (!can() || !(r.games.length + r.draws + r.dances)) return;
-    const did = [...some(r.games.length, 'game finished', 'games finished'), ...some(r.draws, 'light drawing sent', 'light drawings sent'), ...some(r.dances, 'light drawing together', 'light drawings together')];
-    const list = did.length > 1 ? did.slice(0, -1).join(', ') + ' and ' + did[did.length - 1] : did[0];
+    const did = [...some(r.games.length, tr('1 game finished'), tr`${r.games.length} games finished`), ...some(r.draws, tr('1 light drawing sent'), tr`${r.draws} light drawings sent`), ...some(r.dances, tr('1 light drawing together'), tr`${r.dances} light drawings together`)];
+    const list = listed(did);
     const day = d => new Date(d).toDateString(), end = Date.now() + weekLeft();
-    const when = weekLeft() <= 0 ? 'has ended' : day(end) === day(Date.now()) ? 'ends today' : day(end) === day(Date.now() + 864e5) ? 'ends tomorrow' : 'ends in two days';
+    const when = weekLeft() <= 0 ? tr('Your free week has ended.') : day(end) === day(Date.now()) ? tr('Your free week ends today.') : day(end) === day(Date.now() + 864e5) ? tr('Your free week ends tomorrow.') : tr('Your free week ends in two days.');
     store.set('ft-recap-shown', '1'); tick('recap_shown');
-    buySeven(people.length === 1 && nameOf(people[0]) ? `Your week with ${nameOf(people[0])}` : 'Your first week', `${list}.\n\nYour free week ${when}. Playing stays free, with one free light drawing a day.`, 'Not now');
+    buySeven(people.length === 1 && nameOf(people[0]) ? tr`Your week with ${nameOf(people[0])}` : tr('Your first week'), `${list}.\n\n${when} ${tr('Playing stays free, with one free light drawing a day.')}`, tr('Not now'));
   }, 1500);
 }
 // Opening the app with ?preview=limit jumps to the end of the free week, to try this out
@@ -1172,11 +1207,11 @@ async function post(data) {
 let onYes = null;
 function ask(title, text, yes, withName, action) {
   $('ask-alt').hidden = true; $('ask-note').hidden = true; $('ask-no').onclick = () => { $('ask').hidden = true; };
-  $('ask-name').placeholder = 'Your name'; $('ask-name').autocomplete = 'given-name';
+  $('ask-name').placeholder = tr('Your name'); $('ask-name').autocomplete = 'given-name';
   $('ask-title').textContent = title; $('ask-text').textContent = text; $('ask-yes').textContent = yes;
-  $('ask-name').hidden = !withName; $('ask-no').hidden = !action; $('ask-no').textContent = 'Not now'; $('ask-yes').disabled = false;
-  $('ask-name').autocapitalize = 'words'; $('ask-name').type = 'text'; $('ask-name').inputMode = ''; $('ask-name').maxLength = 24; $('ask-name').ariaLabel = 'Your name';
-  onYes = action; $('ask').hidden = false; $('ask').classList.remove('soft');
+  $('ask-name').hidden = !withName; $('ask-no').hidden = !action; $('ask-no').textContent = tr('Not now'); $('ask-yes').disabled = false;
+  $('ask-name').autocapitalize = 'words'; $('ask-name').type = 'text'; $('ask-name').inputMode = ''; $('ask-name').maxLength = 24; $('ask-name').ariaLabel = tr('Your name');
+  onYes = action; $('ask-list').hidden = true; $('ask-yes').hidden = false; $('ask').hidden = false; $('ask').classList.remove('soft');
 }
 $('ask-yes').onclick = () => { if (onYes) onYes(); else $('ask').hidden = true; };
 $('ask-name').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (!$('ask-yes').disabled) $('ask-yes').click(); } };
@@ -1186,8 +1221,8 @@ if (window.visualViewport) {
   visualViewport.addEventListener('resize', fitAsk); visualViewport.addEventListener('scroll', fitAsk);
 }
 $('light').onclick = () => {
-  if (lamp) { giveLamp(); showReach(); say('Notifications are on', 3); return; }
-  askLamp('', '', '', () => { giveLamp(); showReach(); say('Notifications are on', 5.5); }, person && nameOf(person));
+  if (lamp) { giveLamp(); showReach(); say(tr('Notifications are on'), 3); return; }
+  askLamp('', '', '', () => { giveLamp(); showReach(); say(tr('Notifications are on'), 5.5); }, person && nameOf(person));
 };
 const canNotify = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
@@ -1195,8 +1230,8 @@ let afterLamp = null, skipLamp = null;
 // First your name, then why notifications matter, and only then the phone's own question
 function askLamp(title, text, yes, then, who, skip) {
   afterLamp = then; skipLamp = skip || null;
-  if (!canNotify()) return ask('First, add Seven to your phone’s home screen', apple ? 'In Safari, tap Share, then Add to Home Screen. Then open it from the new icon and try again. Your people and games come with you. This needs iOS 16.4 or later.'
-    : 'This browser can’t show notifications. Open the link in Chrome and try again.', 'OK', false, null);
+  if (!canNotify()) return ask(tr('First, add Seven to your phone’s home screen'), apple ? tr('In Safari, tap Share, then Add to Home Screen. Then open it from the new icon and try again. Your people and games come with you. This needs iOS 16.4 or later.')
+    : tr('This browser can’t show notifications. Open the link in Chrome and try again.'), 'OK', false, null);
   if (title) {
     $('ask-name').value = store.get('ft-name') || '';
     return ask(title, text, yes, true, () => {
@@ -1208,12 +1243,12 @@ function askLamp(title, text, yes, then, who, skip) {
   whyNotify(who);
 }
 function whyNotify(who) {
-  if (!store.get('ft-name')) return askLamp('What should they call you?', 'This is the name your people will see.', 'Next', afterLamp, who, skipLamp);
+  if (!store.get('ft-name')) return askLamp(tr('What should they call you?'), tr('This is the name your people will see.'), tr('Next'), afterLamp, who, skipLamp);
   if (Notification.permission === 'granted') return lightLamp();
-  if (Notification.permission === 'denied' && !skipLamp) return ask('Notifications are blocked', apple ? 'Open your phone’s Settings, then Notifications, find Seven and allow them. Then come back and try again.' : 'Press and hold the Seven icon, tap App info, then Notifications, and allow them. In the browser, tap the icon beside the web address, then Permissions. Then come back and try again.', 'OK', false, null);
-  ask(who ? `How will you hear from ${who}?` : 'How will you hear from your people?',
-    `With a soft tap, when it’s your go or they’ve drawn you something. Only ${hosting() ? 'people playing you' : 'your seven'} can send one. No adverts or automatic reminders, and you can turn them off whenever you like.`, 'Allow notifications', false, lightLamp);
-  $('note-who').textContent = `${who || 'Your person'}’s played`; $('ask-note').hidden = false;
+  if (Notification.permission === 'denied' && !skipLamp) return ask(tr('Notifications are blocked'), apple ? tr('Open your phone’s Settings, then Notifications, find Seven and allow them. Then come back and try again.') : tr('Press and hold the Seven icon, tap App info, then Notifications, and allow them. In the browser, tap the icon beside the web address, then Permissions. Then come back and try again.'), 'OK', false, null);
+  ask(who ? tr`How will you hear from ${who}?` : tr('How will you hear from your people?'),
+    hosting() ? tr('With a soft tap, when it’s your go or they’ve drawn you something. Only people playing you can send one. No adverts or automatic reminders, and you can turn them off whenever you like.') : tr('With a soft tap, when it’s your go or they’ve drawn you something. Only your seven can send one. No adverts or automatic reminders, and you can turn them off whenever you like.'), tr('Allow notifications'), false, lightLamp);
+  $('note-who').textContent = tr`${who || tr('Your person')}’s played`; $('ask-note').hidden = false;
   $('ask-no').onclick = () => { store.set('ft-lamp-no', String(Date.now())); $('ask').hidden = true; if (skipLamp) { const go = skipLamp; skipLamp = null; return go(); } showInstall(); };
 }
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -1222,7 +1257,7 @@ async function lightLamp() {
   try {
     if (await Notification.requestPermission() !== 'granted') {
       if (skipLamp) { const go = skipLamp; skipLamp = null; return go(); }
-      return ask('Notifications are off', 'Your phone is blocking them for this app. Turn them on in your phone’s settings, then try again.', 'OK', false, null);
+      return ask(tr('Notifications are off'), tr('Your phone is blocking them for this app. Turn them on in your phone’s settings, then try again.'), 'OK', false, null);
     }
     // Some phones never answer, so this gives up rather than leaving a dead button
     await Promise.race([newLamp(name), new Promise((_, no) => setTimeout(() => no(new Error('notifications took too long')), 12000))]);
@@ -1234,7 +1269,7 @@ async function lightLamp() {
   } catch (e) {
     console.warn(e);
     if (skipLamp) { const go = skipLamp; skipLamp = null; return go(); }   // whatever they were on their way to matters more
-    ask('That didn’t work', 'Your phone wouldn’t set up notifications just now. Check you’re online and try again.', 'OK', false, null);
+    ask(tr('That didn’t work'), tr('Your phone wouldn’t set up notifications just now. Check you’re online and try again.'), 'OK', false, null);
   }
 }
 /* ---------- Drawing for someone who isn't here ----------
@@ -1265,7 +1300,7 @@ let hello = null;   // it, until it's played
 function playHello() {
   if (paint(hello.c) !== null) theirColour = hello.c;
   playing = { ...playable(strokes(hello), 0.9), then: () => { hello = null; store.set('ft-hello-' + room, 'seen'); say(''); } };
-  say(`${shownName()} drew you something`); buzz([10, 60, 10]); showReach();
+  say(tr`${shownName()} drew you something`); buzz([10, 60, 10]); showReach();
 }
 // Done with the invite's drawing, sent or skipped: on to sending the link
 function helloDone() { dropDraw(); location.href = location.pathname; }
@@ -1277,7 +1312,7 @@ async function sendHello(o) {
   const a = o.forAll ? await gifting('/open/set', { code: h.code, token: h.token, hello: v }) : await boxed([{ k: helloKey(room), v }]);
   if (drawing !== o) return;
   o.sending = false;
-  if (!a || !(o.forAll ? a.state === 'ok' : a.kept.length)) return say('That didn’t send. Try again in a moment.', 5);
+  if (!a || !(o.forAll ? a.state === 'ok' : a.kept.length)) return say(tr('That didn’t send. Try again in a moment.'), 5);
   buzz([10, 60, 10]);
   if (!o.forAll) return helloDone();
   store.set('ft-host', JSON.stringify({ ...hosting(), hello: 1 })); forAllDone();
@@ -1323,11 +1358,11 @@ async function sendDraw() {
   const p = person, k = `touch:${p.room}:${me}`, a = await boxed([{ k, v: JSON.stringify({ c: myColour, s: o.all }) }]);
   if (drawing !== o) return;
   o.sending = false;
-  if (!a || !a.kept.includes(k)) return say('That didn’t send. Try again in a moment.', 5);
+  if (!a || !a.kept.includes(k)) return say(tr('That didn’t send. Try again in a moment.'), 5);
   const now = people.find(x => x.room === p.room) || p;
   now.left = Date.now(); save(); countUse('draw'); remember('draws');
   if (!tellThem(true)) notify(now, { touch: true });
-  buzz([10, 60, 10]); dropDraw(); agGoHome(); say(`Your light drawing is waiting for ${shownName()}`, 5);
+  buzz([10, 60, 10]); dropDraw(); agGoHome(); say(tr`Your light drawing is waiting for ${shownName()}`, 5);
 }
 // A drawing waiting for you plays itself before the board shows. It's deleted as it's handed over, so it only starts
 // when you're really looking: never in the background, over a message, or while you're drawing one yourself
@@ -1345,10 +1380,10 @@ async function feelTouch() {
   feeling = true; say('');
   const k = `touch:${roomKey}:${person.who}`, a = await boxed([], [], [k]);
   feeling = false;
-  if (!a || !a.took) { feelAt = Date.now() + 5000; return say(`${shownName()} drew you something, but it won’t load. Trying again…`); }
+  if (!a || !a.took) { feelAt = Date.now() + 5000; return say(tr`${shownName()} drew you something, but it won’t load. Trying again…`); }
   left.delete(roomKey);
   const d = read(a.took[k]), s = strokes(d);
-  if (!s.length) { say('It’s already gone', 5.5); return showReach(); }
+  if (!s.length) { say(tr('It’s already gone'), 5.5); return showReach(); }
   if (FINISH_ON) addToPiece(s, Number.isInteger(d.c) ? d.c : 0);
   if (paint(d.c) !== null) theirColour = d.c;
   playing = playable(s, 0.15);
@@ -1429,7 +1464,7 @@ function drawPiece() {
   const dim = clamp(left / 864e5, 0, 1), day = Math.min(PIECE_DAYS, Math.floor((now - piece.began) / 864e5) + 1);
   const el = $('piece-day');
   el.hidden = false;
-  if (el.textContent !== `Day ${day} of ${PIECE_DAYS}`) el.textContent = `Day ${day} of ${PIECE_DAYS}`;
+  if (el.textContent !== tr`Day ${day} of ${PIECE_DAYS}`) el.textContent = tr`Day ${day} of ${PIECE_DAYS}`;
   for (const m of pieceShown) { m.dim = dim; for (const p of m.pts) p.t = T; drawComet(m); }
 }
 // Putting a finger down while a piece is here starts carrying it on
@@ -1499,9 +1534,9 @@ function learnGo(r, d) {
 const goWords = r => {
   const g = goes.get(r), p = people.find(q => q.room === r);
   if (!g) return '';
-  if (g.is === 'over') return 'See who won';
-  if (g.is === 'theirs' && p && p.sub && !online.has(r) && nudgeDue(r, g.at)) return (g.days === 1 ? 'Last day' : 'Their go') + ' · Nudge';
-  return (g.is === 'mine' ? 'Your go' : 'Their go') + (g.days === 1 ? ' · last day' : '');
+  if (g.is === 'over') return tr('See who won');
+  if (g.is === 'theirs' && p && p.sub && !online.has(r) && nudgeDue(r, g.at)) return g.days === 1 ? tr('Last day · Nudge') : tr('Their go · Nudge');
+  return g.is === 'mine' ? g.days === 1 ? tr('Your go · last day') : tr('Your go') : g.days === 1 ? tr('Their go · last day') : tr('Their go');
 };
 // A nudge is offered a day after your go, and once a day at most
 const nudgeDue = (r, at) => Date.now() - (at || Date.now()) > 864e5 && Date.now() - Number(store.get('ft-nudge-' + r) || 0) > 864e5;
@@ -1535,7 +1570,7 @@ function agVanished() {
   if (!o) return;
   store.del('ft-board-' + room);
   const out = o.began + AG_MS <= Date.now();
-  agLost = out ? 'Your last board ran out after seven days' : 'Your last board was cleared';
+  agLost = out ? tr('Your last board ran out after seven days') : tr('Your last board was cleared');
   if (out && o.mine) tick('board_ran_out');
 }
 // Adds one to a daily total. Only the kind of thing that happened, never who or where
@@ -1619,7 +1654,7 @@ function agMissed() {
   if (!last || !last.began || store.get('ft-ended-' + room) === String(last.began)) return;
   store.set('ft-ended-' + room, String(last.began));
   const won = last.winner === me, p = last.points || {}, high = Math.max(p[0] || 0, p[1] || 0), low = Math.min(p[0] || 0, p[1] || 0);
-  agLastEnd = last.gaveUp ? `${won ? shownName() : 'You'} gave up the last one` : `${won ? 'You' : shownName()} won the last one, ${high}–${low}`;
+  agLastEnd = last.gaveUp ? won ? tr`${shownName()} gave up the last one` : tr('You gave up the last one') : won ? tr`You won the last one, ${high}–${low}` : tr`${shownName()} won the last one, ${high}–${low}`;
   if (won) agWon(last.began);
 }
 function agCheckWin() {
@@ -1636,7 +1671,7 @@ function agWon(began) {
   // The board says so quietly. Choosing whether to wear it waits for the first screen, so nothing covers the win or Play again
   if (fresh !== undefined) store.set('ft-praise', JSON.stringify([...(load('ft-praise') || []), { c: fresh, won: true }]));
 }
-const agPrize = began => { const c = /^c(\d)$/.exec(store.get('ft-won-' + began) || ''); return c ? `You’ve earned ${COLOURS[c[1]]}` : ''; };
+const agPrize = began => { const c = /^c(\d)$/.exec(store.get('ft-won-' + began) || ''); return c ? tr`You’ve earned ${tr(COLOURS[c[1]])}` : ''; };
 function earnNext(theirs) {
   const left = [...COLOURS.keys()].filter(n => !earned.includes(n)), fresh = left.find(n => n !== theirs) ?? left[0];   // theirs comes last
   if (fresh !== undefined) { earned.push(fresh); store.set('ft-unlocked', JSON.stringify(earned)); }
@@ -1661,8 +1696,8 @@ function praise() {
   if (paint(now.c) === null) return;
   agFireworks(now.c);
   justAsked();
-  ask(`You’ve earned ${COLOURS[now.c]}`, `${now.won ? 'You won' : `${now.name} joined`}, so a new colour is yours. ${earned.length < COLOURS.length ? `That’s ${earned.length} of your ${COLOURS.length}.` : 'That’s all seven.'}`, `Use ${COLOURS[now.c]}`, false, () => { $('ask').hidden = true; setColour(now.c); showHome(); });
-  $('ask-no').textContent = `Keep ${COLOURS[myColour]}`;
+  ask(tr`You’ve earned ${tr(COLOURS[now.c])}`, `${now.won ? tr('You won, so a new colour is yours.') : tr`${now.name} joined, so a new colour is yours.`} ${earned.length < COLOURS.length ? tr`That’s ${earned.length} of your ${COLOURS.length}.` : tr('That’s all seven.')}`, tr`Use ${tr(COLOURS[now.c])}`, false, () => { $('ask').hidden = true; setColour(now.c); showHome(); });
+  $('ask-no').textContent = tr`Keep ${tr(COLOURS[myColour])}`;
 }
 setInterval(praise, 1500);
 function agFireworks(c) {
@@ -1761,7 +1796,7 @@ function resultCard() {
   x.fillStyle = bg; x.fillRect(0, 0, S, S);
   x.textAlign = 'center'; x.textBaseline = 'middle';
   x.fillStyle = rgb(CREAM); x.font = '500 96px Jost, sans-serif';
-  x.fillText(`${won ? 'Won' : 'Lost'} ${p.mine} – ${p.theirs}`, S / 2, 112);
+  x.fillText(won ? tr`Won ${p.mine} – ${p.theirs}` : tr`Lost ${p.mine} – ${p.theirs}`, S / 2, 112);
   const side = 760, cell = side / AG_N, left = (S - side) / 2, top = 200;
   for (let j = 0; j < AG_N; j++) for (let i = 0; i < AG_N; i++) {
     const cx = left + (i + 0.5) * cell, cy = top + (j + 0.5) * cell, s = agAt(ag.stones, i, j);
@@ -1775,7 +1810,7 @@ function resultCard() {
     if (s.who === me) { x.fillStyle = rgb(rampAt(RAMPS[colour], 0.1)); x.fill(); } else { x.strokeStyle = rgb(rampAt(RAMPS[colour], 0.1)); x.lineWidth = 9; x.stroke(); }
   }
   x.fillStyle = rgb(CREAM, 0.75); x.font = '500 46px Jost, sans-serif';
-  x.fillText('Two lights, one shore', S / 2, 1010);
+  x.fillText(tr('Two lights, one shore'), S / 2, 1010);
   x.fillStyle = rgb(CREAM, 0.5); x.font = '400 36px Jost, sans-serif';
   x.fillText('feelseven.com', S / 2, 1055);
   return cv;
@@ -1785,10 +1820,10 @@ function shareResult() {
   if (!ag || ag.phase !== 'done' || bot) return;
   resultCard().toBlob(async blob => {
     const file = new File([blob], 'seven-result.png', { type: 'image/png' });
-    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: 'A game for two' }); return; } }
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: tr('A game for two') }); return; } }
     catch (e) { if (e.name === 'AbortError') return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 4000); say('Saved the picture', 3);
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000); say(tr('Saved the picture'), 3);
   }, 'image/png');
 }
 $('share-result').onclick = shareResult;
@@ -1958,8 +1993,8 @@ function agAct(next, passTurn, tell, home) {
   saveAg(ag).then(res => {
     if (res === 'ok') { if (!agTell) agNotify(tell); if (room) learnGo(room, ag); sendGame({ act: 'move' }); if (home && !together) return agGoHome(); return bot ? botGo() : firstLightDone(); }
     agTell = false; if (drawing) { if (!drawing.start && !canUse('draw')) $('ask').hidden = true; dropDraw(); }
-    if (res === 'stale') { say('They got there first. Your light wasn’t saved, so here’s the board as it is now.', 5); return loadAg(); }
-    ag = prev; agShowAll(); say('Couldn’t save that. Check your connection and try again.', 4);
+    if (res === 'stale') { say(tr('They got there first. Your light wasn’t saved, so here’s the board as it is now.'), 5); return loadAg(); }
+    ag = prev; agShowAll(); say(tr('Couldn’t save that. Check your connection and try again.'), 4);
   });
 }
 // True while a board is on screen
@@ -1971,12 +2006,12 @@ function agPrompt() {
   if (drawing || seeking || !ag) el.classList.remove('mine');
   if (drawing) {
     el.hidden = !!drawing.start;
-    const words = drawing.forAll ? 'Draw something for everyone who joins' : `Draw something ${drawing.back ? 'back ' : ''}for ${shownName()}`;
-    const small = drawing.hello || drawing.forAll ? 'They’ll see it when they join. You have seven seconds, from when you touch' : 'You have seven seconds, from when you touch';
+    const words = drawing.forAll ? tr('Draw something for everyone who joins') : drawing.back ? tr`Draw something back for ${shownName()}` : tr`Draw something for ${shownName()}`;
+    const small = drawing.hello || drawing.forAll ? tr('They’ll see it when they join. You have seven seconds, from when you touch') : tr('You have seven seconds, from when you touch');
     if (el.textContent !== words + small) { el.textContent = words; const d = document.createElement('div'); d.className = 'days'; d.textContent = small; el.append(d); }
     return;
   }
-  const note = seeking ? ['Setting up a practice game…', 'Played by Seven'] : null;
+  const note = seeking ? [tr('Setting up a practice game…'), tr('Played by Seven')] : null;
   if (note) {
     el.hidden = false;
     if (el.textContent !== note.join('')) { el.textContent = note[0]; const d = document.createElement('div'); d.className = 'days'; d.textContent = note[1]; el.append(d); }
@@ -1989,24 +2024,25 @@ function agPrompt() {
   if (el.hidden = !boardOn()) return;
   // Whose move it is, with the score and days left under it
   const who = shownName(), mine = agMyTurn();
-  const left = agDue() - agDraft.length, p = agScore(agView()), score = bot ? `You ${p.mine} – ${p.theirs} ${who}` : `You ${p.mine} · ${who} ${p.theirs}`;
+  const left = agDue() - agDraft.length, p = agScore(agView()), score = bot ? tr`You ${p.mine} – ${p.theirs} ${who}` : tr`You ${p.mine} · ${who} ${p.theirs}`;
   let small;
-  if (ag.phase === 'done') small = ag.gaveUp === me ? `You gave up. ${who} wins` : ag.gaveUp ? `${who} gave up. You win` : ag.winner === me ? 'You won' : `${who} won`;
-  else small = !mine ? bot ? `${who} is thinking…` : !ag.stones.length ? `${who} goes first this time` : `Waiting for ${who}’s go` : 'Your go';
+  if (ag.phase === 'done') small = ag.gaveUp === me ? tr`You gave up. ${who} wins` : ag.gaveUp ? tr`${who} gave up. You win` : ag.winner === me ? tr('You won') : tr`${who} won`;
+  else small = !mine ? bot ? tr`${who} is thinking…` : !ag.stones.length ? tr`${who} goes first this time` : tr`Waiting for ${who}’s go` : tr('Your go');
   const yourGo = mine && ag.phase !== 'done';   // the headline says whose move it is, in large type
-  const goLine = yourGo && left ? `${left} ${left === 1 ? 'light' : 'lights'} to place${agDraft.length ? ' left' : ''}` : '';
-  const days = Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5)), time = bot ? '' : `${days} ${days === 1 ? 'day' : 'days'} left`;   // no clock against the computer
-  const won = bot ? null : agTally(), games = won && (won[me] || won[agOther()]) ? `Games won · You ${won[me]} · ${who} ${won[agOther()] || 0}` : '';
+  const goLine = yourGo && left ? agDraft.length ? left === 1 ? tr('1 light to place left') : tr`${left} lights to place left` : left === 1 ? tr('1 light to place') : tr`${left} lights to place` : '';
+  const days = Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5)), time = bot ? '' : days === 1 ? tr('1 day left') : tr`${days} days left`;   // no clock against the computer
+  const won = bot ? null : agTally(), games = won && (won[me] || won[agOther()]) ? tr`Games won · You ${won[me]} · ${who} ${won[agOther()] || 0}` : '';
   // While you're setting up an invite there's no score yet, so it says where these lights are going instead
   const setUp = !bot && ag.phase !== 'done' && inviteSetUp(), to = setUp && invitedName().length <= 12 ? invitedName() : '';   // a long name wouldn't fit a small phone
-  if (setUp) small = !mine ? 'Ready to send' : !left ? 'Happy with that?' : agDraft.length ? `${left} more ${left === 1 ? 'light' : 'lights'}` : `Place your first ${left} lights`;
-  const lines = setUp ? [mine && left ? `They’ll be sent ${to ? `to ${to} ` : ''}with your invite` : `${mine ? 'Tap ✓, then send' : 'Now send'} ${to ? `${to} ` : ''}your invite`]
-    : ag.phase === 'done' ? endLines(score, games) : !ag.stones.length && games ? [goLine, games] : [goLine || (yourGo ? 'Happy with that?' : ''), [score, time].filter(Boolean).join(' · ')];
+  if (setUp) small = !mine ? tr('Ready to send') : !left ? tr('Happy with that?') : agDraft.length ? (left === 1 ? tr('1 more light') : tr`${left} more lights`) : tr`Place your first ${left} lights`;
+  const lines = setUp ? [mine && left ? to ? tr`They’ll be sent to ${to} with your invite` : tr('They’ll be sent with your invite')
+      : mine ? to ? tr`Tap ✓, then send ${to} your invite` : tr('Tap ✓, then send your invite') : to ? tr`Now send ${to} your invite` : tr('Now send your invite')]
+    : ag.phase === 'done' ? endLines(score, games) : !ag.stones.length && games ? [goLine, games] : [goLine || (yourGo ? tr('Happy with that?') : ''), [score, time].filter(Boolean).join(' · ')];
   const beside = wordsBeside();
-  if (!beside && h <= 700 && yourGo && !setUp && ag.stones.length) lines.splice(0, 2, `${goLine || 'Happy with that?'} · ${score}`);   // a short phone has room for one line above the board
+  if (!beside && h <= 700 && yourGo && !setUp && ag.stones.length) lines.splice(0, 2, `${goLine || tr('Happy with that?')} · ${score}`);   // a short phone has room for one line above the board
   if (agLastEnd && ag.phase !== 'done' && !setUp) lines.push(agLastEnd);
   el.classList.toggle('mine', yourGo && !setUp); el.classList.toggle('over', ag.phase === 'done');
-  if (beside) return agBeside(el, small, setUp ? lines : ag.phase === 'done' ? lines.filter(l => l !== score && l !== games) : [goLine || (yourGo ? 'Happy with that?' : ''), agLastEnd],
+  if (beside) return agBeside(el, small, setUp ? lines : ag.phase === 'done' ? lines.filter(l => l !== score && l !== games) : [goLine || (yourGo ? tr('Happy with that?') : ''), agLastEnd],
     setUp ? null : { mine: p.mine, theirs: p.theirs, who, under: [ag.phase === 'done' ? '' : time, games] });
   if (!el.querySelector('.words') && el.textContent === small + lines.join('')) return;   // checked every second, so only touch it when something changed
   el.textContent = small;
@@ -2023,7 +2059,7 @@ function agBeside(el, head, lines, points) {
   for (const l of lines.filter(Boolean)) add(words, 'days', l);
   if (points) {
     const tally = add(next, 'tally', '');
-    for (const [n, name] of [[points.mine, 'You'], [points.theirs, points.who]]) { const row = add(tally, 'points', ''), b = document.createElement('b'); b.textContent = n; row.append(b, ' ' + name); }
+    for (const [n, name] of [[points.mine, tr('You')], [points.theirs, points.who]]) { const row = add(tally, 'points', ''), b = document.createElement('b'); b.textContent = n; row.append(b, ' ' + name); }
     for (const l of points.under.filter(Boolean)) add(tally, 'days', l);
   }
   if (el.innerHTML !== next.innerHTML) el.replaceChildren(...next.childNodes);
@@ -2063,9 +2099,9 @@ async function sendNudge() {
   // If a drawing of yours is still waiting for them, the nudge says so
   const k = `touch:${person.room}:${me}`, a = await boxed([], [k]);
   const state = await notify(person, { game: 'nudge', ...(a && a.got[k] ? { touch: true } : {}) });
-  if (state === 'sent') { tick('nudge_sent'); return say(`${shownName()} will know you’re waiting`, 4); }
-  if (state === 'off') return say(`${shownName()}’s notifications are off just now`, 5);
-  store.del('ft-nudge-' + room); agShowAll(); say('That didn’t go through. Try again in a moment.', 5);
+  if (state === 'sent') { tick('nudge_sent'); return say(tr`${shownName()} will know you’re waiting`, 4); }
+  if (state === 'off') return say(tr`${shownName()}’s notifications are off just now`, 5);
+  store.del('ft-nudge-' + room); agShowAll(); say(tr('That didn’t go through. Try again in a moment.'), 5);
 }
 function agShowAll() {
   if (!$('stars')) return;
@@ -2073,7 +2109,7 @@ function agShowAll() {
   // A new board can start once the last one has finished or nothing is open
   const on = boardOn(), over = on && ag.phase === 'done';   // a finished board always offers another
   $('stars').hidden = !agLoaded || idle || agHome || !!drawing || !!playing || !!seeking || waiting() || (over ? false : together ? agPlaying : !!ag && ag.phase !== 'done');
-  $('stars').textContent = over ? 'Play again' : 'Play'; $('stars').classList.toggle('again', over || together);
+  $('stars').textContent = over ? tr('Play again') : tr('Play'); $('stars').classList.toggle('again', over || together);
   $('nudge').hidden = !canNudge();
   $('help').hidden = idle || agHome || !on;
   $('skip').hidden = !drawing || (!!drawing.start && !drawing.preview); $('skip').classList.toggle('low', !!drawing && drawing.preview);
@@ -2084,7 +2120,7 @@ function agShowAll() {
   // Dance is offered whenever you're both on the board. It steps aside while a go is waiting to be confirmed
   // and whenever they have Seven open somewhere else, to ask them over
   $('dance').hidden = !(together ? agPlaying && !agHome : canAsk()) || !$('confirm').hidden || inviteSetUp();
-  $('dance-text').textContent = !asking ? '' : over || shownName().length > 12 ? (asking.yes ? 'Coming…' : 'Asking…') : asking.yes ? `${shownName()}’s coming…` : `Asking ${shownName()}…`; $('dance').disabled = !!asking; $('dance').classList.toggle('asking', !!asking);
+  $('dance-text').textContent = !asking ? '' : over || shownName().length > 12 ? (asking.yes ? tr('Coming…') : tr('Asking…')) : asking.yes ? tr`${shownName()}’s coming…` : tr`Asking ${shownName()}…`; $('dance').disabled = !!asking; $('dance').classList.toggle('asking', !!asking);
   { const q = RAMPS[agTheirs(theirColour)], s = $('dance').style; s.setProperty('--t1', q[1].join()); s.setProperty('--t2', q[2].join()); }
   $('reachbar').classList.toggle('pair', over && !$('dance').hidden);
   $('reachbar').classList.toggle('lift', together && !on && !$('stars').hidden);
@@ -2113,8 +2149,8 @@ async function loadAg() {
   agLoaded = true;
   if (agHome) return syncGoes();   // you went home while it was loading
   if (!a) {   // keep what's on screen rather than clearing it. With nothing to show, keep trying, less and less often
-    if (ag) return say('Can’t reach the board right now', 3);
-    say('Your board won’t load just now. Trying again…');
+    if (ag) return say(tr('Can’t reach the board right now'), 3);
+    say(tr('Your board won’t load just now. Trying again…'));
     clearTimeout(agRetry); agTries++;
     agRetry = setTimeout(() => { if (room && !ag && !agHome) loadAg(); }, Math.min(30, 3 * agTries) * 1000);
     return;
@@ -2131,7 +2167,7 @@ async function loadAg() {
   // Tapping someone with no game going starts one. A finished game you've already seen the end of counts as none, if it said Start game
   else if (params.has('go') && !went) {
     went = true;
-    if (!ag) { agVanished(); const why = agLost; startBoard(); if (why) say(`${why}. Here’s a new one.`, 4); }
+    if (!ag) { agVanished(); const why = agLost; startBoard(); if (why) say(tr`${why}. Here’s a new one.`, 4); }
     else if (params.get('go') === 'start' && ag.phase === 'done' && store.get('ft-ended-' + room) === String(ag.began)) startBoard();
   }
   if (ag) agLost = ''; else agVanished();
@@ -2149,9 +2185,9 @@ async function loadAg() {
 function onGame(m) {
   if (!GAMES_ON || m.g !== 'outshine') return;
   const is = /^is/.test(m.act), mode = m.act.replace(/^is/, '');   // 'is' only tells someone who's just arrived
-  if (mode === 'dance') { if (is && agMode) return; if (!is && agPlaying) say(`${shownName()} wants to dance`, 4); return agGo('dance'); }
+  if (mode === 'dance') { if (is && agMode) return; if (!is && agPlaying) say(tr`${shownName()} wants to dance`, 4); return agGo('dance'); }
   if (mode === 'play' && !(is && agMode)) agGo('play');
-  if (m.act === 'again') { agGo('play'); say(`${shownName()} wants another. You go first.`, 5); }
+  if (m.act === 'again') { agGo('play'); say(tr`${shownName()} wants another. You go first.`, 5); }
   loadAg();
 }
 // Boards with someone else end after seven days, whether or not anyone has moved
@@ -2160,19 +2196,19 @@ setInterval(() => { if (ag && !bot && Date.now() >= ag.began + AG_MS) { ag = nul
    the game's own rules, and near the end you take a star yourself. It draws a pretend board, so nothing here touches a real game.
    A step's plays are [seconds in, who, x, y]. */
 const LESSON = [
-  { title: 'Fill the middle row first', text: 'Take turns placing lights: two on the very first go, then three each. Once the row is full, play anywhere.', middle: true, breathe: true,
+  { title: tr('Fill the middle row first'), text: tr('Take turns placing lights: two on the very first go, then three each. Once the row is full, play anywhere.'), middle: true, breathe: true,
     plays: [[1, 1, 2, 3], [1.8, 1, 3, 3], [3, 0, 4, 3], [3.4, 0, 5, 3], [3.8, 0, 6, 3], [5.2, 1, 1, 3], [6, 1, 0, 3], [7.4, 1, 2, 1]] },
-  { title: 'Turn their lights into yours', text: 'Put two of yours beside a light on its own and it joins you. Up, down, left and right count. Diagonals don’t.', from: [[0, 3, 3]],
+  { title: tr('Turn their lights into yours'), text: tr('Put two of yours beside a light on its own and it joins you. Up, down, left and right count. Diagonals don’t.'), from: [[0, 3, 3]],
     plays: [[1.1, 1, 2, 3], [2.5, 1, 3, 2]] },
-  { title: 'Lights look after each other', text: 'If their light has a friend beside it, two of yours aren’t enough. You need three.', from: [[0, 3, 3], [0, 4, 3]],
+  { title: tr('Lights look after each other'), text: tr('If their light has a friend beside it, two of yours aren’t enough. You need three.'), from: [[0, 3, 3], [0, 4, 3]],
     plays: [[1, 1, 2, 3], [2, 1, 3, 2], [3.8, 1, 3, 4]] },
-  { title: 'Stars are worth three', text: 'Every other square is worth one. Take their star and the points come to you, but they can take it back.', stars: true, from: [[0, 5, 4], [1, 4, 4]],
+  { title: tr('Stars are worth three'), text: tr('Every other square is worth one. Take their star and the points come to you, but they can take it back.'), stars: true, from: [[0, 5, 4], [1, 4, 4]],
     plays: [[1.1, 1, 2, 2], [3, 1, 5, 5]] },
-  { title: 'Now you try', text: 'They have a star, and you’ve one light beside it. Tap a square next to theirs to take it.', stars: true, from: [[0, 5, 4], [1, 4, 4]], plays: [], taps: true },
-  { title: 'The most points wins', text: `It ends when the board is full. Whoever goes second starts two ahead, to keep it fair. ${bot ? 'There’s no clock' : 'You have seven days'}, so take your time.`, stars: true, full: true, plays: [] },
+  { title: tr('Now you try'), text: tr('They have a star, and you’ve one light beside it. Tap a square next to theirs to take it.'), stars: true, from: [[0, 5, 4], [1, 4, 4]], plays: [], taps: true },
+  { title: tr('The most points wins'), text: bot ? tr('It ends when the board is full. Whoever goes second starts two ahead, to keep it fair. There’s no clock, so take your time.') : tr('It ends when the board is full. Whoever goes second starts two ahead, to keep it fair. You have seven days, so take your time.'), stars: true, full: true, plays: [] },
 ];
 // The first time, just enough to have a go. The ? on the board has the rest
-const LESSON_FIRST = [LESSON[0], LESSON[1], { ...LESSON[3], text: 'Every other square is worth one, and the most points wins. Tap ? on the board for the finer points.' }];
+const LESSON_FIRST = [LESSON[0], LESSON[1], { ...LESSON[3], text: tr('Every other square is worth one, and the most points wins. Tap ? on the board for the finer points.') }];
 let steps = LESSON;
 const LESSON_STARS = ['2,2', '5,1', '0,1', '5,4', '1,5', '3,6', '6,6'];
 const LESSON_END = ['1111000', '1110000', '1111001', '1111011', '0111111', '0011110', '0011100'];
@@ -2181,7 +2217,7 @@ function startLesson(first) {
   steps = first === true ? LESSON_FIRST : LESSON;
   $('lesson-dots').replaceChildren(...steps.map((st, i) => {
     const b = document.createElement('button');
-    b.setAttribute('aria-label', `Step ${i + 1}: ${st.title}`); b.onclick = () => lessonStep(i);
+    b.setAttribute('aria-label', tr`Step ${i + 1}: ${st.title}`); b.onclick = () => lessonStep(i);
     return b;
   }));
   lesson = { vis: 0, gone: [] }; agDrag = null;
@@ -2196,7 +2232,7 @@ function lessonStep(i) {
   lessonBegin();
   lessonWords(st.title, st.text);
   [...$('lesson-dots').children].forEach((d, k) => { d.classList.toggle('on', k === i); if (k === i) d.setAttribute('aria-current', 'step'); else d.removeAttribute('aria-current'); });
-  $('lesson-next').textContent = i === steps.length - 1 ? 'Got it' : 'Next';
+  $('lesson-next').textContent = i === steps.length - 1 ? tr('Got it') : tr('Next');
   $('lesson-skip').hidden = i === steps.length - 1;
 }
 function lessonWords(title, text) { $('lesson-title').textContent = title; $('lesson-text').textContent = text; }
@@ -2247,9 +2283,9 @@ $('lesson').addEventListener('click', e => {
   if (!lesson || !steps[lesson.i].taps || lesson.tapped || e.target.closest('button')) return;
   const q = agSquareAt(e.clientX, e.clientY);
   if (!q || agAt(lesson.ag.stones, q.x, q.y)) return;
-  if (Math.abs(q.x - 5) + Math.abs(q.y - 4) !== 1) return lessonWords('Not quite', 'Pick a square touching their light: above it, below it, or to its right.');
+  if (Math.abs(q.x - 5) + Math.abs(q.y - 4) !== 1) return lessonWords(tr('Not quite'), tr('Pick a square touching their light: above it, below it, or to its right.'));
   lesson.tapped = q; lessonLay(1, q.x, q.y); buzz([10, 60, 10]);
-  lessonWords('You took it', 'That’s three points to you. A light you turn can help turn the next one too, so one good go can spread.');
+  lessonWords(tr('You took it'), tr('That’s three points to you. A light you turn can help turn the next one too, so one good go can spread.'));
 });
 // It shows itself once on each phone, when you're about to play for the first time
 function agFirstHelp() {
@@ -2260,7 +2296,7 @@ function agFirstHelp() {
    first finished game, and whether to keep your Seven safe, after your second. One visit gets one question, colours and notifications included */
 // The host you're waiting for, if you've had your go and there's nobody else to play yet
 const busyHost = () => taken() === 1 && !invites.length ? people.find(p => p.host && goes.has(p.room) && goes.get(p.room).is === 'theirs') : null;
-const placesLeft = () => { const n = PLACES - taken(); return `${n} ${n === 1 ? 'place' : 'places'} left`; };
+const placesLeft = () => { const n = PLACES - taken(); return n === 1 ? tr('1 place left') : tr`${n} places left`; };
 function gameOver() {
   if (bot || !ag || ag.gaveUp) return;
   const had = load('ft-finished') || [];
@@ -2276,18 +2312,18 @@ function askLater() {
   const host = busyHost();
   if (host && !store.get('ft-asked-next') && taken() < PLACES) {
     store.set('ft-asked-next', '1'); justAsked(); tick('next_asked');
-    return ask('Play a friend while you wait', `${nameOf(host)} is playing lots of people, so their go could take a while. Seven is best with the people closest to you, and you have ${placesLeft()}. Playing is free, for you and for them.`,
-      'Invite someone', false, () => { tick('next_yes'); $('ask').hidden = true; addSomeone(); });
+    return ask(tr('Play a friend while you wait'), [tr`${nameOf(host)} is playing lots of people, so their go could take a while.`, PLACES - taken() === 1 ? tr('Seven is best with the people closest to you, and you have 1 place left.') : tr`Seven is best with the people closest to you, and you have ${PLACES - taken()} places left.`, tr('Playing is free, for you and for them.')].join(' '),
+      tr('Invite someone'), false, () => { tick('next_yes'); $('ask').hidden = true; addSomeone(); });
   }
   if ((alone ? store.get('ft-bot-done') : games) && !hosting() && !store.get('ft-asked-next') && taken() < PLACES) {
     store.set('ft-asked-next', '1'); justAsked(); tick('next_asked');
-    return ask(alone ? 'Now play someone you know' : 'Who would you play next?',
-      `${alone ? 'That was practice. It’s better with your own people. ' : ''}Seven is for you and the six people closest to you.${taken() ? ` You have ${placesLeft()}.` : ''} Playing is free, for you and for them.`,
-      'Invite someone', false, () => { tick('next_yes'); $('ask').hidden = true; addSomeone(); });
+    return ask(alone ? tr('Now play someone you know') : tr('Who would you play next?'),
+      [alone && tr('That was practice. It’s better with your own people.'), tr('Seven is for you and the six people closest to you.'), taken() && (PLACES - taken() === 1 ? tr('You have 1 place left.') : tr`You have ${PLACES - taken()} places left.`), tr('Playing is free, for you and for them.')].filter(Boolean).join(' '),
+      tr('Invite someone'), false, () => { tick('next_yes'); $('ask').hidden = true; addSomeone(); });
   }
   if (KEEP_ON && games > 1 && people.length && !store.get('ft-keep') && !store.get('ft-asked-keep')) {
     store.set('ft-asked-keep', '1'); justAsked(); tick('keep_asked');
-    ask('Keep your Seven safe?', 'You’ve got people, games and colours here now. Add your email so you don’t lose them.', 'Keep it safe', false, () => askEmail());
+    ask(tr('Keep your Seven safe?'), tr('You’ve got people, games and colours here now. Add your email so you don’t lose them.'), tr('Keep it safe'), false, () => askEmail());
   }
 }
 setInterval(askLater, 1000);
@@ -2319,8 +2355,8 @@ function startBoard(found) {
       else if (together) sendGame({ act: 'play' });   // they come to the board with you and see it's yours to open
       return;
     }
-    if (res === 'stale') { say('There’s already a board going. Here it is.', 4); return loadAg(); }
-    ag = was; agShowAll(); say('Couldn’t start the board. Check your connection and try again.', 4);
+    if (res === 'stale') { say(tr('There’s already a board going. Here it is.'), 4); return loadAg(); }
+    ag = was; agShowAll(); say(tr('Couldn’t start the board. Check your connection and try again.'), 4);
   });
   agShowAll();
 }
@@ -2376,7 +2412,7 @@ function agUp(e) {
   agDrag = null;
   if (!ag || !agMyTurn()) return;
   if (ag.phase === 'place') {
-    if (d.moved) return say('Tap an empty square to place a light', 2);
+    if (d.moved) return say(tr('Tap an empty square to place a light'), 2);
     const sq = agSquareAt(e.clientX, e.clientY);
     if (!sq) return;
     // Tapping a light you've just laid out takes it back
@@ -2386,9 +2422,9 @@ function agUp(e) {
       agDraft = [];
       for (const q of rest) if (agOpen(agView()).some(o => o.x === q.x && o.y === q.y)) agDraft.push(q);
     }
-    else if (agAt(ag.stones, sq.x, sq.y)) return say('Pick an empty square', 2);
-    else if (agDraft.length >= agDue()) return say('That’s all your lights. Tap one to take it back.', 3);
-    else if (!agOpen(agView()).some(o => o.x === sq.x && o.y === sq.y)) return say('Fill the middle row first', 2.5);
+    else if (agAt(ag.stones, sq.x, sq.y)) return say(tr('Pick an empty square'), 2);
+    else if (agDraft.length >= agDue()) return say(tr('That’s all your lights. Tap one to take it back.'), 3);
+    else if (!agOpen(agView()).some(o => o.x === sq.x && o.y === sq.y)) return say(tr('Fill the middle row first'), 2.5);
     else { agDraft = [...agDraft, sq]; buzz(8); }
     agShowAll();
     return;
@@ -2411,13 +2447,13 @@ $('confirm').onclick = confirmMove;
 $('help').onclick = startLesson;
 $('retire').onclick = () => {
   if (!ag) return;
-  if (bot) return ask('Give up this board?', `${shownName()} wins this one, and the board is cleared.`, 'Give up', false, () => { botLevel(false); store.del('ft-bot'); location.href = location.pathname; });
+  if (bot) return ask(tr('Give up this board?'), tr`${shownName()} wins this one, and the board is cleared.`, tr('Give up'), false, () => { botLevel(false); store.del('ft-bot'); location.href = location.pathname; });
   // Once you've both had a go, giving up hands them the win. Before that there's nothing to win, so it's just cleared
-  if (ag.stones.length > AG_OPENING) return ask('Give up this board?', `${shownName()} wins this one.`, 'Give up', false, () => {
+  if (ag.stones.length > AG_OPENING) return ask(tr('Give up this board?'), tr`${shownName()} wins this one.`, tr('Give up'), false, () => {
     $('ask').hidden = true; agDrag = null; agDraft = []; tick('board_given_up');
     agAct({ phase: 'done', winner: agOther() || 'them', gaveUp: me, shape: null }, false, 'gaveup');
   });
-  ask('Clear this board?', 'You haven’t both had a go yet, so nobody wins. Either of you can start a new one.', 'Clear it', false, () => {
+  ask(tr('Clear this board?'), tr('You haven’t both had a go yet, so nobody wins. Either of you can start a new one.'), tr('Clear it'), false, () => {
     $('ask').hidden = true;
     agDrag = null; agDraft = [];
     boxed([], [], [agKey()]); store.del('ft-board-' + room);
@@ -2439,7 +2475,7 @@ function seekStar(then) {
     seeking = null;
     for (const k of [...comets.keys()]) if (k.startsWith('Rseek')) release(k);
     bloom(w / 2, h * 0.47, 40, 170, o.colour); buzz(8);
-    then(); say(`${shownName()} is here`, 3);
+    then(); say(tr`${shownName()} is here`, 3);
   }, o.for * 1000);
 }
 // A few lights drift by, each in its own time, until one turns towards you and settles
@@ -2682,7 +2718,7 @@ async function newLamp(name) {
   store.set('ft-lamp', JSON.stringify(lamp)); store.del('ft-brought'); store.del('ft-crowd-at'); lookOut(); syncCards();
 }
 // Your lamp comes on once, when you first set it up, and then stays on
-const lampTap = () => { if (!lamp) askLamp('', '', '', () => say('Notifications are on', 3), people[0] && nameOf(people[0])); };
+const lampTap = () => { if (!lamp) askLamp('', '', '', () => say(tr('Notifications are on'), 3), people[0] && nameOf(people[0])); };
 
 /* ---------- Invites ----------
    The link carries your name and lamp, after the # so it never reaches the server.
@@ -2692,25 +2728,25 @@ const freshCode = () => Array.from(crypto.getRandomValues(new Uint8Array(13)), b
 
 function addSomeone(earn) {
   earn = earn === true && earned.length < COLOURS.length;   // it's also a tap handler, which passes an event
-  if (taken() >= PLACES) return say('All your places are taken', 5.5);
+  if (taken() >= PLACES) return say(tr('All your places are taken'), 5.5);
   if (!myName()) {
-    ask('What should they call you?', 'This is the name your people will see.', 'Next', true, () => {
+    ask(tr('What should they call you?'), tr('This is the name your people will see.'), tr('Next'), true, () => {
       const name = $('ask-name').value.trim();
       if (!name) return $('ask-name').focus();
       store.set('ft-name', name); addSomeone(earn);
     });
     return;
   }
-  ask(earn ? 'Invite someone, earn a colour' : 'Who would you like to play?', earn ? 'When they join, your next colour unlocks. Who’s it for? Only you see the name.' : 'Only you see this, so you know whose light is whose.', 'Next', true, () => {
+  ask(earn ? tr('Invite someone, earn a colour') : tr('Who would you like to play?'), earn ? tr('When they join, your next colour unlocks. Who’s it for? Only you see the name.') : tr('Only you see this, so you know whose light is whose.'), tr('Next'), true, () => {
     const name = $('ask-name').value.trim();
     if (name) makeInvite(name); else $('ask-name').focus();
   });
-  $('ask-name').value = ''; $('ask-name').placeholder = 'Their name'; $('ask-name').autocomplete = 'off';
+  $('ask-name').value = ''; $('ask-name').placeholder = tr('Their name'); $('ask-name').autocomplete = 'off';
 }
 async function makeInvite(name) {
   const at = Date.now(), code = freshCode(), roomCode = freshCode();
-  const payload = pack([1, myName(), me, code, at, ...(lamp ? [lamp.sub.endpoint, lamp.sub.p256dh, lamp.sub.auth, lamp.key] : ['', '', '', '']), myColour, roomCode]);
-  $('ask-yes').disabled = true; $('ask-yes').textContent = 'Making it…';
+  const payload = pack([1, myName(), me, code, at, ...(lamp ? [lamp.sub.endpoint, lamp.sub.p256dh, lamp.sub.auth, lamp.key] : ['', '', '', '']), myColour, roomCode, ...(LANG === 'en' ? [] : ['', LANG])]);   // the preview in a chat is in your language
+  $('ask-yes').disabled = true; $('ask-yes').textContent = tr('Making it…');
   // A short link if the server can make one, otherwise a long one that carries everything itself
   let link = location.origin + location.pathname + '#i=' + payload, short;
   try {
@@ -2728,7 +2764,7 @@ async function makeInvite(name) {
 // Straight after your first invite is the moment notifications make sense: there's someone to hear from
 function thenNotify(inv) {
   if (lamp || !canNotify() || recently('ft-lamp-no', 7)) return;
-  askLamp('', '', '', () => say('Notifications are on', 3), inv.name);
+  askLamp('', '', '', () => say(tr('Notifications are on'), 3), inv.name);
 }
 // The other side of it: once you've had a go and you're waiting for theirs, there's something to hear about. Asked once
 function afterGo() {
@@ -2736,19 +2772,19 @@ function afterGo() {
   const p = people.find(p => goes.has(p.room) && goes.get(p.room).is === 'theirs');
   if (!p) return;
   store.set('ft-lamp-asked', '1'); justAsked();
-  askLamp('', '', '', () => say('Notifications are on', 3), p.open ? '' : nameOf(p));
+  askLamp('', '', '', () => say(tr('Notifications are on'), 3), p.open ? '' : nameOf(p));
 }
 setInterval(afterGo, 1500);
 function offer(inv) {
-  ask(inv.name ? `Ready to send to ${inv.name}` : 'Ready to send', 'You’ve had your first go. This link is just for them, and it works for ' + (inviteDays(inv) > 1 ? `${inviteDays(inv)} days` : 'one more day') + `. When they join, their light appears here${earned.length < COLOURS.length ? ' and you earn a new colour' : ''}.`, navigator.share ? 'Send it' : 'Copy the link', false, async () => {
+  ask(inv.name ? tr`Ready to send to ${inv.name}` : tr('Ready to send'), `${inviteDays(inv) > 1 ? tr`You’ve had your first go. This link is just for them, and it works for ${inviteDays(inv)} days.` : tr('You’ve had your first go. This link is just for them, and it works for one more day.')} ${earned.length < COLOURS.length ? tr('When they join, their light appears here and you earn a new colour.') : tr('When they join, their light appears here.')}`, navigator.share ? tr('Send it') : tr('Copy the link'), false, async () => {
     try {
-      if (navigator.share) await navigator.share({ text: inv.room ? 'I’ve gone first, so it’s your go. Playing is free.' : 'Come and play Seven with me.', url: inv.link });
-      else { await navigator.clipboard.writeText(inv.link); say('Link copied', 3); }
+      if (navigator.share) await navigator.share({ text: inv.room ? tr('I’ve gone first, so it’s your go. Playing is free.') : tr('Come and play Seven with me.'), url: inv.link });
+      else { await navigator.clipboard.writeText(inv.link); say(tr('Link copied'), 3); }
       openStep('invited'); $('ask').hidden = true; thenNotify(inv);
-    } catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(inv.link); openStep('invited'); $('ask').hidden = true; say('Link copied', 3); thenNotify(inv); } catch (e2) { say('Couldn’t copy the link', 3); } } }
+    } catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(inv.link); openStep('invited'); $('ask').hidden = true; say(tr('Link copied'), 3); thenNotify(inv); } catch (e2) { say(tr('Couldn’t copy the link'), 3); } } }
   });
-  $('ask-no').textContent = 'Later'; $('ask-no').onclick = () => { $('ask').hidden = true; thenNotify(inv); };
-  $('ask-alt').textContent = 'Cancel invite'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => remove({ i: inv });
+  $('ask-no').textContent = tr('Later'); $('ask-no').onclick = () => { $('ask').hidden = true; thenNotify(inv); };
+  $('ask-alt').textContent = tr('Cancel invite'); $('ask-alt').hidden = false; $('ask-alt').onclick = () => remove({ i: inv });
 }
 
 const endInvite = i => { if (i && i.short) fetch('invite/done', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: i.short }), keepalive: true }).catch(() => {}); };
@@ -2756,20 +2792,20 @@ function openInvite() {
   const [, name, who, code, at, endpoint, p256dh, auth, key, tint, roomCode, open] = invite;
   theirColour = paint(tint) === null ? 1 : tint;
   const away = (title, text) => ask(title, text, 'OK', false, () => { location.href = location.pathname; });
-  if (who === me) return away('This is your own invite', open ? 'Anyone who opens it gets their own game with you.' : 'Send it to the person you want in your seven.');
-  if (!open && Date.now() - at > WEEK) return away('This invite has run out', `Ask ${name} to send you a new one.`);
-  if (people.some(p => p.who === who)) return away(`You and ${name} are already connected`, 'Find them on your first screen.');
-  if (taken() >= PLACES) return away('All your places are taken', `Remove someone first, then open ${name}’s invite again.`);
-  const hello = `${name} wants to play`;
+  if (who === me) return away(tr('This is your own invite'), open ? tr('Anyone who opens it gets their own game with you.') : tr('Send it to the person you want in your seven.'));
+  if (!open && Date.now() - at > WEEK) return away(tr('This invite has run out'), tr`Ask ${name} to send you a new one.`);
+  if (people.some(p => p.who === who)) return away(tr`You and ${name} are already connected`, tr('Find them on your first screen.'));
+  if (taken() >= PLACES) return away(tr('All your places are taken'), tr`Remove someone first, then open ${name}’s invite again.`);
+  const hello = tr`${name} wants to play`;
   // An open link: everyone who opens it gets their own board with the host, whose first lights are already down, so they can play straight away
   const acceptOpen = async fresh => {
     const a = await gifting('/open/join', { code, device, v: JSON.stringify({ name: myName(), room: fresh, who: me, colour: myColour }) });
     if (a.state === 'closed' || a.state === 'full') {
-      ask(`${name} can’t take any more games`, 'You can still play Seven. Start a game with someone you’re close to, or practise first.', 'Invite someone', false, () => { location.replace(location.pathname + '#new'); location.reload(); });
-      $('ask-no').textContent = 'Not now'; $('ask-no').onclick = () => { location.href = location.pathname; };
+      ask(tr`${name} can’t take any more games`, tr('You can still play Seven. Start a game with someone you’re close to, or practise first.'), tr('Invite someone'), false, () => { location.replace(location.pathname + '#new'); location.reload(); });
+      $('ask-no').textContent = tr('Not now'); $('ask-no').onclick = () => { location.href = location.pathname; };
       return;
     }
-    if (a.state !== 'in') return ask('That didn’t go through', a.trouble === 429 ? 'Lots of people are joining from where you are. Give it a few minutes, then try again.' : 'Check you’re online, then try again.', 'Try again', false, () => location.reload());
+    if (a.state !== 'in') return ask(tr('That didn’t go through'), a.trouble === 429 ? tr('Lots of people are joining from where you are. Give it a few minutes, then try again.') : tr('Check you’re online, then try again.'), tr('Try again'), false, () => location.reload());
     const got = await boxed([], [`lamp:${code}`]), l = got && read(got.got[`lamp:${code}`]), card = l && goodSub(l.sub) && l.key ? { sub: l.sub, key: l.key } : {};
     keepHello(a.room, a.hello);
     people.push({ name, room: a.room, who, colour: paint(tint), host: 1, ...card }); if (lamp) given[a.room] = who;
@@ -2779,7 +2815,7 @@ function openInvite() {
   };
   const accept = async () => {
       let joinRoom = roomCode || freshCode();
-      $('ask-yes').disabled = true; $('ask-yes').textContent = 'Opening…';
+      $('ask-yes').disabled = true; $('ask-yes').textContent = tr('Opening…');
       if (open) return acceptOpen(joinRoom);
       const yes = { code, name: myName(), room: joinRoom, colour: myColour, who: me, sub: lamp ? lamp.sub : undefined, key: lamp ? lamp.key : undefined };
       // Leave the answer where their app will find it, then try to tell them with a notification
@@ -2789,11 +2825,11 @@ function openInvite() {
       // Tried again after the first yes got there but its answer didn't come back: it's still yours
       const said = left && !left.kept.length ? await boxed([], [`join:${code}`]) : null, before = said && read(said.got[`join:${code}`]);
       if (before && before.who === me) joinRoom = before.room;
-      else if (left && !left.kept.length) return away('This invite has already been used', `Ask ${name} to send you a new one.`);
+      else if (left && !left.kept.length) return away(tr('This invite has already been used'), tr`Ask ${name} to send you a new one.`);
       const state = card.sub ? await post({ card, name: myName(), room: joinRoom, join: yes }) : 'none';
       if (state !== 'sent' && !left) {
-        return state === 'off' ? away(`${name}’s invite no longer works`, `Ask ${name} to send you a new one.`)
-          : ask('That didn’t go through', 'Check you’re online, then try again.', 'Try again', false, () => location.reload());
+        return state === 'off' ? away(tr`${name}’s invite no longer works`, tr`Ask ${name} to send you a new one.`)
+          : ask(tr('That didn’t go through'), tr('Check you’re online, then try again.'), tr('Try again'), false, () => location.reload());
       }
       { const k = helloKey(joinRoom), a = await boxed([], [], [k]); if (a) keepHello(joinRoom, a.took[k]); }
       const p = { name, room: joinRoom, who, colour: paint(tint), ...card };
@@ -2802,8 +2838,8 @@ function openInvite() {
       const opened = load('ft-used'); store.set('ft-used', JSON.stringify([...(Array.isArray(opened) ? opened : []), code])); save();   // for part of 28 December, something else was kept here
       location.href = location.pathname + (state === 'sent' ? '?new&room=' : '?new=later&room=') + joinRoom;
     };
-    const words = open || roomCode ? 'They’ve gone first, so it’s your go.\nPlaying is free.' : 'Say yes, and you’ll stay connected.\nPlaying is free.';
-    const label = open || roomCode ? 'Take your go' : 'Yes';
+    const words = (open || roomCode ? tr('They’ve gone first, so it’s your go.') : tr('Say yes, and you’ll stay connected.')) + '\n' + tr('Playing is free.');
+    const label = open || roomCode ? tr('Take your go') : tr('Yes');
     // Only a name stands between them and their go. Notifications can wait until there's something to hear about (see afterGo)
     const named = !!myName();
     ask(hello, words, label, !named, () => {
@@ -2843,10 +2879,10 @@ async function collect() {
     if (!j || !j.who || !j.room || !invites.some(i => i.code === j.code)) continue;
     const sent = invites.find(i => i.code === j.code); endInvite(sent);
     invites = invites.filter(i => i.code !== j.code);
-    const p = { name: String(j.name || sent.name || 'Someone').slice(0, 24), room: String(j.room), who: j.who, sub: goodSub(j.sub) ? j.sub : undefined, key: j.key, colour: paint(j.colour) };
+    const p = { name: String(j.name || sent.name || tr('Someone')).slice(0, 24), room: String(j.room), who: j.who, sub: goodSub(j.sub) ? j.sub : undefined, key: j.key, colour: paint(j.colour) };
     people = people.filter(x => x.who !== p.who); people.push(p); given[p.room] = p.who; save(); earnByInvite(p);
     if (p.room === roomKey) person = p;
-    say(`You and ${p.name} are connected`, 5.5); any = true;
+    say(tr`You and ${p.name} are connected`, 5.5); any = true;
   }
   showReach(); showHome();
   if (any) syncCards();
@@ -2859,7 +2895,7 @@ async function runOut() {
     if (!a || !a.kept.includes(k) && a.got[k] !== 'cancelled') continue;   // no signal, or they said yes this very moment: next time round sorts it out
     invites = invites.filter(x => x.code !== i.code); endInvite(i); save(); showHome();
     if (i.room) boxed([], [], [boardKey(i.room)]);
-    if (atHome) say(i.name ? `${i.name} didn’t join, so their place is free again` : 'An invite ran out, so that place is free again', 5.5);
+    if (atHome) say(i.name ? tr`${i.name} didn’t join, so their place is free again` : tr('An invite ran out, so that place is free again'), 5.5);
   }
 }
 // While you're waiting for an answer, look for it now and then
@@ -2873,7 +2909,7 @@ function glow(n, state) {
   if (!state) return `radial-gradient(circle, ${c(2, 0.65)} 0 7%, ${c(3, 0.45)} 22%, rgba(57,44,35,.45) 45%, rgba(57,44,35,0) 70%)`;
   return `radial-gradient(circle, ${c(0, 1)} 0 10%, ${c(1, 1)} 19%, ${c(2, 0.62)} 37%, ${c(3, 0.27)} 56%, ${c(4, 0)} 71%)`;
 }
-const stateOf = p => left.has(p.room) ? 'Drew you something' : online.has(p.room) ? (canStart(p.room) ? 'Here · start game' : goWords(p.room) ? 'Here · ' + goWords(p.room).toLowerCase() : 'Here now') : goWords(p.room) || (canStart(p.room) ? 'Start game' : '');
+const stateOf = p => left.has(p.room) ? tr('Drew you something') : online.has(p.room) ? (canStart(p.room) ? tr('Here · start game') : goWords(p.room) ? tr`Here · ${goWords(p.room).replace(/^./, c => c.toLowerCase())}` : tr('Here now')) : goWords(p.room) || (canStart(p.room) ? tr('Start game') : '');
 const boardLink = p => location.pathname + (canStart(p.room) && !left.has(p.room) ? '?go=start' : '?go') + '&room=' + encodeURIComponent(p.room);
 function showHome() {
   startWeek();
@@ -2883,13 +2919,13 @@ function showHome() {
   if (!atHome) return;
   $('fs').style.display = settled() ? 'none' : '';
   drawCrowd();
-  const list = [...people.filter(p => !p.open).map(p => ({ p, text: nameOf(p) || 'Someone', small: stateOf(p),
+  const list = [...people.filter(p => !p.open).map(p => ({ p, text: nameOf(p) || tr('Someone'), small: stateOf(p),
     cls: (online.has(p.room) ? 'here' : 'idle') + (left.has(p.room) ? ' left' : goes.has(p.room) && goes.get(p.room).is !== 'theirs' ? ' go' : '') })),
-    ...invites.map(i => ({ i, text: i.name || 'Invited', small: inviteDays(i) > 2 ? 'Not joined yet' : inviteDays(i) === 2 ? '2 days left to join' : 'Last day to join', cls: 'dim' }))];
-  if (list.length < PLACES) list.push({ text: 'Someone new', small: busyHost() ? 'Play while you wait' : placesLeft(), cls: 'add' });
+    ...invites.map(i => ({ i, text: i.name || tr('Invited'), small: inviteDays(i) > 2 ? tr('Not joined yet') : inviteDays(i) === 2 ? tr('2 days left to join') : tr('Last day to join'), cls: 'dim' }))];
+  if (list.length < PLACES) list.push({ text: tr('Someone new'), small: busyHost() ? tr('Play while you wait') : placesLeft(), cls: 'add' });
   // You sit in the middle, with your people around you
   const n = list.length, rx = n < 3 ? 0 : Math.min(w * 0.36, 180), ry = n < 3 ? Math.min(h * 0.24, 190) : Math.min(h * 0.285, 240), midY = h * 0.47;
-  list.push({ me: true, text: myName() || 'You', small: lamp ? '' : 'Notifications off', cls: 'me' + (lamp ? ' on' : '') + (lamp && together ? ' here' : '') });
+  list.push({ me: true, text: myName() || tr('You'), small: lamp ? '' : tr('Notifications off'), cls: 'me' + (lamp ? ' on' : '') + (lamp && together ? ' here' : '') });
   spots.clear(); seekable.length = 0;
   const corner = $('bot').getBoundingClientRect();
   if (corner.width) spots.set('Rbot', { x: corner.left + corner.width / 2, y: corner.top + corner.height / 2 });
@@ -2934,17 +2970,17 @@ function showHome() {
 // Tapping someone's light opens your board. Holding it is for changing it, or letting go
 function about(o) {
   if (o.i) {
-    ask(o.i.name ? `Waiting for ${o.i.name}` : 'Waiting for them', `They haven’t joined yet. ${inviteDays(o.i) > 1 ? `The link works for ${inviteDays(o.i)} more days` : 'This is the link’s last day'}, then their place opens up.`, 'Send it again', false, () => offer(o.i));
+    ask(o.i.name ? tr`Waiting for ${o.i.name}` : tr('Waiting for them'), inviteDays(o.i) > 1 ? tr`They haven’t joined yet. The link works for ${inviteDays(o.i)} more days, then their place opens up.` : tr('They haven’t joined yet. This is the link’s last day, then their place opens up.'), tr('Send it again'), false, () => offer(o.i));
   } else {
-    ask(o.text, 'What you call them. Only you see this.', 'Save', true, () => {
+    ask(o.text, tr('What you call them. Only you see this.'), tr('Save'), true, () => {
       const v = $('ask-name').value.trim();
       if (v && v !== nameOf(o.p)) { o.p.called = v; save(); }
       $('ask').hidden = true; showHome();
     });
-    $('ask-name').placeholder = 'Their name'; $('ask-name').autocomplete = 'off'; $('ask-name').value = nameOf(o.p);
+    $('ask-name').placeholder = tr('Their name'); $('ask-name').autocomplete = 'off'; $('ask-name').value = nameOf(o.p);
   }
-  $('ask-alt').textContent = o.p ? 'Remove' : 'Cancel invite'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => remove(o);
-  $('ask-no').textContent = 'Close';
+  $('ask-alt').textContent = o.p ? tr('Remove') : tr('Cancel invite'); $('ask-alt').hidden = false; $('ask-alt').onclick = () => remove(o);
+  $('ask-no').textContent = tr('Close');
 }
 // Taking someone off your list ends any board you're playing, so they aren't left waiting for a go that never comes. They see that you gave up
 async function endBoardWith(p) {
@@ -2969,8 +3005,8 @@ function remove(o) {
     if (o.i && o.i.code) boxed([{ k: `join:${o.i.code}`, v: 'cancelled', once: true }]).then(a => { if (o.i.room && a && a.kept.length) boxed([], [], [boardKey(o.i.room), helloKey(o.i.room)]); });   // unless they've just said yes
     if (o.i && o.i.code) box('joins', 'readwrite', s => s.put({ code: o.i.code }, o.i.code)).catch(() => {});
   };
-  if (o.p) ask(`Remove ${o.text}?`, `You won’t be able to play each other${o.p.open ? '' : ', and their place opens up'}. They won’t be told, but if you’re mid-game, they win it.`, 'Remove', false, gone);
-  else { ask('Cancel this invite?', `The link will stop working${o.i.room ? ', and your first go is cleared' : ''}.`, 'Cancel invite', false, gone); $('ask-no').textContent = 'Keep it'; }
+  if (o.p) ask(tr`Remove ${o.text}?`, `${o.p.open ? tr('You won’t be able to play each other.') : tr('You won’t be able to play each other, and their place opens up.')} ${tr('They won’t be told, but if you’re mid-game, they win it.')}`, tr('Remove'), false, gone);
+  else { ask(tr('Cancel this invite?'), o.i.room ? tr('The link will stop working, and your first go is cleared.') : tr('The link will stop working.'), tr('Cancel invite'), false, gone); $('ask-no').textContent = tr('Keep it'); }
 }
 
 /* ---------- Playing lots of people ----------
@@ -2980,16 +3016,16 @@ function remove(o) {
 let crowdBusy = false;
 async function becomeHost(key) {
   if (hosting()) return openCrowd();
-  if (!myName()) return ask('What should they call you?', 'This is the name everyone will see.', 'Next', true, () => {
+  if (!myName()) return ask(tr('What should they call you?'), tr('This is the name everyone will see.'), tr('Next'), true, () => {
     const name = $('ask-name').value.trim();
     if (!name) return $('ask-name').focus();
     store.set('ft-name', name); becomeHost(key);
   });
-  ask('Play lots of people', 'You’ll get one link to share anywhere. Everyone who opens it starts their own game with you, up to 500 people. Your six places stay as they are.\n\nThe games live on this device, so do this where you’ll play.', 'Make my link', false, async () => {
-    $('ask-yes').disabled = true; $('ask-yes').textContent = 'Making it…';
+  ask(tr('Play lots of people'), tr('You’ll get one link to share anywhere. Everyone who opens it starts their own game with you, up to 500 people. Your six places stay as they are.\n\nThe games live on this device, so do this where you’ll play.'), tr('Make my link'), false, async () => {
+    $('ask-yes').disabled = true; $('ask-yes').textContent = tr('Making it…');
     const code = freshCode(), token = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
-    const a = await gifting('/open/make', { key, code, token, payload: pack([1, myName(), me, code, Date.now(), '', '', '', '', myColour, '', 1]) });
-    if (!a.short) return ask('That didn’t work', a.trouble === 403 ? 'Open the link on your stats page again, then try once more.' : 'Check you’re online, then try again.', 'Try again', false, () => becomeHost(key));
+    const a = await gifting('/open/make', { key, code, token, payload: pack([1, myName(), me, code, Date.now(), '', '', '', '', myColour, '', 1, LANG]) });
+    if (!a.short) return ask(tr('That didn’t work'), a.trouble === 403 ? tr('Open the link on your stats page again, then try once more.') : tr('Check you’re online, then try again.'), tr('Try again'), false, () => becomeHost(key));
     store.set('ft-host', JSON.stringify({ code, token, short: a.short, after: 0 }));
     $('ask').hidden = true; syncCards(); showHome(); openCrowd();
   });
@@ -3007,7 +3043,7 @@ async function collectOpen() {
         const j = read(v);
         h.after = Math.max(h.after, n);
         if (!j || !j.who || j.who === me || !/^[0-9A-F]{26}$/.test(j.room) || gone.has(j.room) || people.some(p => p.room === j.room || p.who === j.who)) continue;
-        const p = { name: String(j.name || 'Someone').slice(0, 24), room: j.room, who: j.who, colour: paint(j.colour), open: 1, n };
+        const p = { name: String(j.name || tr('Someone')).slice(0, 24), room: j.room, who: j.who, colour: paint(j.colour), open: 1, n };
         people.push(p); given[p.room] = p.who; fresh.push(p);
         if (p.room === roomKey) { person = p; if (p.colour !== null) theirColour = p.colour; }
       }
@@ -3017,7 +3053,7 @@ async function collectOpen() {
   } finally { crowdBusy = false; }
   if (!fresh.length) return;
   save(); showReach(); showHome();
-  if (atHome) { say(fresh.length === 1 ? `${fresh[0].name} joined` : `${fresh.length} people joined`, 4); syncGoes(true); } else syncCards();
+  if (atHome) { say(fresh.length === 1 ? tr`${fresh[0].name} joined` : tr`${fresh.length} people joined`, 4); syncGoes(true); } else syncCards();
 }
 function dropFromCrowd(p) { const h = hosting(); if (h) gifting('/open/set', { code: h.code, token: h.token, gone: p.n }); }
 // Whoever's waited longest comes first, then finished games, then anyone who's here
@@ -3030,15 +3066,15 @@ function drawCrowd() {
   $('crowd-open').hidden = !h || !atHome;
   if (!h) return;
   const list = crowdOrder(), due = list.filter(o => o.rank === 0).length, all = list.length;
-  $('crowd-open').textContent = due ? `${due} waiting for your go` : all ? `${all} ${all === 1 ? 'person' : 'people'} playing you` : 'Share your link';
+  $('crowd-open').textContent = due ? tr`${due} waiting for your go` : all ? all === 1 ? tr('1 person playing you') : tr`${all} people playing you` : tr('Share your link');
   $('crowd-open').classList.toggle('due', !!due);
   if ($('crowd').hidden) return;
-  $('crowd-title').textContent = due ? `${due} waiting for your go` : all ? 'Nobody’s waiting for you' : 'Nobody’s joined yet';
-  $('crowd-text').textContent = `${all ? `${all} ${all === 1 ? 'person has' : 'people have'} joined. ` : ''}${h.closed ? 'Your link isn’t letting anyone new in.' : 'Anyone who opens your link gets their own game with you.'}`;
-  $('crowd-next').hidden = !due; if (due) { $('crowd-next').textContent = `Play ${nameOf(list[0].p)}`; $('crowd-next').onclick = () => { location.href = boardLink(list[0].p); }; }
+  $('crowd-title').textContent = due ? tr`${due} waiting for your go` : all ? tr('Nobody’s waiting for you') : tr('Nobody’s joined yet');
+  $('crowd-text').textContent = `${all ? (all === 1 ? tr('1 person has joined.') : tr`${all} people have joined.`) + ' ' : ''}${h.closed ? tr('Your link isn’t letting anyone new in.') : tr('Anyone who opens your link gets their own game with you.')}`;
+  $('crowd-next').hidden = !due; if (due) { $('crowd-next').textContent = tr`Play ${nameOf(list[0].p)}`; $('crowd-next').onclick = () => { location.href = boardLink(list[0].p); }; }
   $('crowd-share').hidden = !!h.closed; $('crowd-share').classList.toggle('primary', !due);
-  $('crowd-draw').hidden = !!h.closed; $('crowd-draw').textContent = h.hello ? 'Change your light drawing' : 'Add a light drawing';
-  $('crowd-stop').textContent = h.closed ? 'Let new people join' : 'Stop new people joining';
+  $('crowd-draw').hidden = !!h.closed; $('crowd-draw').textContent = h.hello ? tr('Change your light drawing') : tr('Add a light drawing');
+  $('crowd-stop').textContent = h.closed ? tr('Let new people join') : tr('Stop new people joining');
   // Your goes come first, then anything new to see, then everyone else
   $('crowd-find').hidden = all < 8;
   const want = all < 8 ? '' : plain($('crowd-find').value), found = want ? list.filter(({ p }) => plain(p.name).includes(want) || plain(p.called).includes(want)) : list;
@@ -3054,7 +3090,7 @@ function drawCrowd() {
     b.onclick = () => { if (!held) location.href = boardLink(p); };
     return b;
   };
-  $('crowd-list').replaceChildren(...[['Your go', 0, 0], ['New for you', 1, 2], ['Everyone else', 3, 5]].flatMap(([words, from, to]) => {
+  $('crowd-list').replaceChildren(...[[tr('Your go'), 0, 0], [tr('New for you'), 1, 2], [tr('Everyone else'), 3, 5]].flatMap(([words, from, to]) => {
     const some = found.filter(o => o.rank >= from && o.rank <= to), head = document.createElement('h2');
     head.textContent = `${words} · ${some.length}`; head.className = from ? '' : 'due';
     return some.length ? [head, ...some.map(row)] : [];
@@ -3066,29 +3102,29 @@ function openCrowd() { if (!hosting()) return; $('crowd').hidden = false; drawCr
 $('crowd-open').onclick = openCrowd;
 $('crowd-draw').onclick = () => {
   if (!hosting().hello) return drawForAll();
-  ask('Your light drawing', 'Everyone who joins sees it once, before their first go.', 'Draw a new one', false, () => { $('ask').hidden = true; drawForAll(); });
-  $('ask-alt').textContent = 'Take it off'; $('ask-alt').hidden = false; $('ask-no').textContent = 'Close';
+  ask(tr('Your light drawing'), tr('Everyone who joins sees it once, before their first go.'), tr('Draw a new one'), false, () => { $('ask').hidden = true; drawForAll(); });
+  $('ask-alt').textContent = tr('Take it off'); $('ask-alt').hidden = false; $('ask-no').textContent = tr('Close');
   $('ask-alt').onclick = async () => {
     const h = hosting(), a = await gifting('/open/set', { code: h.code, token: h.token, hello: '' });
-    if (a.state !== 'ok') return say('That didn’t work. Try again in a moment.', 4);
+    if (a.state !== 'ok') return say(tr('That didn’t work. Try again in a moment.'), 4);
     $('ask').hidden = true; store.set('ft-host', JSON.stringify({ ...hosting(), hello: 0 })); drawCrowd();
   };
 };
 $('crowd-done').onclick = () => { $('crowd-find').value = ''; $('crowd').hidden = true; showHome(); };
 $('crowd-share').onclick = async () => {
-  const url = `${location.origin}/i/${hosting().short}`, copy = async () => { try { await navigator.clipboard.writeText(url); say('Link copied', 3); } catch (e) { ask('Your link', url, 'Done', false, null); } };
+  const url = `${location.origin}/i/${hosting().short}`, copy = async () => { try { await navigator.clipboard.writeText(url); say(tr('Link copied'), 3); } catch (e) { ask(tr('Your link'), url, tr('Done'), false, null); } };
   if (!navigator.share) return copy();
-  try { await navigator.share({ text: 'Come and play me at Seven. Playing is free.', url }); } catch (e) { if (e.name !== 'AbortError') copy(); }
+  try { await navigator.share({ text: tr('Come and play me at Seven. Playing is free.'), url }); } catch (e) { if (e.name !== 'AbortError') copy(); }
 };
 $('crowd-stop').onclick = () => {
   const h = hosting(), closed = !h.closed, go = async () => {
     $('ask').hidden = true;
     const a = await gifting('/open/set', { code: h.code, token: h.token, closed });
-    if (a.state !== 'ok') return say('That didn’t work. Try again in a moment.', 4);
+    if (a.state !== 'ok') return say(tr('That didn’t work. Try again in a moment.'), 4);
     store.set('ft-host', JSON.stringify({ ...hosting(), closed })); drawCrowd();
   };
   if (!closed) return go();
-  ask('Stop new people joining?', 'Your link stops letting anyone new in. Games you’ve already got carry on, and you can open it again.', 'Stop', false, go);
+  ask(tr('Stop new people joining?'), tr('Your link stops letting anyone new in. Games you’ve already got carry on, and you can open it again.'), tr('Stop'), false, go);
 };
 
 /* ---------- You: name, colour, lamp and plan ---------- */
@@ -3100,27 +3136,27 @@ function drawMe() {
   $('me-light').style.background = glow(myColour, !!lamp);
   $('me-colours').replaceChildren(...COLOURS.map((name, n) => {
     const b = document.createElement('button'), i = document.createElement('i');
-    if (!earned.includes(n)) { b.className = n === COLOURS.findIndex((c, k) => !earned.includes(k)) && taken() < PLACES ? 'locked next' : 'locked'; b.setAttribute('aria-label', 'A colour to earn'); b.append(i); b.disabled = taken() >= PLACES; b.onclick = unlockNext; return b; }
-    b.setAttribute('aria-label', name); b.setAttribute('aria-pressed', n === myColour); i.style.background = `radial-gradient(circle at 50% 45%, rgb(${RAMPS[n][1]}), rgb(${RAMPS[n][2]}) 62%, rgb(${RAMPS[n][3]}))`;
+    if (!earned.includes(n)) { b.className = n === COLOURS.findIndex((c, k) => !earned.includes(k)) && taken() < PLACES ? 'locked next' : 'locked'; b.setAttribute('aria-label', tr('A colour to earn')); b.append(i); b.disabled = taken() >= PLACES; b.onclick = unlockNext; return b; }
+    b.setAttribute('aria-label', tr(name)); b.setAttribute('aria-pressed', n === myColour); i.style.background = `radial-gradient(circle at 50% 45%, rgb(${RAMPS[n][1]}), rgb(${RAMPS[n][2]}) 62%, rgb(${RAMPS[n][3]}))`;
     b.append(i); b.onclick = () => { setColour(n); buzz(8); showHome(); drawMe(); };
     return b;
   }));
   const more = earned.length < COLOURS.length, room4 = taken() < PLACES;
-  $('me-earn').textContent = !more ? 'You’ve earned all seven.' : `${earned.length} of ${COLOURS.length}. ${room4 ? 'A friend joining earns one. So does a win.' : 'Win a game to earn the next.'}`;
+  $('me-earn').textContent = !more ? tr('You’ve earned all seven.') : `${tr`${earned.length} of ${COLOURS.length}.`} ${room4 ? tr('A friend joining earns one. So does a win.') : tr('Win a game to earn the next.')}`;
   $('me-unlock').hidden = !more || !room4;
   const paid = isPaid(), days = Math.ceil(weekLeft() / 864e5), [b, small] = $('me-plan').querySelectorAll('b, small');
-  b.textContent = paid ? 'Seven, for good' : days > 0 ? 'A free week of light drawing' : 'One free light drawing a day';
-  small.textContent = paid ? 'Draw as much as you like.' : (!store.get('ft-week') ? 'Draw as much as you like for 7 days, from when your first friend joins.' : days > 0 ? `Draw as much as you like for ${days} more ${days === 1 ? 'day' : 'days'}.`
-    : 'Draw as much as you like with Seven for two.') + ' Playing is always free.';
+  b.textContent = paid ? tr('Seven, for good') : days > 0 ? tr('A free week of light drawing') : tr('One free light drawing a day');
+  small.textContent = paid ? tr('Draw as much as you like.') : (!store.get('ft-week') ? tr('Draw as much as you like for 7 days, from when your first friend joins.') : days > 0 ? days === 1 ? tr('Draw as much as you like for 1 more day.') : tr`Draw as much as you like for ${days} more days.`
+    : tr('Draw as much as you like with Seven for two.')) + ' ' + tr('Playing is always free.');
   $('me-gift').hidden = $('go-gift').hidden = paid; $('me-give').hidden = !paid;
-  $('me-give').textContent = (load('ft-gifts') || []).length || store.get('ft-gift-owed') ? 'Your gifts' : 'Give it to someone';
+  $('me-give').textContent = (load('ft-gifts') || []).length || store.get('ft-gift-owed') ? tr('Your gifts') : tr('Give it to someone');
   drawKeep();
-  $('me-pay').hidden = paid; $('me-pay').textContent = `Seven for two: $${PRICE}`;
+  $('me-pay').hidden = paid; $('me-pay').textContent = tr`Seven for two: $${PRICE}`;
 }
 $('me-name').onchange = () => { const v = $('me-name').value.trim(); if (!v) { $('me-name').value = myName(); return; } store.set('ft-name', v); if (lamp) { lamp.name = v; store.set('ft-lamp', JSON.stringify(lamp)); } lookOut(); showHome(); };
 $('me-name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
 $('me-unlock').onclick = unlockNext;
-$('me-pay').onclick = () => buySeven('Seven, for good', '', 'Not now', drawMe);
+$('me-pay').onclick = () => buySeven(tr('Seven, for good'), '', tr('Not now'), drawMe);
 /* ---------- Gifts: Seven for someone else, as a code they type in ---------- */
 const spaced = code => code.slice(0, 5) + '-' + code.slice(5);
 async function gifting(path, body) {
@@ -3132,45 +3168,57 @@ async function give() {
   // A gift that couldn't be made when you paid is made now
   for (let owed = Number(store.get('ft-gift-owed')) || 0; owed > 0; owed--) {
     const { code } = await gifting('/gift', {});
-    if (!code) { if (!(load('ft-gifts') || []).length) return ask('Your gift', 'It isn’t ready yet. Try again in a moment.', 'Close', false, null); break; }
+    if (!code) { if (!(load('ft-gifts') || []).length) return ask(tr('Your gift'), tr('It isn’t ready yet. Try again in a moment.'), tr('Close'), false, null); break; }
     store.set('ft-gifts', JSON.stringify([...(load('ft-gifts') || []), code]));
     if (owed > 1) store.set('ft-gift-owed', String(owed - 1)); else store.del('ft-gift-owed');
   }
   const mine = load('ft-gifts') || [], sent = load('ft-gifts-sent') || [], next = mine.find(c => !sent.includes(c));
   if (!mine.length) return buyMore();
-  ask(mine.length > 1 ? 'Your gifts' : 'Your gift', `${mine.map(c => spaced(c) + (sent.includes(c) ? ' (sent)' : '')).join('\n')}\n\nEach code gives one person Seven, for good.`, next ? navigator.share ? 'Send one' : 'Copy one' : 'Send the last one again', false, () => sendGift(next || mine[mine.length - 1]));
-  $('ask-alt').textContent = 'Give more'; $('ask-alt').hidden = false; $('ask-alt').onclick = buyMore; $('ask-no').textContent = 'Close';
+  ask(mine.length > 1 ? tr('Your gifts') : tr('Your gift'), `${mine.map(c => spaced(c) + (sent.includes(c) ? ' ' + tr('(sent)') : '')).join('\n')}\n\n${tr('Each code gives one person Seven, for good.')}`, next ? navigator.share ? tr('Send one') : tr('Copy one') : tr('Send the last one again'), false, () => sendGift(next || mine[mine.length - 1]));
+  $('ask-alt').textContent = tr('Give more'); $('ask-alt').hidden = false; $('ask-alt').onclick = buyMore; $('ask-no').textContent = tr('Close');
 }
-const buyMore = () => buySeven('Seven for two more people', 'You’ll get two codes. Each one gives someone unlimited light drawing, for good.', 'Not now');
+const buyMore = () => buySeven(tr('Seven for two more people'), tr('You’ll get two codes. Each one gives someone unlimited light drawing, for good.'), tr('Not now'));
 async function sendGift(code) {
   const gone = () => { store.set('ft-gifts-sent', JSON.stringify([...new Set([...(load('ft-gifts-sent') || []), code])])); $('ask').hidden = true; if (!$('me').hidden) drawMe(); };
-  const text = `I’ve given you Seven, for good. Your code is ${spaced(code)}. Tap “I have a gift code” when you open it, or in your profile if you’re already there.`, url = location.origin + '/';
-  const copy = async () => { try { await navigator.clipboard.writeText(`${text} ${url}`); gone(); say('Copied, ready to send', 3); } catch (e) { say('Couldn’t copy it', 3); } };
+  const text = tr`I’ve given you Seven, for good. Your code is ${spaced(code)}. Tap “I have a gift code” when you open it, or in your profile if you’re already there.`, url = location.origin + '/';
+  const copy = async () => { try { await navigator.clipboard.writeText(`${text} ${url}`); gone(); say(tr('Copied, ready to send'), 3); } catch (e) { say(tr('Couldn’t copy it'), 3); } };
   if (!navigator.share) return copy();
   try { await navigator.share({ text, url }); gone(); } catch (e) { if (e.name !== 'AbortError') copy(); }
 }
 function openGift(then, cancel) {
-  ask('Someone gave you Seven', 'Type the code they sent you.', 'Open it', true, async () => {
+  ask(tr('Someone gave you Seven'), tr('Type the code they sent you.'), tr('Open it'), true, async () => {
     const code = $('ask-name').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!code) return $('ask-name').focus();
-    if (code.length !== 10) { $('ask-text').textContent = 'A gift code has ten letters and numbers.'; return; }
-    $('ask-yes').disabled = true; $('ask-text').textContent = 'Opening…';
+    if (code.length !== 10) { $('ask-text').textContent = tr('A gift code has ten letters and numbers.'); return; }
+    $('ask-yes').disabled = true; $('ask-text').textContent = tr('Opening…');
     const got = await gifting('/gift/use', { code, device });
     $('ask-yes').disabled = false;
     if (got.state !== 'yours') {
-      $('ask-text').textContent = got.state === 'used' ? 'This gift has already been opened on another phone.' : got.state === 'unknown' ? 'That code isn’t right. Check it and try again.' : got.trouble === 429 ? 'Too many tries. Wait ten minutes, then try again.' : 'Couldn’t check it just now. Try again in a moment.';
+      $('ask-text').textContent = got.state === 'used' ? tr('This gift has already been opened on another phone.') : got.state === 'unknown' ? tr('That code isn’t right. Check it and try again.') : got.trouble === 429 ? tr('Too many tries. Wait ten minutes, then try again.') : tr('Couldn’t check it just now. Try again in a moment.');
       return;
     }
     store.set('ft-paid', 'gift'); $('ask-name').blur(); drawMe();
-    ask('It’s yours', 'Draw and dance with your people whenever you like, for good.', 'Lovely', false, null);
+    ask(tr('It’s yours'), tr('Draw and dance with your people whenever you like, for good.'), tr('Lovely'), false, null);
     onYes = () => { $('ask').hidden = true; if (then) then(); };
   });
-  $('ask-name').value = ''; $('ask-name').placeholder = 'Gift code'; $('ask-name').autocomplete = 'off'; $('ask-name').autocapitalize = 'characters';
+  $('ask-name').value = ''; $('ask-name').placeholder = tr('Gift code'); $('ask-name').autocomplete = 'off'; $('ask-name').autocapitalize = 'characters';
   $('ask-no').onclick = () => { $('ask').hidden = true; if (cancel) cancel(); };
 }
 $('me-give').onclick = give; $('me-gift').onclick = $('go-gift').onclick = () => openGift();
 $('go-gift').hidden = !!store.get('ft-paid');
-$('me-version').textContent = `Version ${VERSION.slice(0, 4)}`;
+$('me-version').textContent = tr`Version ${VERSION.slice(0, 4)}`;
+// Each language in its own words, so you can find yours whatever it's showing now
+function askLang() {
+  ask(tr('Language'), tr('Seven follows your phone unless you choose.'), '', false, null);
+  $('ask-yes').hidden = true; $('ask-no').hidden = false; $('ask-no').textContent = tr('Close'); $('ask-no').onclick = () => { $('ask').hidden = true; };
+  $('ask-list').replaceChildren(...Object.entries(LANGS).map(([l, name]) => {
+    const b = document.createElement('button'); b.textContent = name; b.lang = l; b.setAttribute('aria-pressed', l === LANG);
+    b.onclick = () => { if (l === LANG) { $('ask').hidden = true; return; } store.set('ft-lang', l); if (keeping().token) keepUp(true); location.reload(); };
+    return b;
+  }));
+  $('ask-list').hidden = false;
+}
+$('me-lang').querySelector('small').textContent = $('gate-lang').textContent = LANGS[LANG]; $('me-lang').onclick = $('gate-lang').onclick = askLang;
 $('me-done').onclick = () => { $('me-name').blur(); $('me').hidden = true; };
 
 /* ---------- Keeping your Seven safe ----------
@@ -3185,8 +3233,8 @@ const hintOf = email => email[0] + '…' + email.slice(email.indexOf('@'));
 function drawKeep() {
   const k = keeping(), [b, small] = $('me-keep').querySelectorAll('b, small');
   $('me-keep').hidden = !KEEP_ON; $('go-keep').hidden = !KEEP_ON || !!k.token;
-  b.textContent = k.token ? 'Your Seven is safe' : k.moved ? 'Not being saved here' : 'Keep your Seven safe';
-  small.textContent = k.token ? `Saved with ${k.email}` : k.moved ? 'You signed in on another device after this one.' : 'So you won’t lose it if you change phone or clear your browser.';
+  b.textContent = k.token ? tr('Your Seven is safe') : k.moved ? tr('Not being saved here') : tr('Keep your Seven safe');
+  small.textContent = k.token ? tr`Saved with ${k.email}` : k.moved ? tr('You signed in on another device after this one.') : tr('So you won’t lose it if you change phone or clear your browser.');
 }
 // Saves a little after anything changes, and once each time the app opens
 async function keepUp(now, fresh) {
@@ -3211,34 +3259,34 @@ function askWaiting() {
   if (atHome && $('ask').hidden) askCode(w.email);
 }
 function askEmail(about) {
-  ask(about || 'Keep your Seven safe', 'Type your email and we’ll send you a code. We only use it for that.', 'Send my code', true, async () => {
+  ask(about || tr('Keep your Seven safe'), tr('Type your email and we’ll send you a code. We only use it for that.'), tr('Send my code'), true, async () => {
     const email = $('ask-name').value.trim();
     if (!email) return $('ask-name').focus();
-    $('ask-yes').disabled = true; $('ask-text').textContent = 'Sending…';
-    const a = await gifting('/keep/code', { email });
+    $('ask-yes').disabled = true; $('ask-text').textContent = tr('Sending…');
+    const a = await gifting('/keep/code', { email, lang: LANG });
     $('ask-yes').disabled = false;
     if (a.state === 'sent') { store.set('ft-keep-wait', JSON.stringify({ email, at: Date.now() })); return askCode(email, about); }
-    $('ask-text').textContent = a.state === 'email' ? 'That email doesn’t look right. Check it and try again.' : a.trouble === 429 ? 'Too many tries. Wait an hour, then try again.' : a.state === 'busy' ? 'We can’t send any more codes just now. Try again tomorrow.' : 'Couldn’t send it just now. Try again in a moment.';
+    $('ask-text').textContent = a.state === 'email' ? tr('That email doesn’t look right. Check it and try again.') : a.trouble === 429 ? tr('Too many tries. Wait an hour, then try again.') : a.state === 'busy' ? tr('We can’t send any more codes just now. Try again tomorrow.') : tr('Couldn’t send it just now. Try again in a moment.');
   });
-  const i = $('ask-name'); i.value = ''; i.placeholder = 'Your email'; i.ariaLabel = 'Your email'; i.type = 'email'; i.inputMode = 'email'; i.autocomplete = 'email'; i.autocapitalize = 'none'; i.maxLength = 120;
+  const i = $('ask-name'); i.value = ''; i.placeholder = tr('Your email'); i.ariaLabel = tr('Your email'); i.type = 'email'; i.inputMode = 'email'; i.autocomplete = 'email'; i.autocapitalize = 'none'; i.maxLength = 120;
 }
 function askCode(email, about) {
-  ask('Check your email', `We’ve sent a six-digit code to ${email}. It can take a minute, and it might be in your junk mail.`, 'Continue', true, async () => {
+  ask(tr('Check your email'), tr`We’ve sent a six-digit code to ${email}. It can take a minute, and it might be in your junk mail.`, tr('Continue'), true, async () => {
     const code = $('ask-name').value.replace(/\D/g, '');
-    if (code.length !== 6) { $('ask-text').textContent = 'The code has six numbers.'; return $('ask-name').focus(); }
-    $('ask-yes').disabled = true; $('ask-text').textContent = 'Checking…';
+    if (code.length !== 6) { $('ask-text').textContent = tr('The code has six numbers.'); return $('ask-name').focus(); }
+    $('ask-yes').disabled = true; $('ask-text').textContent = tr('Checking…');
     const a = await gifting('/keep/open', { email, code });
     $('ask-yes').disabled = false;
     if (a.state === 'in') { store.del('ft-keep-wait'); $('ask-name').blur(); return gotIn(a, hintOf(email)); }
-    $('ask-text').textContent = a.state === 'wrong' ? 'That code isn’t right. Check it and try again.' : a.state === 'old' ? 'That code has run out. Ask for a new one.' : a.trouble === 429 ? 'Too many tries. Wait ten minutes, then try again.' : 'Couldn’t check it just now. Try again in a moment.';
+    $('ask-text').textContent = a.state === 'wrong' ? tr('That code isn’t right. Check it and try again.') : a.state === 'old' ? tr('That code has run out. Ask for a new one.') : a.trouble === 429 ? tr('Too many tries. Wait ten minutes, then try again.') : tr('Couldn’t check it just now. Try again in a moment.');
   });
-  const i = $('ask-name'); i.value = ''; i.placeholder = '000000'; i.ariaLabel = 'Six-digit code'; i.inputMode = 'numeric'; i.autocomplete = 'one-time-code'; i.maxLength = 8;
+  const i = $('ask-name'); i.value = ''; i.placeholder = '000000'; i.ariaLabel = tr('Six-digit code'); i.inputMode = 'numeric'; i.autocomplete = 'one-time-code'; i.maxLength = 8;
   $('ask-no').onclick = () => { store.del('ft-keep-wait'); $('ask').hidden = true; };
-  $('ask-alt').textContent = 'Send a new code'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => { askEmail(about); $('ask-name').value = email; };
+  $('ask-alt').textContent = tr('Send a new code'); $('ask-alt').hidden = false; $('ask-alt').onclick = () => { askEmail(about); $('ask-name').value = email; };
 }
 const listOf = pack => { const o = {}; for (const [k, v] of pack) if (/^ft-[\w-]+$/.test(k) && typeof v === 'string') o[k] = v; return o; };
-const namesIn = o => (read(o['ft-people'] || '[]') || []).map(p => p.name || 'Someone');
-const spoken = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || 'nobody yet';
+const namesIn = o => (read(o['ft-people'] || '[]') || []).map(p => p.name || tr('Someone'));
+const spoken = l => l.length ? listed(l) : tr('nobody yet');
 // Whichever one is kept, nothing bought or earned is lost from the other
 function keepBest(a, b) {
   const o = { ...a }, both = k => [...new Set([...(read(a[k] || '[]') || []), ...(read(b[k] || '[]') || [])])];
@@ -3268,12 +3316,12 @@ function gotIn(a, email) {
     store.set('ft-keep', keep);
     const done = await keepUp(true) === 'kept';
     drawMe(); showHome();
-    ask(done ? 'Your Seven is safe' : 'Nearly there', done ? 'If you change phone or clear your browser, open Seven and tap “I already have Seven”.' : 'It couldn’t be saved just now. It’ll keep trying while Seven is open.', 'Done', false, null);
+    ask(done ? tr('Your Seven is safe') : tr('Nearly there'), done ? tr('If you change phone or clear your browser, open Seven and tap “I already have Seven”.') : tr('It couldn’t be saved just now. It’ll keep trying while Seven is open.'), tr('Done'), false, null);
   };
   const bring = o => {
     $('ask-yes').disabled = true;
     try {
-      for (const k of Object.keys(localStorage)) if (k.startsWith('ft-') && !/^ft-(lamp|visit|install|was-installed|tried|outshine-seen3)/.test(k)) localStorage.removeItem(k);
+      for (const k of Object.keys(localStorage)) if (k.startsWith('ft-') && !/^ft-(lamp|visit|install|was-installed|tried|lang|outshine-seen3)/.test(k)) localStorage.removeItem(k);
       for (const k in o) localStorage.setItem(k, o[k]);
       localStorage.setItem('ft-keep', keep); localStorage.setItem('ft-carried', '1'); sessionStorage.setItem('ft-back', '1');
       if (!lamp) localStorage.setItem('ft-brought', '1');
@@ -3281,55 +3329,55 @@ function gotIn(a, email) {
     store.set = store.del = () => {};   // what's open now belongs to the old one, so it mustn't write over this
     location.replace(location.pathname);
   };
-  if (!theirs && !has && $('me').hidden) { gifting('/keep/save', { token: a.token, v: keepPack() }); store.set('ft-keep', keep); drawMe(); showHome(); return ask('Nothing saved there yet', 'There’s no Seven saved with that email. If you used another one, try that. If you’re new, this email will keep your Seven safe from now on.', 'Done', false, null); }
+  if (!theirs && !has && $('me').hidden) { gifting('/keep/save', { token: a.token, v: keepPack() }); store.set('ft-keep', keep); drawMe(); showHome(); return ask(tr('Nothing saved there yet'), tr('There’s no Seven saved with that email. If you used another one, try that. If you’re new, this email will keep your Seven safe from now on.'), tr('Done'), false, null); }
   if (!theirs) return stay();
   if (!has) return bring(keepBest(theirs, mine));
   // The same person: whichever device has been looking after it is newer, and nobody added on the other is lost
   if (theirs['ft-me'] === me) return bring(keeping().moved ? mergeSame(theirs, mine) : mergeSame(mine, theirs));
   const here = namesIn(mine), there = namesIn(theirs);
-  ask('Which one would you like?', `Your saved Seven has ${spoken(there)}. This device has ${spoken(here)}.\n\nYou can only keep one, and the other goes for good. Anything you’ve bought or earned stays either way.`, 'Use my saved Seven', false, () => bring(keepBest(theirs, mine)));
-  $('ask-alt').textContent = 'Keep the one on this device'; $('ask-alt').hidden = false; $('ask-alt').onclick = stay; $('ask-no').textContent = 'Not now';
+  ask(tr('Which one would you like?'), tr`Your saved Seven has ${spoken(there)}. This device has ${spoken(here)}.\n\nYou can only keep one, and the other goes for good. Anything you’ve bought or earned stays either way.`, tr('Use my saved Seven'), false, () => bring(keepBest(theirs, mine)));
+  $('ask-alt').textContent = tr('Keep the one on this device'); $('ask-alt').hidden = false; $('ask-alt').onclick = stay; $('ask-no').textContent = tr('Not now');
 }
 function openKeep() {
   const k = keeping();
   if (k.moved) {
-    ask('Not being saved here', 'You signed in on another device after this one. Sign in again to save from this one instead.', 'Sign in here', false, () => askEmail('Sign in here'));
-    $('ask-alt').textContent = 'Sign out on this device'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => ask('Sign out on this device?', 'Your people, games and colours leave this device. Anything you’ve added here since signing in elsewhere goes with them.', 'Sign out', false, () => { $('ask-yes').disabled = true; clearOut(); });
+    ask(tr('Not being saved here'), tr('You signed in on another device after this one. Sign in again to save from this one instead.'), tr('Sign in here'), false, () => askEmail(tr('Sign in here')));
+    $('ask-alt').textContent = tr('Sign out on this device'); $('ask-alt').hidden = false; $('ask-alt').onclick = () => ask(tr('Sign out on this device?'), tr('Your people, games and colours leave this device. Anything you’ve added here since signing in elsewhere goes with them.'), tr('Sign out'), false, () => { $('ask-yes').disabled = true; clearOut(); });
     return;
   }
   if (!k.token) return askEmail();
-  ask('Your Seven is safe', `It’s saved with ${k.email}. To use it on another device, open Seven there and tap “I already have Seven”.`, 'Done', false, () => { $('ask').hidden = true; });
-  $('ask-no').textContent = 'Delete my saved copy'; $('ask-no').onclick = dropKeep;
-  $('ask-alt').textContent = 'Sign out on this device'; $('ask-alt').hidden = false; $('ask-alt').onclick = signOut;
+  ask(tr('Your Seven is safe'), tr`It’s saved with ${k.email}. To use it on another device, open Seven there and tap “I already have Seven”.`, tr('Done'), false, () => { $('ask').hidden = true; });
+  $('ask-no').textContent = tr('Delete my saved copy'); $('ask-no').onclick = dropKeep;
+  $('ask-alt').textContent = tr('Sign out on this device'); $('ask-alt').hidden = false; $('ask-alt').onclick = signOut;
 }
 async function clearOut() {
   if (lamp) try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); lamp = null; if (sub) await sub.unsubscribe(); await syncCards(); } catch (e) {}
-  try { for (const x of Object.keys(localStorage)) if (x.startsWith('ft-') && !/^ft-(visit|install|was-installed|tried)/.test(x)) localStorage.removeItem(x); } catch (e) {}
+  try { for (const x of Object.keys(localStorage)) if (x.startsWith('ft-') && !/^ft-(visit|install|was-installed|tried|lang)/.test(x)) localStorage.removeItem(x); } catch (e) {}
   store.set = store.del = () => {}; location.replace(location.pathname);
 }
 function signOut() {
-  ask('Sign out on this device?', 'Your people, games and colours leave this device. They stay saved, and your email brings them back.', 'Sign out', false, async () => {
-    $('ask-yes').disabled = true; $('ask-text').textContent = 'Saving first…';
+  ask(tr('Sign out on this device?'), tr('Your people, games and colours leave this device. They stay saved, and your email brings them back.'), tr('Sign out'), false, async () => {
+    $('ask-yes').disabled = true; $('ask-text').textContent = tr('Saving first…');
     while (keepBusy) await new Promise(f => setTimeout(f, 200));
     const k = keeping(), state = k.token ? await keepUp(true) : 'moved';
-    if (state === 'moved') { drawMe(); return ask('Not signed out', 'Your Seven has been opened on another device since, so this one couldn’t be saved. Sign in here again first.', 'Close', false, null); }
-    if (state !== 'kept') { $('ask-yes').disabled = false; $('ask-text').textContent = 'It couldn’t be saved, so you’re still signed in. Try again in a moment.'; return; }
+    if (state === 'moved') { drawMe(); return ask(tr('Not signed out'), tr('Your Seven has been opened on another device since, so this one couldn’t be saved. Sign in here again first.'), tr('Close'), false, null); }
+    if (state !== 'kept') { $('ask-yes').disabled = false; $('ask-text').textContent = tr('It couldn’t be saved, so you’re still signed in. Try again in a moment.'); return; }
     await gifting('/keep/out', { token: k.token });
     await clearOut();
   });
 }
 function dropKeep() {
-  ask('Delete your saved copy?', 'Seven carries on as it is on this device, but you won’t be able to bring it back if you lose it.', 'Delete it', false, async () => {
+  ask(tr('Delete your saved copy?'), tr('Seven carries on as it is on this device, but you won’t be able to bring it back if you lose it.'), tr('Delete it'), false, async () => {
     $('ask-yes').disabled = true;
     const a = await gifting('/keep/forget', { token: keeping().token });
-    if (a.trouble) { $('ask-yes').disabled = false; $('ask-text').textContent = 'That didn’t work. Try again in a moment.'; return; }
+    if (a.trouble) { $('ask-yes').disabled = false; $('ask-text').textContent = tr('That didn’t work. Try again in a moment.'); return; }
     if (a.state === 'gone') store.del('ft-keep'); else store.set('ft-keep', JSON.stringify({ moved: true }));
     drawMe();
-    ask(a.state === 'gone' ? 'Your saved copy is gone' : 'It’s still saved', a.state === 'gone' ? 'Nothing is kept with your email any more.' : 'Your other device looks after it now. Delete it from there.', 'Done', false, null);
+    ask(a.state === 'gone' ? tr('Your saved copy is gone') : tr('It’s still saved'), a.state === 'gone' ? tr('Nothing is kept with your email any more.') : tr('Your other device looks after it now. Delete it from there.'), tr('Done'), false, null);
   });
-  $('ask-no').textContent = 'Keep it';
+  $('ask-no').textContent = tr('Keep it');
 }
-$('me-keep').onclick = openKeep; $('go-keep').onclick = () => askEmail('Welcome back');
+$('me-keep').onclick = openKeep; $('go-keep').onclick = () => askEmail(tr('Welcome back'));
 if (KEEP_ON) {
   let own = false; try { own = !!sessionStorage.getItem('ft-carried'); } catch (e) {}   // just arrived from Safari, so take over from it
   setTimeout(() => { keepUp(true, own); setInterval(() => { if (!document.hidden) keepUp(); }, 5000); }, 3000);
@@ -3428,7 +3476,7 @@ function logoFingers() {
     m.pts = Array.from({ length: 41 }, (_, i) => { const [x, y] = curve(a, b, c, C, e * (gone + (1 - gone) * i / 40)); return { x, y, t: T - (1 - i / 40) * (1 - gone) * 1.9 * e, ramp: hue }; });
   }
   if (!intro) kinFinger(C);
-  if (!intro && t > 5 && !hinted && $('ask').hidden) { hinted = true; lead('Touch the light.'); }
+  if (!intro && t > 5 && !hinted && $('ask').hidden) { hinted = true; lead(tr('Touch the light.')); }
   if (u === 1 && !met) { met = true; bloom(C[0], C[1], intro ? 26 : 14, intro ? 140 : 90, intro ? myColour : undefined); }
   if (intro) introStar(C, t);
 }
@@ -3438,7 +3486,7 @@ const heartbeat = t => t < 0 || t > 1.05 ? 0 : Math.exp(-(((t - 0.07) / 0.06) **
 function lead(text) { const e = $('lead'); if (e.dataset.t === text) return; e.dataset.t = text; e.style.opacity = 0; setTimeout(() => { e.textContent = text; e.style.opacity = 1; }, 700); }
 function kinFinger(C) {
   const mine = [...comets].find(([k, m]) => /^L\d/.test(k) && !m.up);
-  if (!mine || !$('ask').hidden) { if (kin) { release('Rkin'); kin = null; if (hinted) lead('Two lights, one shore.'); } return; }
+  if (!mine || !$('ask').hidden) { if (kin) { release('Rkin'); kin = null; if (hinted) lead(tr('Two lights, one shore.')); } return; }
   const f = mine[1];
   if (!kin) { kin = { x: C[0], y: C[1], close: false }; touch('Rkin', C[0], C[1], 1); comets.get('Rkin').size = 0.9; kinSince = T; hinted = true; }
   // It drifts over, then keeps close, circling slowly
@@ -3447,7 +3495,7 @@ function kinFinger(C) {
   const m = comets.get('Rkin'); if (m) { m.tx = kin.x; m.ty = kin.y; }
   kin.d = Math.hypot(kin.x - f.x, kin.y - f.y); kin.mx = (kin.x + f.x) / 2; kin.my = (kin.y + f.y) / 2;
   if (kin.d < 70) {
-    if (!kin.close) { kin.close = true; lead('Two lights, one shore.'); bloom(kin.mx, kin.my, 18, 110); }
+    if (!kin.close) { kin.close = true; lead(tr('Two lights, one shore.')); bloom(kin.mx, kin.my, 18, 110); }
     if (T - kinBeat > 1.05) { kinBeat = T; buzz([16, 210, 10]); }
   }
 }
@@ -3576,8 +3624,8 @@ function showInstall() {
   nudge = !atHome || intro ? '' : lampFirst ? 'lamp' : install ? 'install' : '';
   $('install').hidden = !nudge; document.body.classList.toggle('nudge', !!nudge);
   $('install-no').hidden = nudge === 'install';
-  if (nudge === 'lamp') { $('install-text').textContent = 'Notifications tell you when it’s your go'; $('install-yes').textContent = 'Turn on'; }
-  if (nudge === 'install') { $('install-text').textContent = 'Seven on your phone’s home screen'; $('install-yes').textContent = 'Add'; }
+  if (nudge === 'lamp') { $('install-text').textContent = tr('Notifications tell you when it’s your go'); $('install-yes').textContent = tr('Turn on'); }
+  if (nudge === 'install') { $('install-text').textContent = tr('Seven on your phone’s home screen'); $('install-yes').textContent = tr('Add'); }
   $('me-install').hidden = !canInstall();
 }
 addEventListener('beforeinstallprompt', e => {
@@ -3589,8 +3637,8 @@ addEventListener('beforeinstallprompt', e => {
 addEventListener('appinstalled', () => { installer = null; already = true; store.set('ft-was-installed', '1'); store.del('ft-install-no'); showInstall(); });
 $('install-no').onclick = () => { store.set(nudge === 'lamp' ? 'ft-lamp-no' : 'ft-install-no', String(Date.now())); showInstall(); };
 async function addToHome() {
-  if (!installer) return phoneApple ? ask('Add Seven to your phone’s home screen', 'In Safari, tap Share, then Add to Home Screen. Then open it from the new icon. Your people and games come with you.', 'OK', false, null)
-    : ask('Add Seven to your phone’s home screen', 'Open this page in Chrome, tap the three dots at the top, then Add to Home screen. Then open it from the new icon.', 'OK', false, null);
+  if (!installer) return phoneApple ? ask(tr('Add Seven to your phone’s home screen'), tr('In Safari, tap Share, then Add to Home Screen. Then open it from the new icon. Your people and games come with you.'), 'OK', false, null)
+    : ask(tr('Add Seven to your phone’s home screen'), tr('Open this page in Chrome, tap the three dots at the top, then Add to Home screen. Then open it from the new icon.'), 'OK', false, null);
   const e = installer; installer = null; e.prompt(); await e.userChoice.catch(() => {}); showInstall();
 }
 $('me-install').onclick = addToHome;
@@ -3609,18 +3657,18 @@ function connect() {
         if (agMode) sendGame({ act: 'is' + agMode }); else agSettle();
         if (asking) { const yes = asking.yes; asking = null; if (yes) { countUse('dance'); agGo('dance', true); } }   // they said yes, so off you go
       }
-      if (together) { if (!hello && !(boardOn() && ag.phase === 'done')) say(person && nameOf(person) ? `There you are, ${nameOf(person)}` : 'There you are', 3); s.send(JSON.stringify({ type: 'hello', who: me, colour: myColour })); }
+      if (together) { if (!hello && !(boardOn() && ag.phase === 'done')) say(person && nameOf(person) ? tr`There you are, ${nameOf(person)}` : tr('There you are'), 3); s.send(JSON.stringify({ type: 'hello', who: me, colour: myColour })); }
       else {
         const fresh = params.has('new');
-        if (!hello) say(fresh ? 'You’re connected' : '', 2);   // short, because it sits where it says it's your go
+        if (!hello) say(fresh ? tr('You’re connected') : '', 2);   // short, because it sits where it says it's your go
         offerTouch();
       }
       showReach(); }
     else if (m.type === 'hello') onHello(m.who, paint(m.colour));
     else if (m.type === 'card') onCard(m.card);
     else if (m.type === 'game') onGame(m);
-    else if (m.type === 'full') { full = true; say('Two people are already here'); }
-    else if (m.type === 'left') { dropRemote(); if (together) apartAt = Date.now(); together = false; here = ''; showReach(); say(person ? `${shownName()} has left` : 'They have left', 5.5); }
+    else if (m.type === 'full') { full = true; say(tr('Two people are already here')); }
+    else if (m.type === 'left') { dropRemote(); if (together) apartAt = Date.now(); together = false; here = ''; showReach(); say(person ? tr`${shownName()} has left` : tr('They have left'), 5.5); }
     else if (m.type === 'down') touch(key, m.x * w, m.y * h);
     else if (m.type === 'move') { const k = comets.get(key); if (k) { k.tx = m.x * w; k.ty = m.y * h; } }
     else if (m.type === 'up') release(key);
@@ -3630,7 +3678,7 @@ function connect() {
     if (together) apartAt = Date.now();
     dropRemote(); together = false; here = ''; showReach();
     // You've opened this board on another device. That one has it now, and this one takes it back when you touch it
-    if (e.code === 4001) { say('You’re playing on your other device. Tap to play here'); addEventListener('pointerdown', () => { if (s === ws) { say(''); connect(); } }, { once: true }); return; }
+    if (e.code === 4001) { say(tr('You’re playing on your other device. Tap to play here')); addEventListener('pointerdown', () => { if (s === ws) { say(''); connect(); } }, { once: true }); return; }
     if (document.hidden) return;
     clearTimeout(again); again = setTimeout(connect, full ? 5000 : retry);
     retry = Math.min(retry * 1.6, 8000);
@@ -3781,8 +3829,8 @@ if (gl) {
   // Phones can drop the graphics when an app is in the background
   c.addEventListener('webglcontextlost', e => e.preventDefault());
   c.addEventListener('webglcontextrestored', () => { initGL(); setSize(); });
-} else { problem('No WebGL2, so nothing can be drawn'); say('This phone’s browser is too old to show the trails. Try updating it.'); }
-if (solo) { $('solo').hidden = $('leave').hidden = false; $('leave').textContent = 'Back'; }
+} else { problem('No WebGL2, so nothing can be drawn'); say(tr('This phone’s browser is too old to show the trails. Try updating it.')); }
+if (solo) { $('solo').hidden = $('leave').hidden = false; $('leave').textContent = tr('Back'); }
 else if (bot) { $('leave').hidden = false; loadAg(); showReach(); }
 else if (invite) openInvite();
 else if (room) { store.set('ft-room', room); store.del('ft-left'); iconFor(room); showReach(); $('leave').hidden = false; hello = read(store.get('ft-hello-' + room) || ''); if (!strokes(hello).length) hello = null; offerTouch(); connect(); if (FINISH_ON) loadPiece(); if (GAMES_ON) loadAg(); }
@@ -3793,16 +3841,16 @@ if (location.hash === '#new') { history.replaceState(null, '', location.pathname
 if (params.has('invite')) {
   const busy = params.get('invite') === 'busy';
   history.replaceState(null, '', location.pathname);
-  ask(busy ? 'That didn’t open' : 'This invite has run out', busy ? 'Give it a minute, then tap the link again.' : 'It may have been used already. Ask them to send you a new one.', 'OK', false, null);
+  ask(busy ? tr('That didn’t open') : tr('This invite has run out'), busy ? tr('Give it a minute, then tap the link again.') : tr('It may have been used already. Ask them to send you a new one.'), 'OK', false, null);
 }
-ready = true; tint(); try { if (sessionStorage.getItem('ft-back')) { sessionStorage.removeItem('ft-back'); setTimeout(() => say('Welcome back', 5.5), 1200); } if (sessionStorage.getItem('ft-carried')) { sessionStorage.removeItem('ft-carried'); setTimeout(() => say('Your people and games came with you', 5.5), 1200); } } catch (e) {} if (!invite && !solo) looked = syncCards();
+ready = true; tint(); try { if (sessionStorage.getItem('ft-back')) { sessionStorage.removeItem('ft-back'); setTimeout(() => say(tr('Welcome back'), 5.5), 1200); } if (sessionStorage.getItem('ft-carried')) { sessionStorage.removeItem('ft-carried'); setTimeout(() => say(tr('Your people and games came with you'), 5.5), 1200); } } catch (e) {} if (!invite && !solo) looked = syncCards();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !invite && !solo) syncCards(); });
 if (gl) playIntro();
 openBack(); document.addEventListener('visibilitychange', openBack);
 if (KEEP_ON && atHome) askWaiting();
 try {
   if (sessionStorage.getItem('ft-moved') && !invite && !room) {
-    const tell = () => { if (intro) return setTimeout(tell, 200); sessionStorage.removeItem('ft-moved'); ask('Seven has a new home', 'It’s feelseven.com now, and your people came with you. Take the old Seven off your phone’s home screen, then add this one.', 'Lovely', false, null); };
+    const tell = () => { if (intro) return setTimeout(tell, 200); sessionStorage.removeItem('ft-moved'); ask(tr('Seven has a new home'), tr('It’s feelseven.com now, and your people came with you. Take the old Seven off your phone’s home screen, then add this one.'), tr('Lovely'), false, null); };
     setTimeout(tell, 600);
   }
 } catch (e) {}
