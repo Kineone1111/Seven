@@ -6,7 +6,7 @@ const LABELS = { visit: 'Seven opened', board_started: 'Boards started', go_play
   reach_wait: 'Notifications held back', reach_failed: 'Notifications failed', invite_made: 'Invites made',
   invite_opened: 'Invite links opened, any kind', invite_accepted: 'Invites accepted', invite_closed: 'Invites closed', next_asked: 'Asked to invite someone', next_yes: 'Said yes to inviting',
   open_opened: 'Opened your link', open_joined: 'Joined from your link', open_go: 'Took their first go', open_back: 'Came back another day', open_invited: 'Invited someone', open_friend: 'Friends they brought in', open_full: 'Turned away, link full',
-  gift_made: 'Gifts made', gift_redeemed: 'Gifts opened', kept_safe: 'Kept safe with an email', keep_asked: 'Asked to keep it safe', recap_shown: 'Week recaps shown', pay_shown: 'Asked to pay', pay_yes: 'Tapped pay (pretend)',
+  pay_started: 'Went to the checkout', pay_done: 'Paid', pay_refunded: 'Refunded', codes_made: 'Free codes made', gift_made: 'Gifts made', gift_redeemed: 'Gifts opened', kept_safe: 'Kept safe with an email', keep_asked: 'Asked to keep it safe', recap_shown: 'Week recaps shown', pay_shown: 'Asked to pay', pay_yes: 'Tapped pay (pretend)',
   colour_tapped: 'Tapped unlock a colour', colour_invited: 'Colours earned by inviting',
   week_1: 'Playing, 1st week', week_2: '2nd week', week_3: '3rd week', week_4: '4th week', week_5: '5th week on' };
 const GROUPS = [
@@ -17,7 +17,7 @@ const GROUPS = [
   ['Practice', ['star_started', 'star_finished']],
   ['Coming back', ['week_1', 'week_2', 'week_3', 'week_4', 'week_5']],
   ['Notifications', ['reach_sent', 'touch_notified', 'reach_off', 'reach_wait', 'reach_failed']],
-  ['Paying and keeping it safe', ['recap_shown', 'pay_shown', 'pay_yes', 'gift_made', 'gift_redeemed', 'keep_asked', 'kept_safe']]];
+  ['Paying and keeping it safe', ['recap_shown', 'pay_shown', 'pay_yes', 'pay_started', 'pay_done', 'pay_refunded', 'codes_made', 'gift_made', 'gift_redeemed', 'keep_asked', 'kept_safe']]];
 const EVENTS = GROUPS.flatMap(g => g[1]);
 const safe = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const num = n => Number(n || 0).toLocaleString('en-GB');
@@ -25,8 +25,32 @@ const people = n => `${num(n)} ${n === 1 ? 'person' : 'people'}`;
 const dated = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 /* days: { '2026-12-29': { event: n } } for the last 30 days. ever: { event: n } since the start, for week_ and open_ events.
-   faults: [{ what, phone, last, versions, n }]. today: '2026-12-29'. host: the key that makes an open link */
-function statsPage({ days, ever, faults, today, host }) {
+   faults: [{ what, phone, last, versions, n }]. today: '2026-12-29'. host: the key that makes an open link.
+   codes: purchases and free codes, from report() in pay.js */
+const spaced = c => c.slice(0, 5) + '-' + c.slice(5);
+const PAYING = { '': 'Paying is still pretend, so nobody’s charged.', test: 'Paying is in test mode on phones that open the link below. For everyone else it’s still pretend.',
+  try: 'Paying takes real money on phones that open the link below. For everyone else it’s still pretend.', on: 'Paying is real, for everyone.' };
+function payPart({ mode, pay, key, sold, refunded, old, batches }) {
+  const one = b => { const n = s => b.codes.filter(c => c.state === s).length, left = n('ready');
+    return `<details><summary>${safe(b.label)}<small>${num(n('used'))} of ${num(b.codes.length)} used${n('cancelled') ? `, ${num(n('cancelled'))} cancelled` : ''}. Made ${dated(b.day)}</small></summary>
+<ul class="codes">${b.codes.map(c => `<li class="${c.state}"><b>${spaced(c.code)}</b>${c.state === 'ready' ? `<button data-copy="${spaced(c.code)}">Copy message</button><button data-cancel='${JSON.stringify({ id: c.id })}'>Cancel</button>` : `<span>${c.state === 'used' ? 'Used' : 'Cancelled'}</span>`}</li>`).join('')}</ul>${left > 1 ? `<button data-cancel='${JSON.stringify({ batch: b.id })}'>Cancel all ${num(left)} unused</button>` : ''}</details>`; };
+  return `<section id="codes"><h2>Payments and free codes</h2><p>${PAYING[mode]}${sold + refunded ? ` ${num(sold)} sold${refunded ? `, and ${num(refunded)} refunded` : ''}.` : ''}</p>
+${pay ? `<p><a class="go" href="/#pay=${pay}">Try paying on this phone</a></p>` : ''}
+${key ? `<form id="make"><h3>Make free codes</h3><p>Each one gives one person Seven, for good.</p><div class="fields"><label>How many<input name="n" type="number" min="1" max="100" value="10" required></label><label class="wide">What they’re for<input name="label" maxlength="60" placeholder="First ten players"></label><button class="go">Make them</button></div></form>
+${batches.map(one).join('')}` : ''}
+${key && old.n ? `<details><summary>From when paying was pretend<small>${num(old.used)} of ${num(old.n)} gift codes used</small></summary><p>People who got Seven this way keep it.${old.left ? ` ${num(old.left)} ${old.left === 1 ? 'code still works' : 'codes still work'}.` : ''}</p>${old.left ? `<button data-cancel='{"old":true}'>Cancel ${old.left === 1 ? 'it' : `all ${num(old.left)} unused`}</button>` : ''}</details>` : ''}
+<p id="said" role="status"></p>
+${key ? `<script>(() => {
+  const said = document.getElementById('said'), send = async (path, body) => { const r = await fetch(path, { method: 'POST', body: JSON.stringify({ key: '${key}', ...body }) }).catch(() => ({})); if (!r.ok) said.textContent = 'That didn’t work. Try again in a moment.'; return r.ok; };
+  document.getElementById('make').onsubmit = async e => { e.preventDefault(); const f = e.target, b = f.querySelector('button'); b.disabled = true; if (await send('/codes/make', { n: Number(f.n.value), label: f.label.value })) location.reload(); b.disabled = false; };
+  document.getElementById('codes').onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.copy) { try { await navigator.clipboard.writeText('I’ve given you Seven, for good. Your code is ' + b.dataset.copy + '. Tap “I have a gift code” when you open it, or in your profile if you’re already there. ' + location.origin + '/'); b.textContent = 'Copied'; } catch (x) { said.textContent = 'Couldn’t copy it.'; } }
+    if (b.dataset.cancel && (b.dataset.sure || (b.dataset.sure = '1', b.textContent = 'Tap again to cancel', 0)) && await send('/codes/cancel', JSON.parse(b.dataset.cancel))) location.reload();
+  };
+})()</script>` : ''}</section>`;
+}
+function statsPage({ days, ever, faults, today, host, codes }) {
   const back = n => new Date(Date.parse(today + 'T12:00:00Z') - n * 864e5).toISOString().slice(0, 10);
   const last = Array.from({ length: 30 }, (_, i) => back(29 - i)), on = (d, ...ev) => ev.reduce((s, e) => s + ((days[d] || {})[e] || 0), 0);
   const sum = (from, to, ...ev) => last.slice(30 - to, 30 - from).reduce((s, d) => s + on(d, ...ev), 0);
@@ -65,7 +89,11 @@ section{margin-top:44px}
 .track{height:12px;margin:3px 0 4px;background:rgba(57,44,35,.08);border-radius:0 4px 4px 0}.track i{display:block;height:100%;background:#e47b12;border-radius:0 4px 4px 0}
 .make{margin-top:28px;padding:20px;background:#143a33;color:#fff;border-radius:12px}.make h3{color:#fff;padding:0;font-size:18px}
 .make a{display:inline-block;margin-top:14px;padding:11px 18px;background:#e47b12;color:#000;font-weight:600;text-decoration:none;border-radius:8px}
-a:focus-visible,summary:focus-visible{outline:3px solid #e47b12;outline-offset:3px}
+.go,#codes button{font:inherit;cursor:pointer;border-radius:8px}.go,#codes .go{display:inline-block;margin-top:8px;padding:10px 18px;border:0;background:#e47b12;color:#000;font-weight:600;text-decoration:none}
+#codes button:not(.go){min-height:44px;padding:6px 12px;border:1px solid #143a33;background:none;color:#143a33}#codes button:disabled{opacity:.5}
+.fields{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin:12px 0 24px}.fields label{font-size:14px;width:96px}.fields .wide{flex:1;min-width:180px}.fields input{display:block;width:100%;margin-top:4px;padding:9px 10px;border:1px solid #392c23;border-radius:8px;font:inherit;color:inherit;background:#fff}.fields .go{margin:0}
+.codes li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:52px;border-bottom:1px solid rgba(57,44,35,.15)}.codes b{flex:1;min-width:120px;font-variant-numeric:tabular-nums}.codes .used b,.codes .cancelled b{font-weight:400;text-decoration:line-through}.codes+button{margin-top:14px}summary small{font-weight:400;color:#392c23}
+a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #e47b12;outline-offset:3px}
 .tiles{margin-top:16px;display:grid;grid-template-columns:repeat(4,1fr);gap:24px}.tiles b{display:block;font-size:36px;line-height:1.2}
 .chart{margin-top:18px}.plot{height:150px;display:flex;align-items:flex-end;border-bottom:1px solid #392c23}
 .plot i{position:relative;flex:1;height:100%;display:flex;align-items:flex-end;padding:0 1px}.plot u{display:block;width:100%;max-width:24px;margin:0 auto;background:#e47b12;border-radius:4px 4px 0 0}
@@ -82,6 +110,7 @@ details{border-top:1px solid rgba(57,44,35,.25);padding:14px 0}details:last-of-t
 <section><h2>Your open link</h2><p class="story">${story}</p>
 <ul class="steps">${steps.map(([l, n, t]) => row(l, n, most, t)).join('')}</ul>
 <div class="make"><h3>Play lots of people</h3><p>One link that anyone can use to play you. Open this on the phone you’ll play from. Share the link Seven gives you, never this page.</p><a href="/#host=${host}">Get your link</a></div></section>
+${codes ? payPart(codes) : ''}
 <section><h2>The last seven days</h2><ul class="tiles">${tile('People joined', 'invite_accepted', 'open_joined')}${tile('Goes played', 'go_played')}${tile('Boards finished', 'board_finished')}${tile('Light drawings left', 'touch_left')}</ul></section>
 <section><h2>Goes played each day</h2><p>${top ? `The busiest day was ${dated(last[best])}, with ${num(top)} ${top === 1 ? 'go' : 'goes'}.` : 'No goes in the last 30 days.'}</p>
 <div class="chart"><div class="plot" role="img" aria-label="Goes played each day for 30 days. The numbers are under Every day, below.">${bars}</div><div class="dates"><span>${dated(last[0])}</span><span>Today</span></div></div></section>

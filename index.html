@@ -1062,8 +1062,9 @@ function showReach() {
 /* ---------- A free week of drawing, then one a day ----------
    Playing is always free, and so is being drawn for or danced with. What's limited is drawing: leaving one for someone, or
    starting a Dance. It's unlimited for the first week, which starts when your first friend joins. After that it's one a day, whichever kind,
-   or $7 once, for you and one other person. The payment is pretend for now, and kept on this phone. */
-const PRICE = 7, DANCE_ON = 10 * 6e4;    // coming back to a dance within ten minutes is still the same one
+   or $7 once, for you and one other person. Paying goes through Stripe (see Paying, below). Until that's switched on in Render
+   it's pretend, and kept on this phone. Anyone who got Seven while it was pretend keeps it. */
+const PRICE = Number('__PRICE__'), DANCE_ON = 10 * 6e4;    // coming back to a dance within ten minutes is still the same one
 const reachDay = () => new Date(Date.now() - 5 * 36e5).toDateString();   // a new day starts at 5 in the morning
 const isPaid = () => !!store.get('ft-paid');
 const weekLeft = () => { const from = Number(store.get('ft-week')); return from ? from + WEEK - Date.now() : WEEK; };
@@ -1077,8 +1078,10 @@ function buySeven(title, text, no, then, cancel) {
   offered = ''; tick('pay_shown');
   // It's for two, so it names the other person when there's an obvious one. The gift can still go to anyone
   const one = person && nameOf(person) || (people.length === 1 && nameOf(people[0]));
-  ask(title, `${text}${had ? tr` $${PRICE}, once.` : '\n\n' + (one ? tr`Get unlimited light drawing for you and ${one}, or anyone you choose. $${PRICE}, once, for good.` : tr`Get unlimited light drawing for you and someone else. $${PRICE}, once, for good.`)}\n${tr('(This is a test, so nothing is charged.)')}`.trim(), tr`Pay $${PRICE}`, false, async () => {
-    offered = ''; $('ask-yes').disabled = true; $('ask-yes').textContent = tr('One moment…');
+  ask(title, `${text}${had ? tr` $${PRICE}, once.` : '\n\n' + (one ? tr`Get unlimited light drawing for you and ${one}, or anyone you choose. $${PRICE}, once, for good.` : tr`Get unlimited light drawing for you and someone else. $${PRICE}, once, for good.`)}\n${!payOn() ? tr('(This is a test, so nothing is charged.)') : PAY === 'test' ? tr('(Test mode. The card is 4242 4242 4242 4242, with any date to come and any three numbers.)') : ''}`.trim(), tr`Pay $${PRICE}`, false, async () => {
+    offered = '';
+    if (payOn()) return startPay(had ? 'more' : 'two');
+    $('ask-yes').disabled = true; $('ask-yes').textContent = tr('One moment…');
     const codes = [];
     for (let i = had ? 2 : 1; i--;) { const { code } = await gifting('/gift', {}); if (code) codes.push(code); }
     $('ask-yes').disabled = false;
@@ -1089,14 +1092,16 @@ function buySeven(title, text, no, then, cancel) {
     if (owed) store.set('ft-gift-owed', String((Number(store.get('ft-gift-owed')) || 0) + owed));
     if (!had) store.set('ft-paid', `card ${PRICE}`);
     if (!$('me').hidden) drawMe();
-    const close = () => { $('ask').hidden = true; done(); };
     if (had) return give();
-    if (!codes.length) { ask(tr('You have Seven, for good'), tr('Your gift for someone else couldn’t be made just now. You’ll find it in your profile.'), tr('Done'), false, null); onYes = close; return; }
-    ask(tr('You have Seven, for good'), tr`And here’s a gift for someone else:\n\n${spaced(codes[0])}\n\nThe code works once, and it’s in your profile until you need it.`, navigator.share ? tr('Send it to someone') : tr('Copy it'), false, async () => { await sendGift(codes[0]); if ($('ask').hidden) done(); });
-    $('ask-no').textContent = tr('Later'); $('ask-no').onclick = close;
+    if (!codes.length) { ask(tr('You have Seven, for good'), tr('Your gift for someone else couldn’t be made just now. You’ll find it in your profile.'), tr('Done'), false, null); onYes = () => { $('ask').hidden = true; done(); }; return; }
+    tellBought(codes[0], done);
   });
   $('ask-no').textContent = no; $('ask-no').onclick = () => { offered = ''; $('ask').hidden = true; if (cancel) cancel(); };
   if (!had) { $('ask-alt').textContent = tr('I have a gift code'); $('ask-alt').hidden = false; $('ask-alt').onclick = () => { offered = ''; openGift(done, cancel); }; }
+}
+function tellBought(code, done) {
+  ask(tr('You have Seven, for good'), tr`And here’s a gift for someone else:\n\n${spaced(code)}\n\nThe code works once, and it’s in your profile until you need it.`, navigator.share ? tr('Send it to someone') : tr('Copy it'), false, async () => { await sendGift(code); if ($('ask').hidden) done(); });
+  $('ask-no').textContent = tr('Later'); $('ask-no').onclick = () => { $('ask').hidden = true; done(); };
 }
 let offered = '';                        // which extra it's asking about
 function offerDance() {
@@ -1177,11 +1182,6 @@ function showRecap() {
     store.set('ft-recap-shown', '1'); tick('recap_shown');
     buySeven(people.length === 1 && nameOf(people[0]) ? tr`Your week with ${nameOf(people[0])}` : tr('Your first week'), `${list}.\n\n${when} ${tr('Playing stays free, with one free light drawing a day.')}`, tr('Not now'));
   }, 1500);
-}
-// Opening the app with ?preview=limit jumps to the end of the free week, to try this out
-if (params.get('preview') === 'limit') {
-  store.del('ft-paid'); store.set('ft-week', String(Date.now() - 8 * 864e5)); store.set('ft-today', JSON.stringify({ day: reachDay(), draw: 1, dance: 1 }));
-  history.replaceState(null, '', location.pathname);
 }
 // Sends a notification. If theirs have stopped working, looks for newer details and tries once more, then leaves word so their phone can mend it
 async function notify(p, what) {
@@ -3167,7 +3167,8 @@ async function gifting(path, body) {
 async function give() {
   // A gift that couldn't be made when you paid is made now
   for (let owed = Number(store.get('ft-gift-owed')) || 0; owed > 0; owed--) {
-    const { code } = await gifting('/gift', {});
+    const { code, trouble } = await gifting('/gift', {});
+    if (trouble === 410) { store.del('ft-gift-owed'); break; }   // left over from when paying was pretend
     if (!code) { if (!(load('ft-gifts') || []).length) return ask(tr('Your gift'), tr('It isn’t ready yet. Try again in a moment.'), tr('Close'), false, null); break; }
     store.set('ft-gifts', JSON.stringify([...(load('ft-gifts') || []), code]));
     if (owed > 1) store.set('ft-gift-owed', String(owed - 1)); else store.del('ft-gift-owed');
@@ -3194,7 +3195,7 @@ function openGift(then, cancel) {
     const got = await gifting('/gift/use', { code, device });
     $('ask-yes').disabled = false;
     if (got.state !== 'yours') {
-      $('ask-text').textContent = got.state === 'used' ? tr('This gift has already been opened on another phone.') : got.state === 'unknown' ? tr('That code isn’t right. Check it and try again.') : got.trouble === 429 ? tr('Too many tries. Wait ten minutes, then try again.') : tr('Couldn’t check it just now. Try again in a moment.');
+      $('ask-text').textContent = got.state === 'used' ? tr('This gift has already been opened on another phone.') : got.state === 'cancelled' ? tr('This code has been cancelled. Ask whoever sent it to you.') : got.state === 'unknown' ? tr('That code isn’t right. Check it and try again.') : got.trouble === 429 ? tr('Too many tries. Wait ten minutes, then try again.') : tr('Couldn’t check it just now. Try again in a moment.');
       return;
     }
     store.set('ft-paid', 'gift'); $('ask-name').blur(); drawMe();
@@ -3256,33 +3257,34 @@ function askWaiting() {
   if (!w) return;
   if (!w.email || Date.now() - w.at > 6e5) return store.del('ft-keep-wait');
   if (intro) return setTimeout(askWaiting, 300);
-  if (atHome && $('ask').hidden) askCode(w.email);
+  if (atHome && $('ask').hidden) askCode(w.email, '', w.pay);
 }
-function askEmail(about) {
-  ask(about || tr('Keep your Seven safe'), tr('Type your email and we’ll send you a code. We only use it for that.'), tr('Send my code'), true, async () => {
+// pay is what they're buying, when this is the step before paying
+function askEmail(about, pay) {
+  ask(about || tr('Keep your Seven safe'), pay ? tr('It keeps what you buy safe if you change phone. Type it and we’ll send you a code.') : tr('Type your email and we’ll send you a code. We only use it for that.'), tr('Send my code'), true, async () => {
     const email = $('ask-name').value.trim();
     if (!email) return $('ask-name').focus();
     $('ask-yes').disabled = true; $('ask-text').textContent = tr('Sending…');
     const a = await gifting('/keep/code', { email, lang: LANG });
     $('ask-yes').disabled = false;
-    if (a.state === 'sent') { store.set('ft-keep-wait', JSON.stringify({ email, at: Date.now() })); return askCode(email, about); }
+    if (a.state === 'sent') { store.set('ft-keep-wait', JSON.stringify({ email, at: Date.now(), ...(pay ? { pay } : {}) })); return askCode(email, about, pay); }
     $('ask-text').textContent = a.state === 'email' ? tr('That email doesn’t look right. Check it and try again.') : a.trouble === 429 ? tr('Too many tries. Wait an hour, then try again.') : a.state === 'busy' ? tr('We can’t send any more codes just now. Try again tomorrow.') : tr('Couldn’t send it just now. Try again in a moment.');
   });
   const i = $('ask-name'); i.value = ''; i.placeholder = tr('Your email'); i.ariaLabel = tr('Your email'); i.type = 'email'; i.inputMode = 'email'; i.autocomplete = 'email'; i.autocapitalize = 'none'; i.maxLength = 120;
 }
-function askCode(email, about) {
+function askCode(email, about, pay) {
   ask(tr('Check your email'), tr`We’ve sent a six-digit code to ${email}. It can take a minute, and it might be in your junk mail.`, tr('Continue'), true, async () => {
     const code = $('ask-name').value.replace(/\D/g, '');
     if (code.length !== 6) { $('ask-text').textContent = tr('The code has six numbers.'); return $('ask-name').focus(); }
     $('ask-yes').disabled = true; $('ask-text').textContent = tr('Checking…');
     const a = await gifting('/keep/open', { email, code });
     $('ask-yes').disabled = false;
-    if (a.state === 'in') { store.del('ft-keep-wait'); $('ask-name').blur(); return gotIn(a, hintOf(email)); }
+    if (a.state === 'in') { store.del('ft-keep-wait'); $('ask-name').blur(); return gotIn(a, hintOf(email), pay); }
     $('ask-text').textContent = a.state === 'wrong' ? tr('That code isn’t right. Check it and try again.') : a.state === 'old' ? tr('That code has run out. Ask for a new one.') : a.trouble === 429 ? tr('Too many tries. Wait ten minutes, then try again.') : tr('Couldn’t check it just now. Try again in a moment.');
   });
   const i = $('ask-name'); i.value = ''; i.placeholder = '000000'; i.ariaLabel = tr('Six-digit code'); i.inputMode = 'numeric'; i.autocomplete = 'one-time-code'; i.maxLength = 8;
   $('ask-no').onclick = () => { store.del('ft-keep-wait'); $('ask').hidden = true; };
-  $('ask-alt').textContent = tr('Send a new code'); $('ask-alt').hidden = false; $('ask-alt').onclick = () => { askEmail(about); $('ask-name').value = email; };
+  $('ask-alt').textContent = tr('Send a new code'); $('ask-alt').hidden = false; $('ask-alt').onclick = () => { askEmail(about, pay); $('ask-name').value = email; };
 }
 const listOf = pack => { const o = {}; for (const [k, v] of pack) if (/^ft-[\w-]+$/.test(k) && typeof v === 'string') o[k] = v; return o; };
 const namesIn = o => (read(o['ft-people'] || '[]') || []).map(p => p.name || tr('Someone'));
@@ -3307,7 +3309,7 @@ function mergeSame(a, b) {
   for (const k of ['ft-invited', 'ft-gone']) { const l = [...new Set([a, b].flatMap(x => read(x[k] || '[]') || []))]; if (l.length) o[k] = JSON.stringify(l.slice(-30)); }
   return o;
 }
-function gotIn(a, email) {
+function gotIn(a, email, pay) {
   const saved = a.saved && read(a.saved), theirs = saved && listOf(saved), mine = listOf(read(keepPack()));
   const keep = JSON.stringify({ token: a.token, email }), has = people.length || invites.length || isPaid();
   const stay = async () => {
@@ -3316,20 +3318,22 @@ function gotIn(a, email) {
     store.set('ft-keep', keep);
     const done = await keepUp(true) === 'kept';
     drawMe(); showHome();
+    if (pay) return goPay(pay);
     ask(done ? tr('Your Seven is safe') : tr('Nearly there'), done ? tr('If you change phone or clear your browser, open Seven and tap “I already have Seven”.') : tr('It couldn’t be saved just now. It’ll keep trying while Seven is open.'), tr('Done'), false, null);
   };
   const bring = o => {
     $('ask-yes').disabled = true;
     try {
-      for (const k of Object.keys(localStorage)) if (k.startsWith('ft-') && !/^ft-(lamp|visit|install|was-installed|tried|lang|outshine-seen3)/.test(k)) localStorage.removeItem(k);
+      for (const k of Object.keys(localStorage)) if (k.startsWith('ft-') && !/^ft-(lamp|visit|install|was-installed|tried|lang|outshine-seen3|pay-try)/.test(k)) localStorage.removeItem(k);
       for (const k in o) localStorage.setItem(k, o[k]);
       localStorage.setItem('ft-keep', keep); localStorage.setItem('ft-carried', '1'); sessionStorage.setItem('ft-back', '1');
+      if (pay) sessionStorage.setItem('ft-pay-next', pay);
       if (!lamp) localStorage.setItem('ft-brought', '1');
     } catch (e) {}
     store.set = store.del = () => {};   // what's open now belongs to the old one, so it mustn't write over this
     location.replace(location.pathname);
   };
-  if (!theirs && !has && $('me').hidden) { gifting('/keep/save', { token: a.token, v: keepPack() }); store.set('ft-keep', keep); drawMe(); showHome(); return ask(tr('Nothing saved there yet'), tr('There’s no Seven saved with that email. If you used another one, try that. If you’re new, this email will keep your Seven safe from now on.'), tr('Done'), false, null); }
+  if (!theirs && !has && !pay && $('me').hidden) { gifting('/keep/save', { token: a.token, v: keepPack() }); store.set('ft-keep', keep); drawMe(); showHome(); return ask(tr('Nothing saved there yet'), tr('There’s no Seven saved with that email. If you used another one, try that. If you’re new, this email will keep your Seven safe from now on.'), tr('Done'), false, null); }
   if (!theirs) return stay();
   if (!has) return bring(keepBest(theirs, mine));
   // The same person: whichever device has been looking after it is newer, and nobody added on the other is lost
@@ -3352,7 +3356,7 @@ function openKeep() {
 }
 async function clearOut() {
   if (lamp) try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); lamp = null; if (sub) await sub.unsubscribe(); await syncCards(); } catch (e) {}
-  try { for (const x of Object.keys(localStorage)) if (x.startsWith('ft-') && !/^ft-(visit|install|was-installed|tried|lang)/.test(x)) localStorage.removeItem(x); } catch (e) {}
+  try { for (const x of Object.keys(localStorage)) if (x.startsWith('ft-') && !/^ft-(visit|install|was-installed|tried|lang|pay-try)/.test(x)) localStorage.removeItem(x); } catch (e) {}
   store.set = store.del = () => {}; location.replace(location.pathname);
 }
 function signOut() {
@@ -3384,6 +3388,67 @@ if (KEEP_ON) {
   document.addEventListener('visibilitychange', () => { if (document.hidden && keeping().token && keepPack() !== keptUp) keepUp(true); });
 }
 drawKeep();
+
+/* ---------- Paying ----------
+   First an email, so what's bought can't be lost with the phone, then Stripe's own checkout, then back here. The server holds who
+   has paid and the gift codes, and this phone asks it each time Seven opens. PAY says who can really pay: 'on' is everyone, 'try'
+   and 'test' are only a phone that's opened the try-it link on the stats page. ft-pay-wait: { at, what } while you're at the
+   checkout, where what is 'two' (you and a gift) or 'more' (two gifts) */
+const PAY = '__PAY__', payOn = () => KEEP_ON && (PAY === 'on' || !!PAY && !!store.get('ft-pay-try'));
+const startPay = what => keeping().token ? goPay(what) : askEmail(tr('First, your email'), what);
+async function goPay(what) {
+  const has = () => ask(tr('You already have Seven'), tr('It came with your email, so there’s nothing to pay.'), tr('Lovely'), false, null);
+  if (what === 'two' && isPaid()) return has();
+  ask(tr('Off to the checkout'), tr('You’ll come straight back here afterwards.'), tr('One moment…'), false, null); $('ask-yes').disabled = true;
+  const a = await gifting('/pay/start', { token: keeping().token, more: what === 'more', lang: LANG, key: store.get('ft-pay-try') || '' });
+  if (a.url) { store.set('ft-pay-wait', JSON.stringify({ at: Date.now(), what })); leaving = true; location.href = a.url; return; }
+  if (a.state === 'have') { await checkPaid(); return has(); }
+  if (a.state === 'moved') { store.set('ft-keep', JSON.stringify({ moved: true })); drawKeep(); return askEmail(tr('Sign in here first'), what); }
+  if (a.state === 'slow') return ask(tr('Your last payment is on its way'), tr('Some banks take a few days. What you bought will be here as soon as it arrives.'), tr('OK'), false, null);
+  ask(tr('That didn’t work'), tr('Nothing was charged. Try again in a moment.'), tr('Try again'), false, () => goPay(what));
+}
+// Brings this phone into line with what the server says was bought. A refund takes it back
+let checking = null, leaving = false;     // leaving: the checkout is opening over the top of this page
+const checkPaid = () => checking || (checking = (async () => {
+  const token = PAY && keeping().token;
+  if (!token) return {};
+  const a = await gifting('/pay/mine', { token });
+  if (a.state !== 'in' || keeping().token !== token) return a;
+  const mine = load('ft-gifts') || [], fresh = a.codes.filter(c => !mine.includes(c)), next = [...mine.filter(c => !a.gone.includes(c)), ...fresh];
+  if (JSON.stringify(next) !== JSON.stringify(mine)) store.set('ft-gifts', JSON.stringify(next));
+  if (a.paid && !isPaid()) store.set('ft-paid', 'stripe');
+  if (a.lost && store.get('ft-paid') === 'stripe') store.del('ft-paid');
+  if (!$('me').hidden) drawMe();
+  $('go-gift').hidden = isPaid();
+  return { ...a, fresh };
+})().finally(() => { checking = null; }));
+// Back from the checkout, or back in the app after paying somewhere else
+async function backFromPay(tries = 0) {
+  if (leaving) { leaving = false; $('ask').hidden = true; }
+  const w = load('ft-pay-wait');
+  if (!w || Date.now() - w.at > 7 * 864e5) { store.del('ft-pay-wait'); return void checkPaid(); }
+  const a = await checkPaid(), now = load('ft-pay-wait');
+  if (!now || now.at !== w.at) return;
+  const tell = f => { if (intro || !$('ask').hidden) return setTimeout(() => tell(f), 500); f(); };
+  if (a.fresh && a.fresh.length) { store.del('ft-pay-wait'); return tell(() => w.what === 'more' ? give() : tellBought(a.fresh[0], () => {})); }
+  if (a.slow && !w.told) { store.set('ft-pay-wait', JSON.stringify({ ...w, told: true })); return tell(() => ask(tr('Your payment is on its way'), tr('Some banks take a few days. What you bought will be here as soon as it arrives.'), tr('OK'), false, null)); }
+  if (w.done && (a.late || a.trouble) && tries < 20) return void setTimeout(() => backFromPay(tries + 1), 3000);   // paid, but the answer hasn't got here yet
+}
+{
+  const came = params.get('pay'), w = load('ft-pay-wait');
+  if (came) { params.delete('pay'); history.replaceState(null, '', location.pathname + (String(params) ? '?' + params : '') + location.hash); }
+  if (came === 'no') { store.del('ft-pay-wait'); setTimeout(() => say(tr('Nothing was charged'), 4), 1200); }
+  if (came === 'done' && w) store.set('ft-pay-wait', JSON.stringify({ ...w, done: true }));
+  // Some phones finish the checkout in a different browser from the one Seven was open in
+  if (came === 'done' && !w && !keeping().token) setTimeout(() => ask(tr('Thank you'), tr('Go back to where you had Seven open. What you bought is waiting there.'), tr('OK'), false, null), 600);
+  setTimeout(backFromPay, 0);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && load('ft-pay-wait')) backFromPay(); });
+  addEventListener('pageshow', e => { if (e.persisted && load('ft-pay-wait')) backFromPay(); });
+  // The email brought your Seven back first, which reloads the page, so carry on to paying
+  let next = ''; try { next = sessionStorage.getItem('ft-pay-next') || ''; sessionStorage.removeItem('ft-pay-next'); } catch (e) {}
+  const go = () => intro ? setTimeout(go, 300) : goPay(next);
+  if (next) setTimeout(go, 900);
+}
 
 /* ---------- Who's here ----------
    While someone in your seven has the app open, their comet drifts by their name. */
@@ -3593,7 +3658,7 @@ const returning = (() => { try { const n = Number(store.get('ft-visits')) || 0; 
 // Keep the waiting copy up to date while you're in Safari (see the top of the page). Notifications belong to one app, so they stay behind
 let carriedUp = '', carryAt = 0;
 function carryPack(withKeep = true) {
-  const all = Object.keys(localStorage).filter(k => k.startsWith('ft-') && !/^ft-(carr|lamp|visit|install|was-installed|tried|board-|nudge|keep-)/.test(k) && (withKeep || !/^ft-(keep|brought)$/.test(k))).sort().map(k => [k, store.get(k)]);
+  const all = Object.keys(localStorage).filter(k => k.startsWith('ft-') && !/^ft-(carr|lamp|visit|install|was-installed|tried|board-|nudge|keep-|pay-)/.test(k) && (withKeep || !/^ft-(keep|brought)$/.test(k))).sort().map(k => [k, store.get(k)]);
   const h = hosting(), rooms = new Set(crowd().map(p => p.room));
   if (h) for (let i = all.length - 1; i >= 0; i--) {
     const [k] = all[i], at = /^ft-(?:tally|ended)-(.+)$/.exec(k);
@@ -3836,6 +3901,8 @@ else if (invite) openInvite();
 else if (room) { store.set('ft-room', room); store.del('ft-left'); iconFor(room); showReach(); $('leave').hidden = false; hello = read(store.get('ft-hello-' + room) || ''); if (!strokes(hello).length) hello = null; offerTouch(); connect(); if (FINISH_ON) loadPiece(); if (GAMES_ON) loadAg(); }
 else atHome = true;
 // From the stats page, to become a host. The key comes out of the address straight away
+// The try-it link on the stats page. Real paying is switched on for this phone only
+{ const key = new URLSearchParams(location.hash.slice(1)).get('pay'); if (key) { history.replaceState(null, '', location.pathname + location.search); if (/^[0-9a-f]{64}$/.test(key)) store.set('ft-pay-try', key); setTimeout(() => PAY ? ask(tr('Paying is on for this phone'), PAY === 'test' ? tr('It’s in test mode, so only pretend cards work. Nobody else sees this.') : tr('It takes real money. Nobody else sees this yet.'), tr('Try it'), false, () => isPaid() ? buyMore() : buySeven(tr('Seven, for good'), '', tr('Not now'), drawMe)) : ask(tr('Paying isn’t set up yet'), tr('Close Seven, open it again, then try the link once more.'), tr('OK'), false, null), 600); } }
 { const key = new URLSearchParams(location.hash.slice(1)).get('host'); if (key) { history.replaceState(null, '', location.pathname + location.search); if (atHome) setTimeout(() => becomeHost(key), 600); } }
 if (location.hash === '#new') { history.replaceState(null, '', location.pathname); if (atHome) setTimeout(addSomeone, 600); }
 if (params.has('invite')) {

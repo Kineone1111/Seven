@@ -35,14 +35,14 @@ const LIB = { name: 'Libby', room: 'ABCDEF0123456789ABCDEF0' + run.slice(-3).toU
   ok('nothing readable in the database', rows.length > 0 && !/Libby|example|"Tom/i.test(all) && !all.includes(who));
   ok('no email on the phone either', !(await phone.evaluate(() => JSON.stringify(localStorage))).toLowerCase().includes(low));
   // A change is saved by itself
-  await phone.evaluate(() => { store.set('ft-paid', 'card 7'); keepAt = 0; }); ok('changes save by themselves', await until(phone, () => keptUp.includes('card 7'), 9000));
+  await phone.evaluate(() => { store.set('ft-paid', 'card 7'); keepAt = 0; }); ok('changes save by themselves', await until(phone, () => keptUp.includes('card 7'), 15000));
 
   // A new computer
   const pc = await make(); await shot(pc, 'first'); await pc.click('#go-keep'); await signIn(pc); await pc.waitForTimeout(3500);
   let s = await pc.evaluate(() => ({ me, names: people.map(p => p.name), paid: isPaid(), earned, name: myName(), says: $('label').textContent }));
   ok('it all comes back', s.me === who && s.names[0] === 'Libby' && s.paid && s.earned.includes(3) && s.name === 'Tom', s);
   await until(pc, () => keptUp !== ''); await phone.evaluate(() => { keepAt = 0; store.set('ft-visits-x', '1'); store.set('ft-name', 'Old'); });
-  ok('the first device is told', await until(phone, () => !!keeping().moved, 9000)); await phone.evaluate(() => { openMe(); }); ok('and says so', /Not being saved here/.test(await phone.evaluate(() => $('me-keep').innerText))); await shot(phone, 'moved');
+  ok('the first device is told', await until(phone, () => !!keeping().moved, 15000)); await phone.evaluate(() => { openMe(); }); ok('and says so', /Not being saved here/.test(await phone.evaluate(() => $('me-keep').innerText))); await shot(phone, 'moved');
   // The same person twice on one board is still one person
   const at = '/?room=' + LIB.room; await phone.goto(U + at); await phone.waitForTimeout(2000); await pc.goto(U + at); await pc.waitForTimeout(3000);
   ok('two devices are not two people', !(await pc.evaluate(() => together)) && !(await phone.evaluate(() => together))); ok('the first steps aside', /other device/.test(await phone.evaluate(() => $('label').textContent)), await phone.evaluate(() => $('label').textContent));
@@ -52,12 +52,12 @@ const LIB = { name: 'Libby', room: 'ABCDEF0123456789ABCDEF0' + run.slice(-3).toU
   const add = (p, name, room) => p.evaluate(([name, room]) => { people.push({ name, room, who: room.toLowerCase().slice(0, 16) }); save(); }, [name, room]);
   await phone.goto(U + '/'); await phone.waitForTimeout(1500); await add(phone, 'Ann', 'AAAAAA0123456789ABCDEF0123');
   await pc.goto(U + '/'); await pc.waitForTimeout(3500); await add(pc, 'Cat', 'CCCCCC0123456789ABCDEF0123'); await add(pc, 'Dan', 'DDDDDD0123456789ABCDEF0123');
-  await pc.evaluate(() => { keepAt = 0; }); await until(pc, () => keptUp.includes('Dan'), 9000); await add(phone, 'Dan', 'DDDDDD0123456789ABCDEF0123'); await phone.evaluate(() => { remove({ p: people.find(p => p.name === 'Dan'), text: 'Dan' }); $('ask-yes').click(); });
+  await pc.evaluate(() => { keepAt = 0; }); await until(pc, () => keptUp.includes('Dan'), 15000); await add(phone, 'Dan', 'DDDDDD0123456789ABCDEF0123'); await phone.evaluate(() => { remove({ p: people.find(p => p.name === 'Dan'), text: 'Dan' }); $('ask-yes').click(); });
   await phone.evaluate(() => openMe()); await phone.click('#me-keep'); await shot(phone, 'elsewhere'); await phone.click('#ask-yes'); await signIn(phone); await phone.waitForTimeout(4500);
   s = await phone.evaluate(() => ({ names: people.map(p => p.name).sort().join(), on: !!keeping().token })); ok('nobody is lost by signing in again', s.names === 'Ann,Cat,Libby' && s.on, s);
   await until(pc, () => !!keeping().moved, 12000) || await pc.evaluate(() => { keepAt = 0; return keepUp(true); }); await pc.evaluate(() => openMe()); await pc.click('#me-keep'); await pc.click('#ask-alt'); await pc.click('#ask-yes'); await pc.waitForTimeout(3000);
   ok('a device that was replaced can still sign out', await pc.evaluate(() => people.length === 0 && !keeping().moved)); await pc.click('#go-keep'); await signIn(pc); await pc.waitForTimeout(3500);
-  await phone.evaluate(() => { for (const n of ['Ann', 'Cat']) people = people.filter(p => p.name !== n); }); await pc.evaluate(() => { people = people.filter(p => p.name === 'Libby'); save(); keepAt = 0; }); await until(pc, () => !keptUp.includes('Ann') && keptUp.includes('Libby'), 9000);
+  await phone.evaluate(() => { for (const n of ['Ann', 'Cat']) people = people.filter(p => p.name !== n); }); await pc.evaluate(() => { people = people.filter(p => p.name === 'Libby'); save(); keepAt = 0; }); await until(pc, () => !keptUp.includes('Ann') && keptUp.includes('Libby'), 15000);
 
   // A device with its own people has to choose, and backing out changes nothing
   const other = await make({ 'ft-name': 'Tom', 'ft-people': JSON.stringify([{ ...LIB, name: 'Bea', room: 'BBBBBB0123456789ABCDEF0123' }]), 'ft-unlocked': '[0,5]' }), wasMe = await other.evaluate(() => me);

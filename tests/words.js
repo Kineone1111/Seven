@@ -17,5 +17,5 @@ const page = read('index.html'), body = page.slice(page.indexOf('<body>'), page.
 const written = [...body.replace(/<!--[\s\S]*?-->/g, '').matchAll(/>([^<]+)</g), ...body.matchAll(/(?:aria-label|placeholder)="([^"]+)"/g)].map(m => m[1].trim()).filter(t => /[a-z]/.test(t) && t !== 'Seven');
 const colours = [.../const COLOURS = \[(.*?)\]/.exec(page)[1].matchAll(/'(\w+)'/g)].map(m => m[1]);
 const strip = code => code.replace(/^\s*(\/\/|\/?\*).*$/gm, '').replace(/^   .*as tr\('Your go'\).*$/m, '');
-module.exports = { written, all: new Set([...written, ...colours, ...['index.html', 'sw.js', 'server.js'].flatMap(f => [...spoken(strip(read(f)))])]) };
+module.exports = { written, all: new Set([...written, ...colours, ...['index.html', 'sw.js', 'server.js', 'pay.js'].flatMap(f => [...spoken(strip(read(f)))])]) };
 if (require.main === module) for (const k of module.exports.all) console.log(JSON.stringify(k));
