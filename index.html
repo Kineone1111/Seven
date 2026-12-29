@@ -233,7 +233,7 @@
   .note img { width: 38px; height: 38px; border-radius: 9px; } .note b { display: block; font-size: 16px; } .note span { font-size: 14px; color: #d8b797; }
   #me { position: fixed; inset: 0; z-index: 5; animation: arrive .45s ease-out; background: #000; overflow-y: auto; display: flex; }
   #me .step { margin: auto; padding: 16px 0 calc(14px + env(safe-area-inset-bottom)); }
-  #me-light { display: block; width: 100px; height: 100px; margin: 0 auto 4px; border-radius: 50%; animation: breathe 5s ease-in-out infinite; }
+  #me-light { display: block; width: 90px; height: 90px; margin: 0 auto 4px; border-radius: 50%; animation: breathe 5s ease-in-out infinite; }
   #me .head { margin: 18px 0 8px; font-size: 15px; color: var(--soft); }
   #me-colours { display: flex; justify-content: space-between; margin: 0 -6px 16px; }
   #me-colours button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid transparent; background: none; padding: 4px; } #me-colours button[aria-pressed=true] { border-color: var(--cream); }
@@ -262,7 +262,7 @@
   #crowd-done { position: fixed; z-index: 1; top: calc(10px + env(safe-area-inset-top)); left: 8px; padding: 12px; border: 0; border-radius: 999px; background: #000; color: var(--soft); font: inherit; font-size: 14px; }
   #crowd .row { text-align: left; padding: 9px 2px; touch-action: pan-y; } #crowd .row i { flex: none; width: 42px; height: 42px; margin-right: 12px; border-radius: 50%; }
   #crowd .row span { min-width: 0; } #crowd .row b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #crowd .row.due small { color: var(--cream); }
-  #me-version { margin: 10px 0 0; font-size: 13px; color: #8f745e; }
+  #me-version { display: inline; margin: 0; font-size: 13px; color: #8f745e; }
   #lesson { position: fixed; inset: 0; z-index: 5; text-align: center; animation: arrive .45s ease-out; touch-action: manipulation; }
   body.learning :is(#leave, #fs, #trail-note, #reachbar, #label, #piece-day, #home, #bot, #install) { visibility: hidden; }
   body.learning :is(#leave, #fs, #trail-note, #reachbar, #label, #piece-day, #home, #bot, #install) * { visibility: hidden; }
