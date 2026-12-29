@@ -13,7 +13,7 @@ const ROOM = 'ABCDEF0123456789ABCDEF0123', WHO = 'abcd1234abcd1234', SHOTS = pro
   const plan = days => p.evaluate(d => { if (d === null) localStorage.removeItem('ft-week'); else store.set('ft-week', String(Date.now() - (7 - d) * 864e5 + 6e4)); openMe(); return $('me-plan').innerText; }, days);
   const use = u => p.evaluate(u => { localStorage.removeItem('ft-today'); if (u) countUse(u); }, u);
   let t = await plan(null); ok('before a friend joins', /for 7 days, from when/.test(t), t); await shot('before');
-  t = await plan(6.5); ok('during the week', /A free week of drawing/.test(t) && /for 7 more days\./.test(t), t); await shot('week');
+  t = await plan(6.5); ok('during the week', /A free week of light drawing/.test(t) && /for 7 more days\./.test(t), t); await shot('week');
   t = await plan(0.5); ok('one day', /for 1 more day\./.test(t), t);
   await use('draw'); ok('no limit in the week', await can() === 'true,true');
   t = await plan(-1); ok('after the week', /One free drawing a day/.test(t), t); await shot('after');
