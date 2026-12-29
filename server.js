@@ -62,8 +62,11 @@ const moving = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name=
 })()</script>`;
 const MOVED = crypto.createHash('sha256').update(moving).digest('hex').slice(0, 12);
 
+// An address that can't be read, like //, used to stop the whole server
+const addressOf = req => { try { return new URL(req.url, 'http://localhost'); } catch { return null; } };
 const server = http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://localhost');
+  const url = addressOf(req);
+  if (!url) { res.writeHead(400); return res.end(); }
   if (req.headers.host === new URL(OLD).host && req.method === 'GET' && !Object.hasOwn(FILES, url.pathname) && !['/health', '/manifest.json'].includes(url.pathname)) {
     if (url.pathname.startsWith('/i/')) { res.writeHead(302, { Location: SITE + url.pathname, 'Cache-Control': 'no-store' }); return res.end(); }
     // A different version number is what makes phones that are already open come and look
@@ -515,10 +518,11 @@ function watch(ws) {
 }
 
 wss.on('connection', (ws, req) => {
-  const url = new URL(req.url, 'http://localhost');
+  ws.on('error', () => {});
+  const url = addressOf(req);
+  if (!url) return ws.close();
   const code = (url.searchParams.get('room') || '').slice(0, 32);
   ws.device = (url.searchParams.get('device') || '').slice(0, 40);
-  ws.on('error', () => {});
   if (url.searchParams.has('watch')) return watch(ws);
   if (!code) return ws.close();
 

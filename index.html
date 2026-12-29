@@ -253,6 +253,9 @@
   .btn.text { background: none; color: var(--soft); padding: 12px; margin: 4px 0; }
   #ask input, #me-name { width: 100%; box-sizing: border-box; padding: 10px 6px 12px; font: inherit; font-size: 25px; font-weight: 300; text-align: center; color: #fff5e8; border: 0; border-radius: 0; outline: 0; background: linear-gradient(#5a4637, #5a4637) bottom / 100% 1px no-repeat; -webkit-user-select: text; user-select: text; }
   #ask input { margin-bottom: 14px; }
+  /* Phones paint a filled-in box pale blue. The shadow covers that, and the text keeps its own colour */
+  #ask input:-webkit-autofill, #me-name:-webkit-autofill, #ask input:-webkit-autofill:focus, #me-name:-webkit-autofill:focus { box-shadow: inset 0 -1px #5a4637, inset 0 0 0 100px #000; -webkit-text-fill-color: #fff5e8; caret-color: #fff5e8; }
+  #ask input:autofill, #me-name:autofill { box-shadow: inset 0 -1px #5a4637, inset 0 0 0 100px #000; -webkit-text-fill-color: #fff5e8; caret-color: #fff5e8; }
   /* Seven lights, one for each dollar. The slider lies over them, unseen */
   #ask input::placeholder, #me-name::placeholder { color: #8f745e; }
 </style>
@@ -1099,6 +1102,7 @@ function ask(title, text, yes, withName, action) {
   onYes = action; $('ask').hidden = false; $('ask').classList.remove('soft');
 }
 $('ask-yes').onclick = () => { if (onYes) onYes(); else $('ask').hidden = true; };
+$('ask-name').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (!$('ask-yes').disabled) $('ask-yes').click(); } };
 // When the keyboard opens, the dialog shrinks to the space above it, so its button stays on screen
 if (window.visualViewport) {
   const fitAsk = () => { const a = $('ask'); a.style.top = visualViewport.offsetTop + 'px'; a.style.height = visualViewport.height + 'px'; };
@@ -2701,7 +2705,7 @@ async function endBoardWith(p) {
 function remove(o) {
   const gone = () => {
     // Take them off the screen first. Noting it for the notifications can follow behind
-    if (o.p) { people = people.filter(p => p !== o.p); delete given[o.p.room]; online.delete(o.p.room); if (store.get('ft-room') === o.p.room) store.del('ft-room'); }
+    if (o.p) { people = people.filter(p => p !== o.p); delete given[o.p.room]; store.set('ft-gone', JSON.stringify([...(load('ft-gone') || []), o.p.room].slice(-30))); online.delete(o.p.room); if (store.get('ft-room') === o.p.room) store.del('ft-room'); }
     else invites = invites.filter(i => i !== o.i);
     $('ask').hidden = true;
     save(); showHome();
@@ -2810,8 +2814,8 @@ const hintOf = email => email[0] + '…' + email.slice(email.indexOf('@'));
 function drawKeep() {
   const k = keeping(), [b, small] = $('me-keep').querySelectorAll('b, small');
   $('me-keep').hidden = !KEEP_ON; $('go-keep').hidden = !KEEP_ON || !!k.token;
-  b.textContent = k.token ? 'Your Seven is safe' : k.moved ? 'Safe on your other device' : 'Keep your Seven safe';
-  small.textContent = k.token ? `Saved with ${k.email}` : k.moved ? 'This one isn’t being saved. Tap to use your saved Seven here.' : 'So you won’t lose it if you change phone or clear your browser.';
+  b.textContent = k.token ? 'Your Seven is safe' : k.moved ? 'Not being saved here' : 'Keep your Seven safe';
+  small.textContent = k.token ? `Saved with ${k.email}` : k.moved ? 'You signed in on another device after this one.' : 'So you won’t lose it if you change phone or clear your browser.';
 }
 // Saves a little after anything changes, and once each time the app opens
 async function keepUp(now, fresh) {
@@ -2827,6 +2831,14 @@ async function keepUp(now, fresh) {
   if (a.state === 'moved') { store.set('ft-keep', JSON.stringify({ moved: true })); if (!$('me').hidden) drawMe(); }
   return a.state || '';
 }
+// Going to your email can close the app on some phones, so the code screen comes back if it does. The email is only held for those ten minutes
+function askWaiting() {
+  const w = load('ft-keep-wait');
+  if (!w) return;
+  if (!w.email || Date.now() - w.at > 6e5) return store.del('ft-keep-wait');
+  if (intro) return setTimeout(askWaiting, 300);
+  if (atHome && $('ask').hidden) askCode(w.email);
+}
 function askEmail(about) {
   ask(about || 'Keep your Seven safe', 'Type your email and we’ll send you a code. We only use it for that.', 'Send my code', true, async () => {
     const email = $('ask-name').value.trim();
@@ -2834,7 +2846,7 @@ function askEmail(about) {
     $('ask-yes').disabled = true; $('ask-text').textContent = 'Sending…';
     const a = await gifting('/keep/code', { email });
     $('ask-yes').disabled = false;
-    if (a.state === 'sent') return askCode(email, about);
+    if (a.state === 'sent') { store.set('ft-keep-wait', JSON.stringify({ email, at: Date.now() })); return askCode(email, about); }
     $('ask-text').textContent = a.state === 'email' ? 'That email doesn’t look right. Check it and try again.' : a.trouble === 429 ? 'Too many tries. Wait an hour, then try again.' : a.state === 'busy' ? 'We can’t send any more codes just now. Try again tomorrow.' : 'Couldn’t send it just now. Try again in a moment.';
   });
   const i = $('ask-name'); i.value = ''; i.placeholder = 'Your email'; i.ariaLabel = 'Your email'; i.type = 'email'; i.inputMode = 'email'; i.autocomplete = 'email'; i.autocapitalize = 'none'; i.maxLength = 120;
@@ -2846,10 +2858,11 @@ function askCode(email, about) {
     $('ask-yes').disabled = true; $('ask-text').textContent = 'Checking…';
     const a = await gifting('/keep/open', { email, code });
     $('ask-yes').disabled = false;
-    if (a.state === 'in') { $('ask-name').blur(); return gotIn(a, hintOf(email)); }
+    if (a.state === 'in') { store.del('ft-keep-wait'); $('ask-name').blur(); return gotIn(a, hintOf(email)); }
     $('ask-text').textContent = a.state === 'wrong' ? 'That code isn’t right. Check it and try again.' : a.state === 'old' ? 'That code has run out. Ask for a new one.' : a.trouble === 429 ? 'Too many tries. Wait ten minutes, then try again.' : 'Couldn’t check it just now. Try again in a moment.';
   });
   const i = $('ask-name'); i.value = ''; i.placeholder = '000000'; i.ariaLabel = 'Six-digit code'; i.inputMode = 'numeric'; i.autocomplete = 'one-time-code'; i.maxLength = 8;
+  $('ask-no').onclick = () => { store.del('ft-keep-wait'); $('ask').hidden = true; };
   $('ask-alt').textContent = 'Send a new code'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => { askEmail(about); $('ask-name').value = email; };
 }
 const listOf = pack => { const o = {}; for (const [k, v] of pack) if (/^ft-[\w-]+$/.test(k) && typeof v === 'string') o[k] = v; return o; };
@@ -2863,6 +2876,17 @@ function keepBest(a, b) {
   const owed = Math.max(Number(a['ft-gift-owed']) || 0, Number(b['ft-gift-owed']) || 0); if (owed) o['ft-gift-owed'] = String(owed);
   return o;
 }
+// The same person on two devices may have added someone on each, so both lists count, except anyone they've removed since
+function mergeSame(a, b) {
+  const o = keepBest(a, b), all = (k, key) => { const seen = new Set(); return [a, b].flatMap(x => read(x[k] || '[]') || []).filter(x => x && !seen.has(x[key]) && seen.add(x[key])); };
+  const gone = new Set([a, b].flatMap(x => read(x['ft-gone'] || '[]') || []));
+  const folk = all('ft-people', 'room').filter(p => !gone.has(p.room)).slice(0, PLACES);
+  o['ft-people'] = JSON.stringify(folk);
+  o['ft-invites'] = JSON.stringify(all('ft-invites', 'code').filter(i => !folk.some(p => p.room === i.room)).slice(0, PLACES - folk.length));
+  o['ft-given'] = JSON.stringify({ ...read(b['ft-given'] || '{}'), ...read(a['ft-given'] || '{}') });
+  for (const k of ['ft-invited', 'ft-gone']) { const l = [...new Set([a, b].flatMap(x => read(x[k] || '[]') || []))]; if (l.length) o[k] = JSON.stringify(l.slice(-30)); }
+  return o;
+}
 function gotIn(a, email) {
   const saved = a.saved && read(a.saved), theirs = saved && listOf(saved), mine = listOf(read(keepPack()));
   const keep = JSON.stringify({ token: a.token, email }), has = people.length || invites.length || isPaid();
@@ -2874,9 +2898,8 @@ function gotIn(a, email) {
     drawMe(); showHome();
     ask(done ? 'Your Seven is safe' : 'Nearly there', done ? 'If you change phone or clear your browser, open Seven and tap “I already have Seven”.' : 'It couldn’t be saved just now. It’ll keep trying while Seven is open.', 'Done', false, null);
   };
-  const bring = () => {
-    $('ask-yes').disabled = $('ask-alt').disabled = true;
-    const o = keepBest(theirs, mine);
+  const bring = o => {
+    $('ask-yes').disabled = true;
     try {
       for (const k of Object.keys(localStorage)) if (k.startsWith('ft-') && !/^ft-(lamp|visit|install|was-installed|tried|outshine-seen3)/.test(k)) localStorage.removeItem(k);
       for (const k in o) localStorage.setItem(k, o[k]);
@@ -2888,19 +2911,29 @@ function gotIn(a, email) {
   };
   if (!theirs && !has && $('me').hidden) { gifting('/keep/save', { token: a.token, v: keepPack() }); store.set('ft-keep', keep); drawMe(); showHome(); return ask('Nothing saved there yet', 'There’s no Seven saved with that email. If you used another one, try that. If you’re new, this email will keep your Seven safe from now on.', 'Done', false, null); }
   if (!theirs) return stay();
-  if (!has) return bring();
+  if (!has) return bring(keepBest(theirs, mine));
+  // The same person: whichever device has been looking after it is newer, and nobody added on the other is lost
+  if (theirs['ft-me'] === me) return bring(keeping().moved ? mergeSame(theirs, mine) : mergeSame(mine, theirs));
   const here = namesIn(mine), there = namesIn(theirs);
-  if (theirs['ft-me'] === me && keeping().moved) return bring();   // the other device has been looking after it, so that one's newer
-  if (theirs['ft-me'] === me && spoken(here) === spoken(there)) return stay();
-  ask('Which one would you like?', `Your saved Seven has ${spoken(there)}. This device has ${spoken(here)}.\n\nYou can only keep one, and the other goes for good. Anything you’ve bought or earned stays either way.`, 'Use my saved Seven', false, bring);
-  $('ask-alt').textContent = 'Keep the one on this device'; $('ask-alt').hidden = false; $('ask-alt').disabled = false; $('ask-alt').onclick = stay; $('ask-no').textContent = 'Not now';
+  ask('Which one would you like?', `Your saved Seven has ${spoken(there)}. This device has ${spoken(here)}.\n\nYou can only keep one, and the other goes for good. Anything you’ve bought or earned stays either way.`, 'Use my saved Seven', false, () => bring(keepBest(theirs, mine)));
+  $('ask-alt').textContent = 'Keep the one on this device'; $('ask-alt').hidden = false; $('ask-alt').onclick = stay; $('ask-no').textContent = 'Not now';
 }
 function openKeep() {
   const k = keeping();
-  if (!k.token) return askEmail(k.moved ? 'Use your saved Seven here' : '');
+  if (k.moved) {
+    ask('Not being saved here', 'You signed in on another device after this one. Sign in again to save from this one instead.', 'Sign in here', false, () => askEmail('Sign in here'));
+    $('ask-alt').textContent = 'Sign out on this device'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => ask('Sign out on this device?', 'Your people, games and colours leave this device. Anything you’ve added here since signing in elsewhere goes with them.', 'Sign out', false, () => { $('ask-yes').disabled = true; clearOut(); });
+    return;
+  }
+  if (!k.token) return askEmail();
   ask('Your Seven is safe', `It’s saved with ${k.email}. To use it on another device, open Seven there and tap “I already have Seven”.`, 'Done', false, () => { $('ask').hidden = true; });
   $('ask-no').textContent = 'Delete my saved copy'; $('ask-no').onclick = dropKeep;
   $('ask-alt').textContent = 'Sign out on this device'; $('ask-alt').hidden = false; $('ask-alt').onclick = signOut;
+}
+async function clearOut() {
+  if (lamp) try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); lamp = null; if (sub) await sub.unsubscribe(); await syncCards(); } catch (e) {}
+  try { for (const x of Object.keys(localStorage)) if (x.startsWith('ft-') && !/^ft-(visit|install|was-installed|tried)/.test(x)) localStorage.removeItem(x); } catch (e) {}
+  store.set = store.del = () => {}; location.replace(location.pathname);
 }
 function signOut() {
   ask('Sign out on this device?', 'Your people, games and colours leave this device. They stay saved, and your email brings them back.', 'Sign out', false, async () => {
@@ -2910,9 +2943,7 @@ function signOut() {
     if (state === 'moved') { drawMe(); return ask('Not signed out', 'Your Seven has been opened on another device since, so this one couldn’t be saved. Sign in here again first.', 'Close', false, null); }
     if (state !== 'kept') { $('ask-yes').disabled = false; $('ask-text').textContent = 'It couldn’t be saved, so you’re still signed in. Try again in a moment.'; return; }
     await gifting('/keep/out', { token: k.token });
-    if (lamp) try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); lamp = null; if (sub) await sub.unsubscribe(); await syncCards(); } catch (e) {}
-    try { for (const x of Object.keys(localStorage)) if (x.startsWith('ft-') && !/^ft-(visit|install|was-installed|tried)/.test(x)) localStorage.removeItem(x); } catch (e) {}
-    store.set = store.del = () => {}; location.replace(location.pathname);
+    await clearOut();
   });
 }
 function dropKeep() {
@@ -3112,9 +3143,9 @@ const returning = (() => { try { const n = Number(store.get('ft-visits')) || 0; 
 // Keep the waiting copy up to date while you're in Safari (see the top of the page). Notifications belong to one app, so they stay behind
 let carriedUp = '', carryAt = 0;
 function carryPack(withKeep = true) {
-  const all = Object.keys(localStorage).filter(k => k.startsWith('ft-') && !/^ft-(carr|lamp|visit|install|was-installed|tried|board-|nudge|brought)/.test(k) && !(k === 'ft-keep' && !withKeep)).sort().map(k => [k, store.get(k)]);
+  const all = Object.keys(localStorage).filter(k => k.startsWith('ft-') && !/^ft-(carr|lamp|visit|install|was-installed|tried|board-|nudge|keep-)/.test(k) && (withKeep || !/^ft-(keep|brought)$/.test(k))).sort().map(k => [k, store.get(k)]);
   const most = JSON.stringify(all);
-  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|weeks|gomoku-wins|unlocked|invited|praise|found|outshine-seen3|keep)$/.test(k)));
+  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|weeks|gomoku-wins|unlocked|invited|praise|found|outshine-seen3|keep|brought|gone)$/.test(k)));
 }
 async function carryUp() {
   if (!carries || Date.now() < carryAt || !carryCode()) return;
@@ -3342,6 +3373,7 @@ if (params.has('invite')) {
 ready = true; tint(); try { if (sessionStorage.getItem('ft-back')) { sessionStorage.removeItem('ft-back'); setTimeout(() => say('Welcome back', 5.5), 1200); } if (sessionStorage.getItem('ft-carried')) { sessionStorage.removeItem('ft-carried'); setTimeout(() => say('Your people and games came with you', 5.5), 1200); } } catch (e) {} if (!invite && !solo) looked = syncCards();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !invite && !solo) syncCards(); });
 if (gl) playIntro();
+if (KEEP_ON && atHome) askWaiting();
 try {
   if (sessionStorage.getItem('ft-moved') && !invite && !room) {
     const tell = () => { if (intro) return setTimeout(tell, 200); sessionStorage.removeItem('ft-moved'); ask('Seven has a new home', 'It’s feelseven.com now, and your people came with you. Take the old Seven off your phone’s home screen, then add this one.', 'Lovely', false, null); };
