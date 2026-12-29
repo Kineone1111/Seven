@@ -1443,7 +1443,7 @@ const goWords = r => {
 // A nudge is offered a day after your go, and once a day at most
 const nudgeDue = (r, at) => Date.now() - (at || Date.now()) > 864e5 && Date.now() - Number(store.get('ft-nudge-' + r) || 0) > 864e5;
 async function syncGoes(all) {
-  const asked = Date.now(), wide = atHome && !!crowd().length && (all === true || asked - crowdAt > 55000);
+  const asked = Date.now(), wide = atHome && !!crowd().length && (all === true || asked - crowdAt > (crowd().length > 50 ? 55000 : 15000));
   const list = people.filter(p => p.room && p.who && (!p.open || wide));
   if (!GAMES_ON || !list.length) return;
   const a = await boxed([], list.flatMap(p => [boardKey(p.room), `touch:${p.room}:${p.who}`]), [], true);
@@ -2218,15 +2218,24 @@ function startBoard(found) {
   if (bot && !found) return seeking ? undefined : seekStar(() => startBoard(true));
   agPlaying = true; agMode = 'play'; agLost = '';
   // You open the first board, then it's whoever didn't open the last one, whichever of you asks for another
-  const was = ag, opens = was && was.starter === me && agOther() || me, p = was && agScore(was.stones);
+  // The first board from an open link has the host's opening lights on it already, so whoever's joined takes their go straight away
+  const led = !ag && !bot && !!person && !!person.host;
+  const was = ag, opens = led || was && was.starter === me ? agOther() || me : me, p = was && agScore(was.stones);
   if (bot) { meetBot(); tick('star_started'); } else if (was) tick('board_again');
   ag = { g: 'outshine', began: Date.now(), starter: opens, turn: opens, ...(bot ? { name: person.name } : {}), phase: 'place', stones: [], last: [], bright: agPickBright(), head: AG_HEAD, middle: true, shape: null,
     ...(bot ? {} : { tally: agTally() }), ...(was && !bot ? { before: { began: was.began, winner: was.winner, gaveUp: was.gaveUp, points: [p.mine, p.theirs] } } : {}) };
+  if (led) {
+    // Anywhere in the middle row, so everyone's board starts differently
+    const xs = [...Array(AG_N).keys()].sort(() => Math.random() - 0.5).slice(0, AG_OPENING);
+    for (const x of xs) ag.stones = agLay(ag.stones, { x, y: AG_MID }, opens, theirColour);
+    ag = { ...ag, turn: me, led: true, last: xs.map(x => x + ',' + AG_MID) };
+  }
   agDraft = []; agSeen = new Map(); agGone = []; agVis = 0; agHome = false;
   saveAg(ag).then(res => {
     if (res === 'ok') {
       if (bot) return botGo();
       // If you're opening, nothing goes to them until your first go is down. If they are, they need to know
+      if (led) return;   // the host hears once there's a go to answer
       if (opens !== me) { agNotify('again'); sendGame({ act: 'again' }); }
       else if (together) sendGame({ act: 'play' });   // they come to the board with you and see it's yours to open
       return;
@@ -2261,7 +2270,7 @@ function agMove(e) {
 }
 // Sends the whole go and passes the turn, or ends the game. If they aren't here, you can then draw for them
 function agCommit() {
-  if (!bot) { tick('go_played'); countWeek(); if (!ag.stones.length) tick('board_started'); }
+  if (!bot) { tick('go_played'); countWeek(); if (!ag.stones.length || ag.led && ag.stones.length === AG_OPENING) tick('board_started'); }
   const laid = agView(), last = agDraft.map(d => d.x + ',' + d.y), g = agGeom();
   for (const d of agDraft) { const c = agCentre(g, d.x, d.y); bloom(c.x, c.y, 40, 160, myColour); }
   buzz([10, 60, 10]);
@@ -2670,7 +2679,7 @@ function openInvite() {
   if (people.some(p => p.who === who)) return away(`You and ${name} are already connected`, 'Find them on your first screen.');
   if (taken() >= PLACES) return away('All your places are taken', `Remove someone first, then open ${name}’s invite again.`);
   const hello = `${name} wants to play`;
-  // An open link: everyone who opens it gets their own board with the host, and starts it, so they can play straight away
+  // An open link: everyone who opens it gets their own board with the host, whose first lights are already down, so they can play straight away
   const acceptOpen = async fresh => {
     const a = await gifting('/open/join', { code, device, v: JSON.stringify({ name: myName(), room: fresh, who: me, colour: myColour }) });
     if (a.state === 'closed' || a.state === 'full') {
@@ -2708,8 +2717,8 @@ function openInvite() {
       const opened = load('ft-used'); store.set('ft-used', JSON.stringify([...(Array.isArray(opened) ? opened : []), code])); save();   // for part of 28 December, something else was kept here
       location.href = location.pathname + (state === 'sent' ? '?new&room=' : '?new=later&room=') + joinRoom;
     };
-    const words = open ? 'A game for two, played in turns. You go first. Playing is free.' : roomCode ? 'They’ve gone first, so it’s your go. Playing is free.' : 'Say yes, and you’ll stay connected. Playing is free.';
-    const label = open ? 'Play' : roomCode ? 'Take your go' : 'Yes';
+    const words = open || roomCode ? 'They’ve gone first, so it’s your go. Playing is free.' : 'Say yes, and you’ll stay connected. Playing is free.';
+    const label = open || roomCode ? 'Take your go' : 'Yes';
     // Only a name stands between them and their go. Notifications can wait until there's something to hear about (see afterGo)
     const named = !!myName();
     ask(hello, words, label, !named, () => {
@@ -3477,7 +3486,7 @@ async function addToHome() {
 }
 $('me-install').onclick = addToHome;
 $('install-yes').onclick = () => nudge === 'lamp' ? lampTap() : addToHome();
-if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.go) location.href = e.data.go; if (e.data && e.data.joined) collect(); if (e.data && e.data.touched) syncCards(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.go) location.href = e.data.go; if (e.data && e.data.joined) collect(); if (e.data && e.data.touched) { syncCards(); if (hosting() && Date.now() - crowdAt > 5000) syncGoes(true); } });
 
 function connect() {
   const s = ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/?room=${encodeURIComponent(roomKey)}&device=${device}`);

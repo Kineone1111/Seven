@@ -18,10 +18,10 @@ const { launch, U } = require('./lib'), SHOTS = process.env.SHOTS, fs = require(
   await tom.goto(U + '/#host=' + key); ok('it asks first', await until(tom, () => /Play lots of people/.test($('ask-title').textContent) && !$('ask').hidden)); ok('the key leaves the address', !/host/.test(tom.url())); await shot(tom, '1-ask');
   await tom.click('#ask-yes'); ok('a link is made', await until(tom, () => !!hosting() && !$('crowd').hidden)); await shot(tom, '2-empty');
   const host = await tom.evaluate(() => hosting()), link = U + '/i/' + host.short;
-  const card = await (await fetch(link, { headers: { 'User-Agent': 'WhatsApp/2' } })).text(); ok('chat apps say who it is from', /og:title" content="Tom wants to play"/.test(card));
+  const card = await (await fetch(link, { headers: { 'User-Agent': 'WhatsApp/2' } })).text(); ok('chat apps say who it is from', /og:title" content="Tom wants to play"/.test(card) && /gone first, so it’s your go/.test(card));
 
   // Two people use the same link
-  const join = async name => { const p = await make(); await p.goto(link); await until(p, () => /wants to play/.test($('ask-title').textContent)); if (name === 'Ana') await shot(p, '3-invite'); await p.fill('#ask-name', name); await p.click('#ask-yes'); ok(`${name} goes straight to the lesson`, await until(p, () => !!lesson && boardOn() && people.length === 1)); await p.click('#lesson-skip'); ok(`${name} goes first`, await until(p, () => agMyTurn() && !lesson)); return p; };
+  const join = async name => { const p = await make(); await p.goto(link); await until(p, () => /wants to play/.test($('ask-title').textContent)); if (name === 'Ana') await shot(p, '3-invite'); await p.fill('#ask-name', name); await p.click('#ask-yes'); ok(`${name} goes straight to the lesson`, await until(p, () => !!lesson && boardOn() && people.length === 1)); await p.click('#lesson-skip'); ok(`${name} takes a go, with Tom’s first two lights down`, await until(p, () => agMyTurn() && !lesson && agDue() === 3 && ag.stones.length === 2 && ag.stones.every(s => s.who === people[0].who && s.y === 3) && ag.stones[0].x !== ag.stones[1].x)); if (name === 'Ana') await shot(p, '3b-board'); return p; };
   const ana = await join('Ana'), ben = await join('Ben'); ok('each on their own board', await ana.evaluate(() => room) !== await ben.evaluate(() => room));
   await go(ana); await until(ana, () => !!drawing); await ana.evaluate(() => skipDraw());
   ok('Ana sees a reason to play someone else', await until(ana, () => atHome && [...document.querySelectorAll('.orb.add small')].some(e => e.textContent === 'Play while you wait')));
@@ -31,11 +31,11 @@ const { launch, U } = require('./lib'), SHOTS = process.env.SHOTS, fs = require(
 
   // Keeping up
   ok('both arrive', await until(tom, () => crowd().length === 2, 25000)); ok('on top of his six', await tom.evaluate(() => taken() === 5 && !!document.querySelector('.orb.add')));
-  ok('and Ana is waiting', await until(tom, () => /1 waiting/.test($('crowd-open').textContent)), await tom.evaluate(() => $('crowd-open').textContent));
+  ok('and Ana is waiting', await until(tom, () => /1 waiting/.test($('crowd-open').textContent), 25000), await tom.evaluate(() => $('crowd-open').textContent));
   ok('no colours handed out for a crowd', await tom.evaluate(() => earned.length === 1));
   await tom.click('#crowd-next'); ok('Play opens her board', await until(tom, () => boardOn() && agMyTurn() && person && person.name === 'Ana')); await go(tom);
   ok('after a go he is back with everyone, with no drawing to do', await until(tom, () => atHome && !drawing && !$('crowd').hidden && /Nobody’s waiting/.test($('crowd-title').textContent)), await tom.evaluate(() => $('crowd-title').textContent));
-  await ana.goto(U + '/?room=' + await ana.evaluate(() => people[0].room)); ok('Ana gets his go', await until(ana, () => boardOn() && agMyTurn() && ag.stones.length === 5));
+  await ana.goto(U + '/?room=' + await ana.evaluate(() => people[0].room)); ok('Ana gets his go', await until(ana, () => boardOn() && agMyTurn() && ag.stones.length === 8));
 
   // The link itself
   await post('/invite/done', { code: host.short }); ok('nobody holding the link can end it', (await fetch(link, { redirect: 'manual' })).status === 200);
