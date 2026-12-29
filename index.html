@@ -1543,6 +1543,20 @@ function countWeek() {
   const keep = Object.fromEntries(Object.entries(all).filter(([r]) => people.some(p => p.room === r)));
   store.set('ft-weeks', JSON.stringify({ ...keep, [roomKey]: { at: o.at, n } }));
 }
+// How far people from an open link get: a first go, back another day, inviting someone. Each counts once, and what's been counted stays on this phone
+function openStep(what) {
+  const o = load('ft-launch');
+  if (!o || o[what]) return;
+  store.set('ft-launch', JSON.stringify({ ...o, [what]: 1 })); tick('open_' + what);
+}
+function openBack() {
+  const o = load('ft-launch'), p = people.find(p => p.host);
+  if (!o && p) {   // joined before this was counted
+    const w = (load('ft-weeks') || {})[p.room]; store.set('ft-launch', JSON.stringify({ at: w ? w.at : Date.now() })); if (w) openStep('go');
+    return;
+  }
+  if (o && !document.hidden && Date.now() - o.at > 4 * 36e5 && new Date(o.at).toDateString() !== new Date().toDateString()) openStep('back');   // not someone who joined at five to midnight
+}
 const tick = what => { fetch('count', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what }), keepalive: true }).catch(() => {}); };
 // Nothing's sent while you're both here, because they can see it. If their phone locks, you're parted at once and it starts again
 const agNotify = (game = 'outshine') => { if (!bot && !together) notify(person, { game }).catch(() => {}); };
@@ -1628,6 +1642,7 @@ function earnByInvite(p) {
   const had = load('ft-invited') || [];
   if (had.includes(p.who)) return;
   store.set('ft-invited', JSON.stringify([...had, p.who].slice(-30)));
+  if (load('ft-launch')) tick('open_friend');
   const c = earnNext(p.colour);
   if (c === undefined) return;
   tick('colour_invited'); store.set('ft-praise', JSON.stringify([...(load('ft-praise') || []), { c, name: p.name }]));
@@ -2329,7 +2344,7 @@ function agMove(e) {
 }
 // Sends the whole go and passes the turn, or ends the game. If they aren't here, you can then draw for them
 function agCommit() {
-  if (!bot) { tick('go_played'); countWeek(); if (!ag.stones.length || ag.led && ag.stones.length === AG_OPENING) tick('board_started'); }
+  if (!bot) { tick('go_played'); countWeek(); if (person && person.host) openStep('go'); if (!ag.stones.length || ag.led && ag.stones.length === AG_OPENING) tick('board_started'); }
   const laid = agView(), last = agDraft.map(d => d.x + ',' + d.y), g = agGeom();
   for (const d of agDraft) { const c = agCentre(g, d.x, d.y); bloom(c.x, c.y, 40, 160, myColour); }
   buzz([10, 60, 10]);
@@ -2724,8 +2739,8 @@ function offer(inv) {
     try {
       if (navigator.share) await navigator.share({ text: inv.room ? 'I’ve gone first, so it’s your go. Playing is free.' : 'Come and play Seven with me.', url: inv.link });
       else { await navigator.clipboard.writeText(inv.link); say('Link copied', 3); }
-      $('ask').hidden = true; thenNotify(inv);
-    } catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(inv.link); $('ask').hidden = true; say('Link copied', 3); thenNotify(inv); } catch (e2) { say('Couldn’t copy the link', 3); } } }
+      openStep('invited'); $('ask').hidden = true; thenNotify(inv);
+    } catch (e) { if (e.name !== 'AbortError') { try { await navigator.clipboard.writeText(inv.link); openStep('invited'); $('ask').hidden = true; say('Link copied', 3); thenNotify(inv); } catch (e2) { say('Couldn’t copy the link', 3); } } }
   });
   $('ask-no').textContent = 'Later'; $('ask-no').onclick = () => { $('ask').hidden = true; thenNotify(inv); };
   $('ask-alt').textContent = 'Cancel invite'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => remove({ i: inv });
@@ -2753,6 +2768,7 @@ function openInvite() {
     const got = await boxed([], [`lamp:${code}`]), l = got && read(got.got[`lamp:${code}`]), card = l && goodSub(l.sub) && l.key ? { sub: l.sub, key: l.key } : {};
     keepHello(a.room, a.hello);
     people.push({ name, room: a.room, who, colour: paint(tint), host: 1, ...card }); if (lamp) given[a.room] = who;
+    if (!load('ft-launch')) store.set('ft-launch', JSON.stringify({ at: Date.now() }));
     const opened = load('ft-used'); store.set('ft-used', JSON.stringify([...(Array.isArray(opened) ? opened : []), code])); save();
     location.href = location.pathname + '?go=start&new&room=' + a.room;
   };
@@ -3521,7 +3537,7 @@ function carryPack(withKeep = true) {
     else if (k === 'ft-given' || k === 'ft-weeks') all[i] = [k, JSON.stringify(Object.fromEntries(Object.entries(load(k) || {}).filter(([r]) => !rooms.has(r))))];
   }
   const most = JSON.stringify(all);
-  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|weeks|gomoku-wins|unlocked|invited|praise|found|outshine-seen3|keep|brought|gone|host)$/.test(k)));
+  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|weeks|gomoku-wins|unlocked|invited|praise|found|outshine-seen3|keep|brought|gone|host|launch)$/.test(k)));
 }
 async function carryUp() {
   if (!carries || Date.now() < carryAt || !carryCode()) return;
@@ -3764,6 +3780,7 @@ if (params.has('invite')) {
 ready = true; tint(); try { if (sessionStorage.getItem('ft-back')) { sessionStorage.removeItem('ft-back'); setTimeout(() => say('Welcome back', 5.5), 1200); } if (sessionStorage.getItem('ft-carried')) { sessionStorage.removeItem('ft-carried'); setTimeout(() => say('Your people and games came with you', 5.5), 1200); } } catch (e) {} if (!invite && !solo) looked = syncCards();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !invite && !solo) syncCards(); });
 if (gl) playIntro();
+openBack(); document.addEventListener('visibilitychange', openBack);
 if (KEEP_ON && atHome) askWaiting();
 try {
   if (sessionStorage.getItem('ft-moved') && !invite && !room) {

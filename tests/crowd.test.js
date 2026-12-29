@@ -27,6 +27,13 @@ const { launch, U } = require('./lib'), SHOTS = process.env.SHOTS, fs = require(
   ok('Ana sees a reason to play someone else', await until(ana, () => atHome && [...document.querySelectorAll('.orb.add small')].some(e => e.textContent === 'Play while you wait')));
   await ana.evaluate(() => { store.set('ft-lamp-asked', '1'); store.del('ft-asked-at'); $('ask').hidden = true; }); ok('and is asked, once', await until(ana, () => !$('ask').hidden && /Play a friend while you wait/.test($('ask-title').textContent))); await shot(ana, '4-friend');
   ok('with her own six places', await ana.evaluate(() => /5 places left/.test($('ask-text').textContent)));
+  // How far she got is counted, once each
+  const steps = []; ana.on('request', r => { if (r.url().endsWith('/count')) { const w = JSON.parse(r.postData()).what; if (w.startsWith('open_')) steps.push(w); } });
+  ok('her first go is counted', await ana.evaluate(() => { const o = load('ft-launch'); return o && o.go === 1 && !o.back; }));
+  await ana.evaluate(() => { openBack(); openBack(); }); await ana.waitForTimeout(200); ok('the same day is not coming back', !steps.length, steps);
+  await ana.evaluate(() => { store.set('ft-launch', JSON.stringify({ ...load('ft-launch'), at: Date.now() - 2 * 864e5 })); openBack(); openBack(); }); await ana.waitForTimeout(300); ok('another day is, once', steps.join() === 'open_back', steps);
+  await ana.evaluate(async () => { navigator.share = async () => {}; for (let i = 0; i < 2; i++) { offer({ name: 'Zed', at: Date.now(), link: 'x', room: 'y' }); await $('ask-yes').onclick(); } $('ask').hidden = true; }); await ana.waitForTimeout(300); ok('so is sending an invite, once', steps.join() === 'open_back,open_invited', steps);
+  await ana.evaluate(() => { for (const who of ['f1', 'f1', 'f2']) earnByInvite({ who, name: 'Zed', colour: 1 }); $('ask').hidden = true; }); await ana.waitForTimeout(1300); ok('and each friend who joins', steps.filter(x => x === 'open_friend').length === 2, steps); await ana.evaluate(() => { $('ask').hidden = true; });
   await ana.goto(link); ok('opening the link again just opens Seven', await until(ana, () => atHome && people.length === 1));
 
   // Keeping up
@@ -55,6 +62,8 @@ const { launch, U } = require('./lib'), SHOTS = process.env.SHOTS, fs = require(
   ok('a saved copy stays small, without the crowd', await tom.evaluate(() => { const v = keepPack(), o = Object.fromEntries(JSON.parse(v)); return v.length < 20000 && JSON.parse(o['ft-people']).length === 5 && JSON.parse(o['ft-host']).after === 0; }), await tom.evaluate(() => keepPack().length));
   const pack = await tom.evaluate(() => Object.fromEntries(JSON.parse(keepPack()))), back = await make(pack); await back.goto(U + '/'); ok('and they come back on another device', await until(back, () => crowd().length === 500 && taken() === 5, 30000)); await back.context().close();
   ok('people can see he is here', await (async () => { const eve = await make({ 'ft-name': 'Eve', 'ft-device': folk[400].device, 'ft-me': folk[400].who, 'ft-people': JSON.stringify([{ name: 'Tom', room: folk[400].room, who: me, colour: 0, host: 1 }]) }); await eve.goto(U + '/'); const r = await until(eve, () => online.size === 1); await eve.context().close(); return r; })());
+
+  ok('opening the link counts once per phone, and never for the host', await (async () => { const seen = p => { const l = []; p.on('request', r => { if (r.url().endsWith('/count') && /open_opened/.test(r.postData())) l.push(1); }); return l; }, x = await make(), n = seen(x), h = seen(tom); await x.goto(link); await x.waitForTimeout(1500); await x.goto(link); await x.waitForTimeout(1500); await tom.goto(link); await tom.waitForTimeout(1500); await x.context().close(); await tom.goto(U + '/'); await until(tom, () => crowd().length === 500); await tom.click('#crowd-open'); return n.length === 1 && !h.length; })());
 
   // Removing someone, and stopping
   const out = await tom.evaluate(() => { const p = crowd()[10]; about({ p, text: p.name }); return p.room; }); await tom.click('#ask-alt'); await tom.click('#ask-yes'); await tom.waitForTimeout(1500); await tom.evaluate(() => { store.set('ft-gone', '[]'); store.set('ft-host', JSON.stringify({ ...hosting(), after: 0 })); return collectOpen(); });
