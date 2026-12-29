@@ -7,6 +7,7 @@ const { launch, U } = require('./lib'), fs = require('fs'), path = require('path
     const missing = [...all].filter(k => !words[k]), extra = Object.keys(words).filter(k => k !== '_name' && !all.has(k)), odd = Object.keys(words).filter(k => k !== '_name' && gaps(k) !== gaps(words[k]));
     ok(`${l} has everything`, words._name && !missing.length && !extra.length && !odd.length, JSON.stringify({ missing, extra, odd }));
   }
+  const bare = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').match(/(?:\b(?:say|ask|away)\(|(?:textContent|placeholder|ariaLabel) = )['`][A-Z][a-z’]+.{0,40}/g) || []; ok('nothing is said without tr', !bare.length, bare.join(' | '));
   const b = await launch(), es = says.es, errs = [];
   const phone = async (locale, more = {}) => { const c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale, serviceWorkers: 'block', ...more }), p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); await p.addInitScript(() => sessionStorage.setItem('ft-intro', '1')); return p; };
   const first = p => p.evaluate(() => [document.documentElement.lang, $('invite-first').textContent, $('gate-lang').textContent].join(' / '));
