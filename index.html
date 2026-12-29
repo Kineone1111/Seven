@@ -115,12 +115,17 @@
   #trail-note .days { padding: 0 20px; font-size: 14px; opacity: .6; margin-top: 6px; letter-spacing: .03em; }
   #trail-note.mine { font-size: 26px; color: #f6ecdf; opacity: 1; animation: yourgo 2.4s ease-in-out infinite; }
   #trail-note.mine .days { opacity: .85; font-size: 16px; }
+  /* How it ended. It stays bright, because this is what you'll both remember */
+  #trail-note.over { font-size: 36px; font-weight: 300; line-height: 1.1; letter-spacing: .01em; color: #fff5e8; opacity: 1; animation: ending .9s ease-out; }
+  #trail-note.over .days { font-size: 16px; line-height: 1.2; opacity: 1; color: var(--soft); } #trail-note.over .days:nth-of-type(1) { font-size: 20px; color: var(--cream); margin-top: 8px; }
+  @keyframes ending { 0% { opacity: 0; transform: scale(.86); } }
+  @media (max-height: 700px) { #trail-note.over { font-size: 24px; } #trail-note.over .days:nth-of-type(1) { font-size: 16px; margin-top: 3px; } }
   @media (max-height: 700px) { #trail-note.mine { font-size: 19px; } #trail-note.mine .days { font-size: 14px; margin-top: 3px; } }
   /* The board needs a tall screen. The keyboard makes a screen short too, but never this wide */
   #upright { display: none; position: fixed; inset: 0; z-index: 20; background: #000; color: var(--cream); font-size: 20px; font-weight: 300; align-items: center; justify-content: center; text-align: center; }
   @media (max-height: 500px) and (min-aspect-ratio: 3/2) and (pointer: coarse) { #upright { display: flex; } }
   @keyframes yourgo { 50% { text-shadow: 0 0 16px rgba(255,196,96,.55); } }
-  @media (prefers-reduced-motion: reduce) { #trail-note.mine { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #trail-note.mine, #trail-note.over { animation: none; } }
   #retire.sym, #share-result.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
@@ -1471,7 +1476,7 @@ store.set('ft-unlocked', JSON.stringify(earned));
 const agWins = () => Number(store.get('ft-gomoku-wins') || 0);
 const agColour = () => myColour;
 function setColour(n) { if (!earned.includes(n)) return; myColour = n; store.set('ft-colour', String(n)); store.set('ft-picked', '1'); tint(); lookOut(); }
-// Winning on this device unlocks a colour once per board, and celebrates it
+// Winning on this device unlocks a colour once per board
 /* The two of you have a running tally. Every board carries it, { person: games won }, as it stood before that board, and both
    phones keep the highest they've seen. So it never counts a game twice, and still adds up if one of you missed the ending. */
 const agGames = n => Number.isInteger(n) && n > 0 ? Math.min(n, 9999) : 0;
@@ -1501,13 +1506,14 @@ function agCheckWin() {
 }
 function agWon(began) {
   if (store.get('ft-won-' + began)) return;
-  store.set('ft-won-' + began, '1');
   store.set('ft-gomoku-wins', String(agWins() + 1));
   const fresh = earnNext(theirColour);
-  if (fresh === undefined) return agFireworks(myColour);
-  setColour(fresh);
-  agCelebrate(fresh);
+  store.set('ft-won-' + began, fresh === undefined ? '1' : 'c' + fresh);
+  agFireworks(fresh === undefined ? myColour : fresh);
+  // The board says so quietly. Choosing whether to wear it waits for the first screen, so nothing covers the win or Play again
+  if (fresh !== undefined) store.set('ft-praise', JSON.stringify([...(load('ft-praise') || []), { c: fresh, won: true }]));
 }
+const agPrize = began => { const c = /^c(\d)$/.exec(store.get('ft-won-' + began) || ''); return c ? `You’ve earned ${COLOURS[c[1]]}` : ''; };
 function earnNext(theirs) {
   const left = [...COLOURS.keys()].filter(n => !earned.includes(n)), fresh = left.find(n => n !== theirs) ?? left[0];   // theirs comes last
   if (fresh !== undefined) { earned.push(fresh); store.set('ft-unlocked', JSON.stringify(earned)); }
@@ -1526,11 +1532,12 @@ function earnByInvite(p) {
 // Tell them once nothing else is going on, even if that's the next time Seven opens
 function praise() {
   const [now, ...rest] = load('ft-praise') || [];
-  if (!now || document.hidden || intro || lesson || drawing || playing || agDraft.length || !$('ask').hidden || !$('me').hidden) return;
+  if (!now || !atHome || document.hidden || intro || lesson || drawing || playing || agDraft.length || !$('ask').hidden || !$('me').hidden) return;
   store.set('ft-praise', JSON.stringify(rest));
   if (paint(now.c) === null) return;
   agFireworks(now.c);
-  ask(`You’ve earned ${COLOURS[now.c]}`, `${now.name} joined, so a new colour is yours. ${earned.length < COLOURS.length ? `That’s ${earned.length} of your ${COLOURS.length}.` : 'That’s all seven.'}`, `Use ${COLOURS[now.c]}`, false, () => { $('ask').hidden = true; setColour(now.c); showHome(); });
+  justAsked();
+  ask(`You’ve earned ${COLOURS[now.c]}`, `${now.won ? 'You won' : `${now.name} joined`}, so a new colour is yours. ${earned.length < COLOURS.length ? `That’s ${earned.length} of your ${COLOURS.length}.` : 'That’s all seven.'}`, `Use ${COLOURS[now.c]}`, false, () => { $('ask').hidden = true; setColour(now.c); showHome(); });
   $('ask-no').textContent = `Keep ${COLOURS[myColour]}`;
 }
 setInterval(praise, 1500);
@@ -1538,12 +1545,6 @@ function agFireworks(c) {
   const g = agGeom(), x = w / 2, y = g.top + ((g.y1 - g.y0 + 1) * g.cell) / 2;
   for (let k = 0; k < 4; k++) setTimeout(() => bloom(x + rand(-40, 40), y + rand(-40, 40), 40, 260, c), k * 260);
   buzz([20, 60, 20, 60, 30]);
-}
-function agCelebrate(c) {
-  agFireworks(c);
-  ask(`You’ve earned ${COLOURS[c]}`, `${earned.length < COLOURS.length ? `That’s ${earned.length} of your ${COLOURS.length} colours. Win again, or invite someone, to earn the next.` : 'That’s all seven colours. They’re yours for good.'}\n\nYour lights are ${COLOURS[c]} now. To change them, tap your name on your first screen.`, 'Nice', false, null);
-  $('ask-alt').textContent = 'Change colour'; $('ask-alt').hidden = false;
-  $('ask-alt').onclick = () => { $('ask').hidden = true; openMe(); };
 }
 
 // The board is always seven by seven
@@ -1864,10 +1865,10 @@ function agPrompt() {
   const setUp = !bot && ag.phase !== 'done' && inviteSetUp(), to = setUp && invitedName().length <= 12 ? invitedName() : '';   // a long name wouldn't fit a small phone
   if (setUp) small = !mine ? 'Ready to send' : !left ? 'Happy with that?' : agDraft.length ? `${left} more ${left === 1 ? 'light' : 'lights'}` : `Place your first ${left} lights`;
   const lines = setUp ? [mine && left ? `They’ll be sent ${to ? `to ${to} ` : ''}with your invite` : `${mine ? 'Tap ✓, then send' : 'Now send'} ${to ? `${to} ` : ''}your invite`]
-    : ag.phase === 'done' ? [score, games] : !ag.stones.length && games ? [goLine, games] : [goLine || (yourGo ? 'Happy with that?' : ''), `${score} · ${days} ${days === 1 ? 'day' : 'days'} left`];
+    : ag.phase === 'done' ? endLines(score, games) : !ag.stones.length && games ? [goLine, games] : [goLine || (yourGo ? 'Happy with that?' : ''), `${score} · ${days} ${days === 1 ? 'day' : 'days'} left`];
   if (h <= 700 && yourGo && !setUp && ag.stones.length) lines.splice(0, 2, `${goLine || 'Happy with that?'} · ${score}`);   // a short phone has room for one line above the board
   if (agLastEnd && ag.phase !== 'done' && !setUp) lines.push(agLastEnd);
-  el.classList.toggle('mine', yourGo && !setUp);
+  el.classList.toggle('mine', yourGo && !setUp); el.classList.toggle('over', ag.phase === 'done');
   if (el.textContent === small + lines.join('')) return;   // checked every second, so only touch it when something changed
   el.textContent = small;
   for (const words of lines.filter(Boolean)) {
@@ -1875,6 +1876,11 @@ function agPrompt() {
     line.className = 'days'; line.textContent = words;
     el.append(line);
   }
+}
+// Under the result: the score, then a colour if you've just earned one, and the games so far where there's room
+function endLines(score, games) {
+  const prize = !bot && ag.winner === me ? agPrize(ag.began) : '';
+  return [score, ...[prize, games].filter(Boolean).slice(0, h <= 700 ? 0 : h <= 780 ? 1 : 2)];
 }
 // A new contact's board has its first light down: go home and send their invite
 function firstLightDone() {
@@ -1935,7 +1941,7 @@ function agShowAll() {
   agPrompt();
   placeSay(); findInset();
   agFirstHelp();
-  whoNext(over);
+  if (over) gameOver();
   if (over && !bot && !ag.gaveUp) remember('game', ag.began);
 }
 // A board from an earlier version can be waiting for you to fill the last squares. This finishes it
@@ -2099,23 +2105,33 @@ function agFirstHelp() {
   if (lesson || store.get('ft-outshine-seen3') || !$('ask').hidden || !boardOn() || ag.phase === 'done' || ag.stones.some(o => o.who === me)) return;
   startLesson(true);
 }
-// After your first finished game, and only once, it asks who you'd play next. It waits for the ending and any celebration to be over
-let nextAt = 0, nextOpen = false;
+/* Two things worth asking, once each, and only ever on your first screen, so they never cover a board: who you'd play next, after your
+   first finished game, and whether to keep your Seven safe, after your second. One visit gets one question, colours and notifications included */
 const placesLeft = () => { const n = PLACES - taken(); return `${n} ${n === 1 ? 'place' : 'places'} left`; };
-function whoNext(over) {
-  // If they start another board while it's asking, it gets out of the way
-  if (nextOpen && $('ask').hidden) nextOpen = false;
-  if (nextOpen && !over) { nextOpen = false; $('ask').hidden = true; }
-  if (!over || ag.gaveUp || store.get('ft-asked-next') || taken() >= PLACES || lesson || !$('ask').hidden || document.hidden) { nextAt = 0; return; }
-  if (!nextAt) nextAt = Date.now() + 4000;
-  if (Date.now() < nextAt) return;
-  store.set('ft-asked-next', '1'); tick('next_asked');
-  const alone = bot && !taken();
-  ask(alone ? 'Now play someone you know' : 'Who would you play next?',
-    `${alone ? 'That was practice. It’s better with your own people. ' : ''}Seven is for you and the six people closest to you.${taken() ? ` You have ${placesLeft()}.` : ''} Playing is free, for you and for them.`,
-    'Invite someone', false, () => { nextOpen = false; tick('next_yes'); $('ask').hidden = true; addSomeone(); });
-  nextOpen = true;
+function gameOver() {
+  if (bot || !ag || ag.gaveUp) return;
+  const had = load('ft-finished') || [];
+  if (!had.includes(ag.began)) store.set('ft-finished', JSON.stringify([...had, ag.began].slice(-20)));
 }
+const justAsked = () => store.set('ft-asked-at', String(Date.now()));
+let homeSince = 0;
+function askLater() {
+  if (!atHome || intro || lesson || document.hidden || drawing || playing || !$('ask').hidden || !$('me').hidden) { homeSince = 0; return; }
+  if (!homeSince) homeSince = Date.now();
+  if (Date.now() - homeSince < 2500 || Date.now() - (Number(store.get('ft-asked-at')) || 0) < 6e5 || (load('ft-praise') || []).length) return;
+  const games = Math.max((load('ft-finished') || []).length, recap().games.length), alone = !taken();
+  if ((alone ? store.get('ft-bot-done') : games) && !store.get('ft-asked-next') && taken() < PLACES) {
+    store.set('ft-asked-next', '1'); justAsked(); tick('next_asked');
+    return ask(alone ? 'Now play someone you know' : 'Who would you play next?',
+      `${alone ? 'That was practice. It’s better with your own people. ' : ''}Seven is for you and the six people closest to you.${taken() ? ` You have ${placesLeft()}.` : ''} Playing is free, for you and for them.`,
+      'Invite someone', false, () => { tick('next_yes'); $('ask').hidden = true; addSomeone(); });
+  }
+  if (KEEP_ON && games > 1 && people.length && !store.get('ft-keep') && !store.get('ft-asked-keep')) {
+    store.set('ft-asked-keep', '1'); justAsked(); tick('keep_asked');
+    ask('Keep your Seven safe?', 'You’ve got people, games and colours here now. Add your email so you don’t lose them.', 'Keep it safe', false, () => askEmail());
+  }
+}
+setInterval(askLater, 1000);
 // Starts an empty board. Whoever starts opens with two lights
 function startBoard(found) {
   if (!GAMES_ON || !(room || bot) || solo || (ag && ag.phase !== 'done')) return;
@@ -2535,7 +2551,7 @@ function afterGo() {
   if (!atHome || lamp || intro || lesson || document.hidden || !$('ask').hidden || !$('me').hidden || !canNotify() || Notification.permission === 'denied' || store.get('ft-lamp-asked') || recently('ft-lamp-no', 7)) return;
   const p = people.find(p => goes.has(p.room) && goes.get(p.room).is === 'theirs');
   if (!p) return;
-  store.set('ft-lamp-asked', '1');
+  store.set('ft-lamp-asked', '1'); justAsked();
   askLamp('', '', '', () => say('Notifications are on', 3), nameOf(p));
 }
 setInterval(afterGo, 1500);
@@ -3230,7 +3246,7 @@ function connect() {
         if (agMode) sendGame({ act: 'is' + agMode }); else agSettle();
         if (asking) { const yes = asking.yes; asking = null; if (yes) { countUse('dance'); agGo('dance', true); } }   // they said yes, so off you go
       }
-      if (together) { say(person && nameOf(person) ? `There you are, ${nameOf(person)}` : 'There you are', 3); s.send(JSON.stringify({ type: 'hello', who: me, colour: myColour })); }
+      if (together) { if (!(boardOn() && ag.phase === 'done')) say(person && nameOf(person) ? `There you are, ${nameOf(person)}` : 'There you are', 3); s.send(JSON.stringify({ type: 'hello', who: me, colour: myColour })); }
       else {
         const fresh = params.has('new');
         say(fresh ? 'You’re connected' : '', 2);   // short, because it sits where it says it's your go

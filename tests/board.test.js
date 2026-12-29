@@ -14,9 +14,9 @@ const ROOM = 'ABCDEF0123456789ABCDEF0123', WHO = 'abcd1234abcd1234';
   ok('a new player has one colour', r.colour === 'Amber' && r.open === 1 && r.locked === 6, r.says);
   await p.evaluate(() => { setColour(5); $('me-colours').children[5].click(); }); ok('a locked colour can’t be used', (await look()).colour === 'Amber');
   await p.evaluate(() => { agWon(123); agWon(123); }); r = await look();
-  ok('a win earns one, once per board', r.earned === 'Amber,Coral' && r.colour === 'Coral' && r.board === 'Coral', await p.evaluate(() => $('ask-title').textContent + ' / ' + $('ask-text').textContent.replace(/\n+/g, ' ')));
+  ok('a win earns one, once per board', r.earned === 'Amber,Coral' && r.colour === 'Amber', JSON.stringify(r));
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/won.png' });
-  await p.evaluate(() => { $('ask-alt').click(); $('me-colours').children[0].click(); }); r = await look(); ok('earned ones can be swapped', r.board === 'Amber' && await p.evaluate(() => $('me-colours').children[0].getAttribute('aria-pressed')) === 'true');
+  await p.evaluate(() => { setColour(1); openMe(); $('me-colours').children[0].click(); }); r = await look(); ok('earned ones can be swapped', r.board === 'Amber' && await p.evaluate(() => $('me-colours').children[0].getAttribute('aria-pressed')) === 'true');
   await p.reload(); await p.waitForTimeout(3000); r = await look(); ok('all kept after a reload', r.colour === 'Amber' && r.open === 2);
   if (process.env.SHOTS) { await p.evaluate(() => openMe()); await p.waitForTimeout(400); await p.screenshot({ path: process.env.SHOTS + '/earn.png' }); await p.evaluate(() => { $('me').hidden = true; }); }
   await p.evaluate(() => { for (let i = 0; i < 9; i++) agWon(1000 + i); $('ask').hidden = true; }); r = await look(); ok('seven at most, theirs last', r.open === 7 && r.earned.endsWith('Blue'), r.earned + ' / ' + r.says);
