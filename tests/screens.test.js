@@ -19,7 +19,7 @@ const screens = {
   profile: [people, '/', 'openMe()'], board: [people, '/?go&room=' + R + '12340', `ag = { ...ag, starter: person.who, turn: me, stones: [{ x: 3, y: 3, who: person.who, c: 4 }, { x: 2, y: 3, who: person.who, c: 4 }] }; online.add(roomKey); agShowAll()`],
   'board, ready to send': [people, '/?go&room=' + R + '12340', `ag = { ...ag, starter: person.who, turn: me, stones: [{ x: 3, y: 3, who: person.who, c: 4 }, { x: 2, y: 3, who: person.who, c: 4 }] }; agDraft = [{ x: 4, y: 3 }, { x: 5, y: 3 }, { x: 6, y: 3 }]; agShowAll()`],
   'drawing': [people, '/?go&room=' + R + '12340', 'startDraw()'],
-  'pay': [people, '/', `buySeven(tr\`Draw with \${'Lib'} again?\`, tr\`You’ve had today’s free drawing, and there’s another tomorrow. It’s always free when \${'Lib'} starts one with you.\`, tr('Wait until tomorrow'))`],
+  'pay': [people, '/', `buySeven(tr\`Draw with \${'Lib'} again?\`, tr\`You’ve had today’s free light drawing, and there’s another tomorrow. It’s always free when \${'Lib'} starts one with you.\`, tr('Wait until tomorrow'))`],
   'name with keyboard': [null, '/', `ask(tr('{0} wants to play', 'Tom'), tr('They’ve gone first, so it’s your go.') + '\\n' + tr('Playing is free.'), tr('Take your go'), true, null)`, 0.56],
   language: [people, '/', `openMe(); $('me-lang').click()`],
   'how to play': [people, '/?go&room=' + R + '12340', `$('lesson').hidden && (document.querySelector('#ag-help, #help, [aria-label="How to play"]') || { click() {} }).click()`], privacy: [null, '/privacy', ''] };
