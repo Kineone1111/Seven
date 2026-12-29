@@ -42,11 +42,11 @@ const { launch, U } = require('./lib'), SHOTS = process.env.SHOTS;
   const open = async () => {
   const key = (/#host=([0-9a-f]{64})/.exec(await (await fetch(U + '/stats?key=test-key')).text()) || [])[1], host = await make({ 'ft-name': 'Tom', 'ft-outshine-seen3': '1' }); await host.goto(U + '/#host=' + key); await until(host, () => /Play lots/.test($('ask-title').textContent)); await host.click('#ask-yes'); await until(host, () => !!hosting() && !$('crowd').hidden); await shot(host, 'open-0-add', 900);
   await host.click('#crowd-draw'); ok('the host draws once for everyone', await until(host, () => !!drawing && drawing.forAll && !$('reachbar').hidden && /everyone who joins/.test($('trail-note').textContent))); await shot(host, 'open-0-draw', 900);
-  await heart(host); await until(host, () => drawing && drawing.preview); await host.click('#send'); ok('and is back at the link', await until(host, () => !$('crowd').hidden && $('crowd-draw').textContent === 'Change your drawing')); await shot(host, 'open-0-added', 900);
+  await heart(host); await until(host, () => drawing && drawing.preview); await host.click('#send'); ok('and is back at the link', await until(host, () => !$('crowd').hidden && $('crowd-draw').textContent === 'Change your light drawing')); await shot(host, 'open-0-added', 900);
   const h = await host.evaluate(() => hosting()), url = U + '/i/' + h.short, post = async body => (await (await fetch(U + '/open/set', { method: 'POST', body: JSON.stringify({ code: h.code, ...body }) })).json()).state;
   ok('nobody else can change it', await post({ token: 'a'.repeat(64), hello: '' }) === 'no');
   for (const n of ['Ana', 'Ben']) { const p = await make({ 'ft-name': n }); await p.goto(url); await until(p, () => /Tom wants to play/.test($('ask-title').textContent)); await sees(p, n, 'open-' + n); await p.context().close(); }
-  await host.click('#crowd-draw'); await host.click('#ask-alt'); ok('the host can take it off', await until(host, () => $('crowd-draw').textContent === 'Add a drawing'));
+  await host.click('#crowd-draw'); await host.click('#ask-alt'); ok('the host can take it off', await until(host, () => $('crowd-draw').textContent === 'Add a light drawing'));
   const cy = await make({ 'ft-name': 'Cy' }); await cy.goto(url); await until(cy, () => /wants to play/.test($('ask-title').textContent)); await cy.click('#ask-yes'); await until(cy, () => !!lesson); ok('and later people get none', await cy.evaluate(() => !Object.keys(localStorage).some(k => k.startsWith('ft-hello-'))));
   };
   await Promise.all([one(), open()]);
