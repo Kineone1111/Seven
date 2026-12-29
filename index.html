@@ -158,7 +158,7 @@
   #bot { right: 10px; width: 56px; height: 56px; padding: 0; }
   #bot::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: radial-gradient(circle, rgba(255,196,96,.5) 0, rgba(228,123,18,.32) 28%, rgba(150,58,10,.16) 50%, rgba(57,44,35,0) 71%); animation: breathe 2.4s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { #bot::before { animation: none; } }
-  #home.intro ~ #bot { opacity: 0; pointer-events: none; }
+  #home.intro ~ #bot { opacity: var(--rest, 0); pointer-events: none; transition: none; }
   #stars.again, #dance.sym, #send.sym, #again.sym, #skip.sym, #nudge.sym { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
   /* On a finished board, Play again keeps the middle and Dance stays in its corner */
   #reachbar.pair #stars { transform: translateX(-50%); } #again.sym { transform: translateX(6px); }
@@ -188,7 +188,12 @@
   .quiet #reachbar { opacity: 0; } .quiet #reachbar button { pointer-events: none; }
   #home { position: fixed; inset: 0; z-index: 3; pointer-events: none; transition: opacity .6s; }
   #c { transition: opacity .35s; } #c.opening { opacity: 0; }
-  #home.intro { opacity: 0; } #home.intro button { pointer-events: none; }
+  /* While the 7 turns into your star, playIntro moves your light and fades the rest in, through these */
+  #home.intro button { pointer-events: none; } #home.intro .orb:not(.me) { opacity: var(--rest, 0); } #home.intro .orb.me span { opacity: var(--name, 0); }
+  #home.intro .orb.me i { position: relative; animation: none; transition: none; opacity: var(--star, 0); transform: translate(var(--sx, 0), var(--sy, 0)) scale(var(--size, 1)); }
+  #home.intro .orb.me i::before { content: ''; position: absolute; z-index: 1; inset: 0; border-radius: 50%; background: radial-gradient(circle, #fffaf0 0 16%, rgba(255,236,208,.75) 32%, rgba(255,236,208,0) 70%); opacity: var(--shine, 0); }
+  #home.intro .orb.me i::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: var(--lit-glow, none); opacity: var(--lit, 0); }
+  #home.skipped { animation: fadein .5s ease-out; } @keyframes fadein { from { opacity: 0; } }
   .quiet #home { opacity: 0; } .quiet #home button { pointer-events: none; }
   .orb { position: absolute; width: 112px; margin: -56px 0 0 -56px; padding: 0; border: 0; background: none; color: var(--cream); font: inherit; font-size: 17px; pointer-events: auto; }
   .orb i { display: block; width: 84px; height: 84px; margin: 0 auto; border-radius: 50%; background: radial-gradient(circle, #fff4de 0 9%, #ffc460 17%, rgba(228,123,18,.6) 34%, rgba(150,58,10,.26) 54%, rgba(57,44,35,0) 71%); animation: breathe 5s ease-in-out infinite; }
@@ -209,6 +214,7 @@
   .orb.here i { animation: breathe 2.4s ease-in-out infinite; } .orb.idle i { animation: none; }
   .orb.here small { color: #ffb08c; }
   body.nudge #gate { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  #install { animation: fadein .5s ease-out; }
   .quiet #install { opacity: 0; pointer-events: none; }
   #install { position: fixed; z-index: 4; transition: opacity .6s; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 420px; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 10px 6px 10px 14px; box-sizing: border-box; border-radius: 22px; background: #1f1813; color: var(--cream); font-size: 16px; line-height: 1.3; pointer-events: auto; }
   #install img { width: 38px; height: 38px; border-radius: 9px; } #install span { flex: 1; }
@@ -751,7 +757,7 @@ function drawHead(m) {
     stamp(rampAt(RAMPS[m.hue], 0.35), m.x, m.y, s * 2, 0.6 * left); stamp(rampAt(RAMPS[m.hue], 0.12), m.x, m.y, s * 0.95, left);
     return;
   }
-  const fade = (m.up ? Math.max(0, 1 - (T - m.up) / 0.7) : Math.min(1, (T - m.born) * 8)) * (m.dim ?? 1);
+  const fade = (m.up ? Math.max(0, 1 - (T - m.up) / 0.7) : Math.min(1, (T - m.born) * 8)) * (m.dim ?? 1) * (m.head ?? 1);
   if (fade > 0) {
     const breathe = 1 + 0.07 * Math.sin((T - m.born) * 2.4), s = HEAD_SIZE * m.size * breathe * (0.5 + 0.5 * fade);
     stamp(rampAt(RAMPS[m.hue], 0.4), m.x, m.y, s * 5.2, 0.36 * fade);
@@ -3085,16 +3091,43 @@ function lookOut() {
 document.addEventListener('visibilitychange', () => { if (document.hidden) { const s = eye; eye = null; if (s) s.close(); online.clear(); showHome(); } else lookOut(); });
 /* The opening: two trails set off from each side and meet. It plays once, then the 7 stays, softly glowing */
 let logoStart = 0, lastDt = 0;
-// Each time the app is started, the 7 comes first, then gives way to your people. A tap skips it
+// Each time the app is started, the 7 comes first. Its corner flares and becomes your star, which glides to
+// the middle while the lines fade, and then your people fade in around it. A tap skips it
+const INTRO = { meet: 1.7, glide: 2.1, there: 3, end: 3.5 };   // seconds since the 7 began
+const smooth = (a, b, t) => { const u = clamp((t - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 let intro = false;
 function playIntro() {
   if (!atHome || !taken() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   try { if (sessionStorage.getItem('ft-intro')) return; sessionStorage.setItem('ft-intro', '1'); } catch (e) { return; }
   intro = true; showInstall(); $('home').classList.add('intro'); c.classList.add('opening');
-  const end = () => { if (!intro) return; intro = false; showInstall(); $('home').classList.remove('intro'); c.classList.remove('opening'); removeEventListener('pointerdown', end); };
-  addEventListener('pointerdown', end);
-  const wait = () => { if (!intro) return; if (logoStart && T - logoStart > 2.6) end(); else setTimeout(wait, 60); };
+  const end = () => {
+    if (!intro) return;
+    intro = false; showInstall(); $('home').classList.remove('intro'); c.classList.remove('opening'); removeEventListener('pointerdown', skip);
+    for (const k of ['star', 'sx', 'sy', 'size', 'shine', 'lit', 'lit-glow', 'name', 'rest']) document.body.style.removeProperty('--' + k);
+  };
+  const skip = () => { end(); $('home').classList.add('skipped'); setTimeout(() => $('home').classList.remove('skipped'), 600); };
+  addEventListener('pointerdown', skip);
+  const wait = () => { if (!intro) return; if (logoStart && T - logoStart > INTRO.end) end(); else setTimeout(wait, 30); };
   wait();
+}
+let flash = null;
+function drawFlash() {
+  if (!intro || !flash) return;
+  stamp(CREAM, flash.x, flash.y, 60 + 110 * flash.q, 0.65 * flash.q);
+  stamp(rampAt(RAMPS[myColour], 0.3), flash.x, flash.y, 260 * flash.q, 0.4 * flash.q);
+}
+// Your real light on the home screen, held at the corner of the 7 (C) and then let go to its own place
+function introStar(C, t) {
+  const set = (k, v) => document.body.style.setProperty('--' + k, v), { meet, glide, there, end } = INTRO;
+  const flare = smooth(meet - 0.12, meet + 0.1, t) * (1 - smooth(meet + 0.1, glide + 0.2, t)), go = smooth(glide, there, t), away = 1 - go;
+  const x = w / 2 + (C[0] - w / 2) * away, y = h * 0.47 - 14 + (C[1] - h * 0.47 + 14) * away;   // the same middle as showHome
+  set('star', smooth(meet - 0.05, meet + 0.15, t)); set('sx', x - w / 2 + 'px'); set('sy', y - h * 0.47 + 14 + 'px');
+  set('size', 0.55 + 0.45 * go + 0.75 * flare); set('shine', flare);
+  // With notifications off your light is dim, so it arrives bright and then settles
+  set('lit-glow', lamp ? 'none' : glow(myColour, true)); set('lit', lamp ? 0 : 1 - smooth(there, end, t));
+  set('name', smooth(there - 0.1, there + 0.25, t)); set('rest', smooth(there + 0.05, end, t));
+  flash = flare > 0 ? { x: C[0], y: C[1], q: flare } : null;
+  if (go > 0 && go < 1) splat(x, y, 0, 0, 1.6 * lastDt, 0, 20);   // a little smoke in its wake
 }
 function logoFingers() {
   // Sits in whatever space there is above the name
@@ -3111,13 +3144,16 @@ function logoFingers() {
     let m = comets.get(k);
     if (!m) { touch(k, a[0], a[1], hue); m = comets.get(k); m.size = 0.8; m.fixed = true; }
     [m.tx, m.ty] = curve(a, b, c, C, e); m.x = m.tx; m.y = m.ty; m.path.length = 0;
-    m.dim = (m.dim ?? 1) + ((kin ? 0.1 : 1) - (m.dim ?? 1)) * (1 - Math.exp(-lastDt * 2.2));   // the 7 steps back while you're touching
+    const gone = intro ? smooth(INTRO.glide - 0.1, INTRO.there, t) : 0;   // the lines draw in towards the corner as they fade
+    if (intro) { m.dim = 1 - gone; m.head = 1 - smooth(INTRO.meet + 0.05, INTRO.glide, t); }   // the bright tips are the star now, so none is left behind
+    else m.dim = (m.dim ?? 1) + ((kin ? 0.1 : 1) - (m.dim ?? 1)) * (1 - Math.exp(-lastDt * 2.2));   // the 7 steps back while you're touching
     // The trail always follows the drawn shape, so it holds still and fits any screen
-    m.pts = Array.from({ length: 41 }, (_, i) => { const [x, y] = curve(a, b, c, C, e * i / 40); return { x, y, t: T - (1 - i / 40) * 1.9 * e, ramp: hue }; });
+    m.pts = Array.from({ length: 41 }, (_, i) => { const [x, y] = curve(a, b, c, C, e * (gone + (1 - gone) * i / 40)); return { x, y, t: T - (1 - i / 40) * (1 - gone) * 1.9 * e, ramp: hue }; });
   }
   if (!intro) kinFinger(C);
   if (!intro && t > 5 && !hinted && $('ask').hidden) { hinted = true; lead('Touch the light.'); }
-  if (u === 1 && !met) { met = true; bloom(C[0], C[1], 14, 90); }
+  if (u === 1 && !met) { met = true; bloom(C[0], C[1], intro ? 26 : 14, intro ? 140 : 90, intro ? myColour : undefined); }
+  if (intro) introStar(C, t);
 }
 /* Put a finger down on the first screen and another light comes to meet it, and stays with you */
 let kin = null, kinSince = 0, kinBeat = 0, hinted = false;
@@ -3406,7 +3442,7 @@ function frame(now) {
   drawPiece();
   if (lesson) drawLesson(); else drawAg();
   if (drawing && !drawing.preview) drawSeconds();
-  if (!atHome) updateChords(dt); else drawKin();
+  if (!atHome) updateChords(dt); else { drawKin(); drawFlash(); }
   drawThreads(); drawEmbers(T);
   for (const m of comets.values()) drawHead(m);
   drawRings();
