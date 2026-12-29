@@ -1042,7 +1042,7 @@ function buySeven(title, text, no, then, cancel) {
   offered = ''; tick('pay_shown');
   // It's for two, so it names the other person when there's an obvious one. The gift can still go to anyone
   const one = person && nameOf(person) || (people.length === 1 && nameOf(people[0]));
-  ask(title, `${text}${had ? ` $${PRICE}, once.` : `\n\n${one ? `Get unlimited drawing for you and ${one}, or anyone you choose` : 'Get unlimited drawing for you and someone else'}. $${PRICE}, once, for good.`}\n(This is a test, so nothing is charged.)`.trim(), `Pay $${PRICE}`, false, async () => {
+  ask(title, `${text}${had ? ` $${PRICE}, once.` : `\n\n${one ? `Get unlimited light drawing for you and ${one}, or anyone you choose` : 'Get unlimited light drawing for you and someone else'}. $${PRICE}, once, for good.`}\n(This is a test, so nothing is charged.)`.trim(), `Pay $${PRICE}`, false, async () => {
     offered = ''; $('ask-yes').disabled = true; $('ask-yes').textContent = 'One moment…';
     const codes = [];
     for (let i = had ? 2 : 1; i--;) { const { code } = await gifting('/gift', {}); if (code) codes.push(code); }
@@ -1066,12 +1066,12 @@ function buySeven(title, text, no, then, cancel) {
 let offered = '';                        // which extra it's asking about
 function offerDance() {
   const n = shownName();
-  buySeven(`Draw with ${n} again?`, `You’ve had today’s free drawing, and there’s another tomorrow. It’s always free when ${n} starts one with you.`, 'Wait until tomorrow', () => { if (together ? agPlaying : canAsk()) startDance(); });
+  buySeven(`Draw with ${n} again?`, `You’ve had today’s free light drawing, and there’s another tomorrow. It’s always free when ${n} starts one with you.`, 'Wait until tomorrow', () => { if (together ? agPlaying : canAsk()) startDance(); });
   offered = 'dance';
 }
 function offerDraw() {
   const n = shownName();
-  buySeven(`Draw for ${n} again?`, `Your go is in. You’ve had today’s free drawing, and there’s another tomorrow.`, 'Wait until tomorrow', null, skipDraw);
+  buySeven(`Draw for ${n} again?`, `Your go is in. You’ve had today’s free light drawing, and there’s another tomorrow.`, 'Wait until tomorrow', null, skipDraw);
   offered = 'draw';
 }
 function startDance() { if (!canUse('dance')) return offerDance(); if (!together) return askDance(); countUse('dance'); agGo('dance', true); }
@@ -1135,12 +1135,12 @@ function showRecap() {
     if (intro) return showRecap();
     const r = recap(), some = (n, one, many) => n ? [`${n} ${n === 1 ? one : many}`] : [];
     if (!can() || !(r.games.length + r.draws + r.dances)) return;
-    const did = [...some(r.games.length, 'game finished', 'games finished'), ...some(r.draws, 'drawing sent', 'drawings sent'), ...some(r.dances, 'drawing together', 'drawings together')];
+    const did = [...some(r.games.length, 'game finished', 'games finished'), ...some(r.draws, 'light drawing sent', 'light drawings sent'), ...some(r.dances, 'light drawing together', 'light drawings together')];
     const list = did.length > 1 ? did.slice(0, -1).join(', ') + ' and ' + did[did.length - 1] : did[0];
     const day = d => new Date(d).toDateString(), end = Date.now() + weekLeft();
     const when = weekLeft() <= 0 ? 'has ended' : day(end) === day(Date.now()) ? 'ends today' : day(end) === day(Date.now() + 864e5) ? 'ends tomorrow' : 'ends in two days';
     store.set('ft-recap-shown', '1'); tick('recap_shown');
-    buySeven(people.length === 1 && nameOf(people[0]) ? `Your week with ${nameOf(people[0])}` : 'Your first week', `${list}.\n\nYour free week ${when}. Playing stays free, with one free drawing a day.`, 'Not now');
+    buySeven(people.length === 1 && nameOf(people[0]) ? `Your week with ${nameOf(people[0])}` : 'Your first week', `${list}.\n\nYour free week ${when}. Playing stays free, with one free light drawing a day.`, 'Not now');
   }, 1500);
 }
 // Opening the app with ?preview=limit jumps to the end of the free week, to try this out
@@ -1327,7 +1327,7 @@ async function sendDraw() {
   const now = people.find(x => x.room === p.room) || p;
   now.left = Date.now(); save(); countUse('draw'); remember('draws');
   if (!tellThem(true)) notify(now, { touch: true });
-  buzz([10, 60, 10]); dropDraw(); agGoHome(); say(`Your drawing is waiting for ${shownName()}`, 5);
+  buzz([10, 60, 10]); dropDraw(); agGoHome(); say(`Your light drawing is waiting for ${shownName()}`, 5);
 }
 // A drawing waiting for you plays itself before the board shows. It's deleted as it's handed over, so it only starts
 // when you're really looking: never in the background, over a message, or while you're drawing one yourself
@@ -3037,7 +3037,7 @@ function drawCrowd() {
   $('crowd-text').textContent = `${all ? `${all} ${all === 1 ? 'person has' : 'people have'} joined. ` : ''}${h.closed ? 'Your link isn’t letting anyone new in.' : 'Anyone who opens your link gets their own game with you.'}`;
   $('crowd-next').hidden = !due; if (due) { $('crowd-next').textContent = `Play ${nameOf(list[0].p)}`; $('crowd-next').onclick = () => { location.href = boardLink(list[0].p); }; }
   $('crowd-share').hidden = !!h.closed; $('crowd-share').classList.toggle('primary', !due);
-  $('crowd-draw').hidden = !!h.closed; $('crowd-draw').textContent = h.hello ? 'Change your drawing' : 'Add a drawing';
+  $('crowd-draw').hidden = !!h.closed; $('crowd-draw').textContent = h.hello ? 'Change your light drawing' : 'Add a light drawing';
   $('crowd-stop').textContent = h.closed ? 'Let new people join' : 'Stop new people joining';
   // Your goes come first, then anything new to see, then everyone else
   $('crowd-find').hidden = all < 8;
@@ -3066,7 +3066,7 @@ function openCrowd() { if (!hosting()) return; $('crowd').hidden = false; drawCr
 $('crowd-open').onclick = openCrowd;
 $('crowd-draw').onclick = () => {
   if (!hosting().hello) return drawForAll();
-  ask('Your drawing', 'Everyone who joins sees it once, before their first go.', 'Draw a new one', false, () => { $('ask').hidden = true; drawForAll(); });
+  ask('Your light drawing', 'Everyone who joins sees it once, before their first go.', 'Draw a new one', false, () => { $('ask').hidden = true; drawForAll(); });
   $('ask-alt').textContent = 'Take it off'; $('ask-alt').hidden = false; $('ask-no').textContent = 'Close';
   $('ask-alt').onclick = async () => {
     const h = hosting(), a = await gifting('/open/set', { code: h.code, token: h.token, hello: '' });
@@ -3109,7 +3109,7 @@ function drawMe() {
   $('me-earn').textContent = !more ? 'You’ve earned all seven.' : `${earned.length} of ${COLOURS.length}. ${room4 ? 'A friend joining earns one. So does a win.' : 'Win a game to earn the next.'}`;
   $('me-unlock').hidden = !more || !room4;
   const paid = isPaid(), days = Math.ceil(weekLeft() / 864e5), [b, small] = $('me-plan').querySelectorAll('b, small');
-  b.textContent = paid ? 'Seven, for good' : days > 0 ? 'A free week of light drawing' : 'One free drawing a day';
+  b.textContent = paid ? 'Seven, for good' : days > 0 ? 'A free week of light drawing' : 'One free light drawing a day';
   small.textContent = paid ? 'Draw as much as you like.' : (!store.get('ft-week') ? 'Draw as much as you like for 7 days, from when your first friend joins.' : days > 0 ? `Draw as much as you like for ${days} more ${days === 1 ? 'day' : 'days'}.`
     : 'Draw as much as you like with Seven for two.') + ' Playing is always free.';
   $('me-gift').hidden = $('go-gift').hidden = paid; $('me-give').hidden = !paid;
@@ -3141,7 +3141,7 @@ async function give() {
   ask(mine.length > 1 ? 'Your gifts' : 'Your gift', `${mine.map(c => spaced(c) + (sent.includes(c) ? ' (sent)' : '')).join('\n')}\n\nEach code gives one person Seven, for good.`, next ? navigator.share ? 'Send one' : 'Copy one' : 'Send the last one again', false, () => sendGift(next || mine[mine.length - 1]));
   $('ask-alt').textContent = 'Give more'; $('ask-alt').hidden = false; $('ask-alt').onclick = buyMore; $('ask-no').textContent = 'Close';
 }
-const buyMore = () => buySeven('Seven for two more people', 'You’ll get two codes. Each one gives someone unlimited drawing, for good.', 'Not now');
+const buyMore = () => buySeven('Seven for two more people', 'You’ll get two codes. Each one gives someone unlimited light drawing, for good.', 'Not now');
 async function sendGift(code) {
   const gone = () => { store.set('ft-gifts-sent', JSON.stringify([...new Set([...(load('ft-gifts-sent') || []), code])])); $('ask').hidden = true; if (!$('me').hidden) drawMe(); };
   const text = `I’ve given you Seven, for good. Your code is ${spaced(code)}. Tap “I have a gift code” when you open it, or in your profile if you’re already there.`, url = location.origin + '/';

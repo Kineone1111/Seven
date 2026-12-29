@@ -18,7 +18,7 @@ const screens = {
   profile: [people, '/', 'openMe()'], board: [people, '/?go&room=' + R + '12340', `ag = { ...ag, starter: person.who, turn: me, stones: [{ x: 3, y: 3, who: person.who, c: 4 }, { x: 2, y: 3, who: person.who, c: 4 }] }; online.add(roomKey); agShowAll()`],
   'board, ready to send': [people, '/?go&room=' + R + '12340', `ag = { ...ag, starter: person.who, turn: me, stones: [{ x: 3, y: 3, who: person.who, c: 4 }, { x: 2, y: 3, who: person.who, c: 4 }] }; agDraft = [{ x: 4, y: 3 }, { x: 5, y: 3 }, { x: 6, y: 3 }]; agShowAll()`],
   'drawing': [people, '/?go&room=' + R + '12340', 'startDraw()'],
-  'pay': [people, '/', `buySeven('That was your free drawing today', 'There’s another tomorrow.', 'Wait until tomorrow')`],
+  'pay': [people, '/', `buySeven('That was your free light drawing today', 'There’s another tomorrow.', 'Wait until tomorrow')`],
   'name with keyboard': [null, '/', `ask('Tom wants to play', 'They’ve gone first, so it’s your go.\\nPlaying is free.', 'Take your go', true, null)`, 0.56],
   'how to play': [people, '/?go&room=' + R + '12340', `$('lesson').hidden && (document.querySelector('#ag-help, #help, [aria-label="How to play"]') || { click() {} }).click()`], privacy: [null, '/privacy', ''] };
 (async () => { const br = await launch(); let n = 0, bad = 0; const errs = [], all = Object.entries(sizes);
