@@ -48,6 +48,8 @@ const { launch, U } = require('./lib');
     ok('after seven days it goes, and the rest stay', r.inv === 'Nia,Oz' && r.saved === 2, JSON.stringify(r)); ok('a late yes still counts', r.people === 'Late'); ok('you’re told', /Ann didn’t join, so their place is free again/.test(said)); ok('its board and link go too', !(await onServer(kb)) && await onServer('join:' + a.code) === 'cancelled'); await p.unroute('**/box'); }
   // The page's own computer player at its starting level
   await p.goto(U + '/?bot'); await p.waitForTimeout(2000);
+  ok('the first three games are gentle, then it finds your level', await p.evaluate(() => { const seen = []; for (const won of [true, false, true]) { seen.push(botLevel()); botLevel(won); } seen.push(botLevel()); return seen.join() === '6,12,25,250'; }), await p.evaluate(() => botLevel()));
+  await p.evaluate(() => store.set('ft-bot-strength', '500'));
   const r = await p.evaluate(async games => { const score = (st, who) => st.reduce((n, s) => n + (s.who === who ? ag.bright.includes(s.x + ',' + s.y) ? 3 : 1 : 0), 0); let won = 0; const was = agShowAll; const level = botLevel(); const t0 = performance.now(); let thinks = 0;
     for (let g = 0; g < games; g++) { const first = g & 1 ? 'bot' : me, other = first === me ? 'bot' : me, br = new Set(); while (br.size < 7) { const x = Math.random() * 7 | 0, y = Math.random() * 7 | 0; if (y !== 3) br.add(x + ',' + y); } ag = { ...ag, starter: first, bright: [...br], head: 2, middle: true, stones: [] }; let st = [];
       while (st.length < 49) { const who = botOwner(st.length) ? other : first; let sq; const clean = st.map(({ t, ...s }) => s);

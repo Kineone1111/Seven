@@ -1137,7 +1137,7 @@ function whyNotify(who) {
   ask(who ? `How will you hear from ${who}?` : 'How will you hear from your people?',
     'With a soft tap, when it’s your go or they’ve drawn you something. Only your seven can send one. No adverts or automatic reminders, and you can turn them off whenever you like.', 'Allow notifications', false, lightLamp);
   $('note-who').textContent = `${who || 'Your person'}’s played`; $('ask-note').hidden = false;
-  if (skipLamp) $('ask-no').onclick = () => { const go = skipLamp; skipLamp = null; go(); };
+  $('ask-no').onclick = () => { store.set('ft-lamp-no', String(Date.now())); $('ask').hidden = true; if (skipLamp) { const go = skipLamp; skipLamp = null; return go(); } showInstall(); };
 }
 const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function lightLamp() {
@@ -1147,7 +1147,8 @@ async function lightLamp() {
       if (skipLamp) { const go = skipLamp; skipLamp = null; return go(); }
       return ask('Notifications are off', 'Your phone is blocking them for this app. Turn them on in your phone’s settings, then try again.', 'OK', false, null);
     }
-    await newLamp(name);
+    // Some phones never answer, so this gives up rather than leaving a dead button
+    await Promise.race([newLamp(name), new Promise((_, no) => setTimeout(() => no(new Error('notifications took too long')), 12000))]);
     $('ask').hidden = true;
     const then = afterLamp; afterLamp = null;
     if (then) await then();
@@ -1155,6 +1156,7 @@ async function lightLamp() {
     showReach();
   } catch (e) {
     console.warn(e);
+    if (skipLamp) { const go = skipLamp; skipLamp = null; return go(); }   // whatever they were on their way to matters more
     ask('That didn’t work', 'Your phone wouldn’t set up notifications just now. Check you’re online and try again.', 'OK', false, null);
   }
 }
@@ -1634,7 +1636,8 @@ function resultCard() {
     const glow = x.createRadialGradient(cx, cy, 0, cx, cy, cell * 0.55);
     glow.addColorStop(0, rgb(rampAt(RAMPS[colour], 0.2), 0.9)); glow.addColorStop(1, rgb(lit, 0));
     x.fillStyle = glow; x.beginPath(); x.arc(cx, cy, cell * 0.55, 0, TAU); x.fill();
-    x.fillStyle = rgb(rampAt(RAMPS[colour], 0.1)); x.beginPath(); x.arc(cx, cy, cell * 0.2, 0, TAU); x.fill();
+    x.beginPath(); x.arc(cx, cy, cell * 0.2, 0, TAU);
+    if (s.who === me) { x.fillStyle = rgb(rampAt(RAMPS[colour], 0.1)); x.fill(); } else { x.strokeStyle = rgb(rampAt(RAMPS[colour], 0.1)); x.lineWidth = 9; x.stroke(); }
   }
   x.fillStyle = rgb(CREAM, 0.75); x.font = '500 46px Jost, sans-serif';
   x.fillText('Two lights, one shore', S / 2, 1010);
@@ -1686,7 +1689,10 @@ function agDayArc(cx, cy, r, d, f, colour, dim) {
 }
 // A ring that stays where it is, for theirs
 // Their colour on your screen. If it's the same as yours, another stands in, so you can always tell the sides apart
-function agTheirs(c) { return [c, theirColour, ...COLOURS.keys()].find(n => n !== agColour() && n !== myColour); }
+// Their colour on your board. If it's hard to tell from yours, it shows as the one that's easiest to. Measured on 29 Dec 2026 for
+// ordinary sight and the two common kinds of colour blindness: Amber and Coral, for one, are nearly the same. The last is the clearest
+const CLEAR = [[5, 4, 3], [4, 3], [3, 4], [5, 2, 1, 6, 0], [2, 1, 6, 0], [0, 3], [4, 3]];
+function agTheirs(c) { const good = CLEAR[agColour()]; return [c, theirColour].find(n => good.includes(n)) ?? good[good.length - 1]; }
 function agDrawStone(c, cell, colour, mine, ring) {
   // A glowing orb, like the ones on the home screen. Yours is bigger. Theirs breathes like the home screen does when they're here
   const here = !mine && (bot ? botBusy : person && online.has(person.room));
@@ -1694,8 +1700,9 @@ function agDrawStone(c, cell, colour, mine, ring) {
   const z = (mine ? 1.5 : 1.25) * breath, a = mine || here ? 1 : 0.85;
   stamp(rampAt(RAMPS[colour], 0.5), c.x, c.y, cell * 0.95 * z, 0.22 * a);
   stamp(rampAt(RAMPS[colour], 0.6), c.x, c.y, cell * 0.62 * z, 0.4 * a);
-  stamp(rampAt(RAMPS[colour], 0.35), c.x, c.y, cell * 0.4 * z, 0.85 * a);
-  stamp(rampAt(RAMPS[colour], 0.1), c.x, c.y, cell * 0.2 * z, a);
+  // Yours is solid and theirs is a ring, so you can tell them apart without the colour
+  if (mine) { stamp(rampAt(RAMPS[colour], 0.35), c.x, c.y, cell * 0.4 * z, 0.85 * a); stamp(rampAt(RAMPS[colour], 0.1), c.x, c.y, cell * 0.2 * z, a); }
+  else { stamp(rampAt(RAMPS[colour], 0.35), c.x, c.y, cell * 0.36 * z, 0.3 * a); stamp(rampAt(RAMPS[colour], 0.15), c.x, c.y, cell * 0.27 * z, a, HALO); stamp(rampAt(RAMPS[colour], 0.25), c.x, c.y, cell * 0.25 * z, 0.8 * a, HALO); }
   if (ring > 0.01) stamp(rampAt(RAMPS[colour], 0.22), c.x, c.y, cell * 0.62, 0.75 * ring, HALO);
 }
 // Lights on the same side that touch are joined by a soft bridge of light, so you can see who's protecting whom
@@ -2007,11 +2014,15 @@ const LESSON = [
   { title: 'Now you try', text: 'They have a star, and you’ve one light beside it. Tap a square next to theirs to take it.', stars: true, from: [[0, 5, 4], [1, 4, 4]], plays: [], taps: true },
   { title: 'The most points wins', text: 'It ends when the board is full. Whoever goes second starts two ahead, to keep it fair. You have seven days, so take your time.', stars: true, full: true, plays: [] },
 ];
+// The first time, just enough to have a go. The ? on the board has the rest
+const LESSON_FIRST = [LESSON[0], LESSON[1], { ...LESSON[3], text: 'Every other square is worth one, and the most points wins. Tap ? on the board for the finer points.' }];
+let steps = LESSON;
 const LESSON_STARS = ['2,2', '5,1', '0,1', '5,4', '1,5', '3,6', '6,6'];
 const LESSON_END = ['1111000', '1110000', '1111001', '1111011', '0111111', '0011110', '0011100'];
-function startLesson() {
+function startLesson(first) {
   if (lesson) return;
-  $('lesson-dots').replaceChildren(...LESSON.map((st, i) => {
+  steps = first === true ? LESSON_FIRST : LESSON;
+  $('lesson-dots').replaceChildren(...steps.map((st, i) => {
     const b = document.createElement('button');
     b.setAttribute('aria-label', `Step ${i + 1}: ${st.title}`); b.onclick = () => lessonStep(i);
     return b;
@@ -2021,20 +2032,20 @@ function startLesson() {
   lessonStep(0);
 }
 function lessonStep(i) {
-  const st = LESSON[i];
+  const st = steps[i];
   // The other side's colour, which has to look different from yours
-  const them = [theirColour, ...COLOURS.keys()].find(n => Number.isInteger(n) && n !== agColour() && n !== myColour);
+  const them = agTheirs(theirColour);
   Object.assign(lesson, { i, them, tapped: null, seen: new Map(), gone: [], count: -1 });
   lessonBegin();
   lessonWords(st.title, st.text);
   [...$('lesson-dots').children].forEach((d, k) => { d.classList.toggle('on', k === i); if (k === i) d.setAttribute('aria-current', 'step'); else d.removeAttribute('aria-current'); });
-  $('lesson-next').textContent = i === LESSON.length - 1 ? 'Got it' : 'Next';
-  $('lesson-skip').hidden = i === LESSON.length - 1;
+  $('lesson-next').textContent = i === steps.length - 1 ? 'Got it' : 'Next';
+  $('lesson-skip').hidden = i === steps.length - 1;
 }
 function lessonWords(title, text) { $('lesson-title').textContent = title; $('lesson-text').textContent = text; }
 const lessonLight = ([mine, x, y]) => ({ x, y, c: mine ? agColour() : lesson.them, who: mine ? me : 'them' });
 function lessonBegin() {
-  const st = LESSON[lesson.i];
+  const st = steps[lesson.i];
   lesson.at = T; lesson.count = 0;
   lesson.ag = { g: 'outshine', began: Date.now(), starter: me, turn: 'them', phase: 'place', stones: (st.from || []).map(lessonLight), last: [], bright: st.stars ? LESSON_STARS : [], head: 0, middle: !!st.middle };
 }
@@ -2045,7 +2056,7 @@ function endLesson() {
   agSeen = new Map(); agShowAll();
 }
 function drawLesson() {
-  const st = LESSON[lesson.i], end = st.plays.length ? st.plays[st.plays.length - 1][0] : 0, now = T - lesson.at;
+  const st = steps[lesson.i], end = st.plays.length ? st.plays[st.plays.length - 1][0] : 0, now = T - lesson.at;
   if (end && now > end + 3.2) lessonBegin();   // round again
   const at = T - lesson.at;
   while (lesson.count < st.plays.length && st.plays[lesson.count][0] <= at) lessonLay(...st.plays[lesson.count++].slice(1));
@@ -2073,10 +2084,10 @@ function lessonFinger(st, at) {
   stamp(CREAM, px, py, g.cell * (0.62 - 0.2 * press), 0.55 * a, HALO);
   stamp(CREAM, px, py, g.cell * 0.34, 0.35 * a);
 }
-$('lesson-next').onclick = () => lesson.i === LESSON.length - 1 ? endLesson() : lessonStep(lesson.i + 1);
+$('lesson-next').onclick = () => lesson.i === steps.length - 1 ? endLesson() : lessonStep(lesson.i + 1);
 $('lesson-skip').onclick = endLesson;
 $('lesson').addEventListener('click', e => {
-  if (!lesson || !LESSON[lesson.i].taps || lesson.tapped || e.target.closest('button')) return;
+  if (!lesson || !steps[lesson.i].taps || lesson.tapped || e.target.closest('button')) return;
   const q = agSquareAt(e.clientX, e.clientY);
   if (!q || agAt(lesson.ag.stones, q.x, q.y)) return;
   if (Math.abs(q.x - 5) + Math.abs(q.y - 4) !== 1) return lessonWords('Not quite', 'Pick a square touching their light: above it, below it, or to its right.');
@@ -2086,7 +2097,7 @@ $('lesson').addEventListener('click', e => {
 // It shows itself once on each phone, when you're about to play for the first time
 function agFirstHelp() {
   if (lesson || store.get('ft-outshine-seen3') || !$('ask').hidden || !boardOn() || ag.phase === 'done' || ag.stones.some(o => o.who === me)) return;
-  startLesson();
+  startLesson(true);
 }
 // After your first finished game, and only once, it asks who you'd play next. It waits for the ending and any celebration to be over
 let nextAt = 0, nextOpen = false;
@@ -2267,7 +2278,18 @@ function meetBot(name) {
 // How many games it plays out before each light, from 120 up to 10000 (or as many as fit in the time botThink allows).
 // Against a careful casual player it wins about 65% at 120, 93% at 500, 95% at 1500 and nearly always at 4000 (measured 28 Dec 2026).
 // It climbs fast when you win and drops fast when you lose. Anyone who'd beaten the easier one it used to be starts higher
+// Someone new gets three gentler games first, each a little harder, so losing isn't their first impression
+// A simulated beginner loses 40%, 50% and then 75% of them, against 95% at 120 (measured 29 Dec 2026)
+const GENTLE = [6, 12, 25];
 function botLevel(won) {
+  const begun = store.get('ft-bot-strength') || store.get('ft-bot-level'), soft = load('ft-bot-soft') || { games: 0, won: 0 };
+  if (!begun && soft.games < GENTLE.length) {
+    if (won === undefined) return GENTLE[soft.games];
+    soft.games++; if (won) soft.won++;
+    store.set('ft-bot-soft', JSON.stringify(soft));
+    if (soft.games === GENTLE.length) store.set('ft-bot-strength', String([120, 120, 250, 500][soft.won]));
+    return;
+  }
   const now = Number(store.get('ft-bot-strength')) || (Number(store.get('ft-bot-level')) >= 120 ? 1500 : 500);
   if (won === undefined) return now;
   store.set('ft-bot-strength', String(Math.round(clamp(now * (won ? 3 : 0.5), 120, 10000))));
@@ -2408,7 +2430,7 @@ $('bot').onclick = () => { location.href = location.pathname + '?bot'; };
    a box only the two of you can open, so nobody has to wait until you're next together. */
 async function boxed(put, get = [], take = []) {
   try {
-    const a = await fetch('box', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ put, get, take }) });
+    const a = await fetch('box', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ put, get, take }), signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined });
     return a.ok ? await a.json() : null;
   } catch (e) { return null; }
 }
@@ -2508,6 +2530,15 @@ function thenNotify(inv) {
   if (lamp || !canNotify() || recently('ft-lamp-no', 7)) return;
   askLamp('', '', '', () => say('Notifications are on', 3), inv.name);
 }
+// The other side of it: once you've had a go and you're waiting for theirs, there's something to hear about. Asked once
+function afterGo() {
+  if (!atHome || lamp || intro || lesson || document.hidden || !$('ask').hidden || !$('me').hidden || !canNotify() || Notification.permission === 'denied' || store.get('ft-lamp-asked') || recently('ft-lamp-no', 7)) return;
+  const p = people.find(p => goes.has(p.room) && goes.get(p.room).is === 'theirs');
+  if (!p) return;
+  store.set('ft-lamp-asked', '1');
+  askLamp('', '', '', () => say('Notifications are on', 3), nameOf(p));
+}
+setInterval(afterGo, 1500);
 function offer(inv) {
   ask(inv.name ? `Ready to send to ${inv.name}` : 'Ready to send', 'You’ve had your first go. This link is just for them, and it works for ' + (inviteDays(inv) > 1 ? `${inviteDays(inv)} days` : 'one more day') + `. When they join, their light appears here${earned.length < COLOURS.length ? ' and you earn a new colour' : ''}.`, navigator.share ? 'Send it' : 'Copy the link', false, async () => {
     try {
@@ -2531,13 +2562,17 @@ function openInvite() {
   if (taken() >= PLACES) return away('All your places are taken', `Remove someone first, then open ${name}’s invite again.`);
   const hello = `${name} wants to play`;
   const accept = async () => {
-      const joinRoom = roomCode || freshCode();
+      let joinRoom = roomCode || freshCode();
+      $('ask-yes').disabled = true; $('ask-yes').textContent = 'Opening…';
       const yes = { code, name: myName(), room: joinRoom, colour: myColour, who: me, sub: lamp ? lamp.sub : undefined, key: lamp ? lamp.key : undefined };
       // Leave the answer where their app will find it, then try to tell them with a notification
       const left = await boxed([{ k: `join:${code}`, v: JSON.stringify(yes), once: true }], [`lamp:${code}`]);
       const latest = left && read(left.got[`lamp:${code}`]);
       const card = latest && goodSub(latest.sub) ? { sub: latest.sub, key: latest.key } : endpoint && !latest ? { sub: { endpoint, p256dh, auth }, key } : {};
-      if (left && !left.kept.length) return away('This invite has already been used', `Ask ${name} to send you a new one.`);
+      // Tried again after the first yes got there but its answer didn't come back: it's still yours
+      const said = left && !left.kept.length ? await boxed([], [`join:${code}`]) : null, before = said && read(said.got[`join:${code}`]);
+      if (before && before.who === me) joinRoom = before.room;
+      else if (left && !left.kept.length) return away('This invite has already been used', `Ask ${name} to send you a new one.`);
       const state = card.sub ? await post({ card, name: myName(), room: joinRoom, join: yes }) : 'none';
       if (state !== 'sent' && !left) {
         return state === 'off' ? away(`${name}’s invite no longer works`, `Ask ${name} to send you a new one.`)
@@ -2551,17 +2586,13 @@ function openInvite() {
     };
     const words = roomCode ? 'They’ve gone first, so it’s your go. Playing is free.' : 'Say yes, and you’ll stay connected. Playing is free.';
     const label = roomCode ? 'Take your go' : 'Yes';
-    // Without notifications (iPhone in Safari), playing still works. Seven can be added to the Home Screen afterwards
-    if (!canNotify()) {
-      $('ask-name').value = store.get('ft-name') || '';
-      ask(hello, words, label, true, () => {
-        const mine = $('ask-name').value.trim();
-        if (!mine) return $('ask-name').focus();
-        store.set('ft-name', mine); $('ask-yes').disabled = true; accept();
-      });
-    }
-    else if (lamp) ask(hello, words, label, false, accept);
-    else askLamp(hello, words, label, accept, name, accept);
+    // Only a name stands between them and their go. Notifications can wait until there's something to hear about (see afterGo)
+    const named = !!myName();
+    ask(hello, words, label, !named, () => {
+      if (!named) { const mine = $('ask-name').value.trim(); if (!mine) return $('ask-name').focus(); store.set('ft-name', mine); }
+      accept();
+    });
+    if (!named) $('ask-name').value = '';
   $('ask').classList.add('soft');
 }
 
@@ -3202,7 +3233,7 @@ function connect() {
       if (together) { say(person && nameOf(person) ? `There you are, ${nameOf(person)}` : 'There you are', 3); s.send(JSON.stringify({ type: 'hello', who: me, colour: myColour })); }
       else {
         const fresh = params.has('new');
-        say(fresh ? params.get('new') === 'later' ? `You’re connected. ${shownName()} will see your light when they open Seven.` : `You’re connected. ${shownName()} will see your light any moment.` : '', 5);
+        say(fresh ? 'You’re connected' : '', 2);   // short, because it sits where it says it's your go
         offerTouch();
       }
       showReach(); }
