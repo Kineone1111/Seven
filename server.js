@@ -5,6 +5,7 @@
 const http = require('http');
 const crypto = require('crypto');
 const { statsPage } = require('./stats-page');
+const pay = require('./pay');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
@@ -35,14 +36,15 @@ const KEEP = !!(process.env.DATABASE_URL && process.env.RESEND_KEY && (process.e
 // Lets an app that's been left open notice there's a newer version
 const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 // The version people see is the page's own. /health gives the server's too, so a change that's only here can be checked
-const SERVER = crypto.createHash('sha256').update(['server.js', 'stats-page.js', 'sw.js', 'privacy.html'].map(f => fs.readFileSync(path.join(__dirname, f))).join('')).digest('hex').slice(0, 12);
-const VERSION = crypto.createHash('sha256').update(page + (KEEP ? 'keep' : '')).digest('hex').slice(0, 12);
-const pageOut = page.replace('__VERSION__', VERSION).replace('__OLD__', OLD).replace('__SITE__', SITE).replace('__KEEP__', KEEP ? 'on' : '');
+const SERVER = crypto.createHash('sha256').update(['server.js', 'pay.js', 'stats-page.js', 'sw.js', 'privacy.html'].map(f => fs.readFileSync(path.join(__dirname, f))).join('')).digest('hex').slice(0, 12);
+const PAY = KEEP ? pay.MODE : '';   // whether payments are real, and for whom. See pay.js
+const VERSION = crypto.createHash('sha256').update(page + (KEEP ? 'keep' : '') + (PAY && 'pay ' + PAY)).digest('hex').slice(0, 12);
+const pageOut = page.replace('__VERSION__', VERSION).replace('__OLD__', OLD).replace('__SITE__', SITE).replace('__KEEP__', KEEP ? 'on' : '').replace('__PAY__', PAY).replace('__PRICE__', pay.PRICE);
 
 // The privacy page. CONTACT_EMAIL in Render replaces this address if it ever changes
 const contact = /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(process.env.CONTACT_EMAIL || '') ? process.env.CONTACT_EMAIL : 'kinone252@gmail.com';
 // The parts about email only show once that's switched on
-const privacyOut = fs.readFileSync(path.join(__dirname, 'privacy.html'), 'utf8').replace(/<!--(keep|nokeep)-->([\s\S]*?)<!--end-->/g, (_, which, text) => (which === 'keep') === KEEP ? text : '').replace('__CONTACT__', () => `Write to <a href="mailto:${contact}">${contact}</a>.`);
+const privacyOut = fs.readFileSync(path.join(__dirname, 'privacy.html'), 'utf8').replace(/<!--(keep|nokeep|pay)-->([\s\S]*?)<!--end-->/g, (_, which, text) => (which === 'pay' ? PAY === 'on' : (which === 'keep') === KEEP) ? text : '').replace('__CONTACT__', () => `Write to <a href="mailto:${contact}">${contact}</a>.`);
 
 /* Phones that started at the old address hold their own copy of the app, and their people.
    This page replaces that copy, and brings their things along to the new address. They travel
@@ -93,6 +95,8 @@ const server = http.createServer((req, res) => {
   if (req.method === 'POST' && Object.hasOwn(OPEN, url.pathname)) return OPEN[url.pathname](req, res);
   if (url.pathname === '/gift' && req.method === 'POST') return newGift(req, res);
   if (url.pathname === '/gift/use' && req.method === 'POST') return useGift(req, res);
+  if (PAY && req.method === 'POST' && Object.hasOwn(PAYING, url.pathname)) return PAYING[url.pathname](req, res);
+  if (KEEP && req.method === 'POST' && Object.hasOwn(CODES, url.pathname)) return CODES[url.pathname](req, res);
   if (KEEP && req.method === 'POST' && Object.hasOwn(KEEPING, url.pathname)) return KEEPING[url.pathname](req, res);
   if (url.pathname === '/invite/done' && req.method === 'POST') return endInvite(req, res);
   if (url.pathname.startsWith('/i/')) return openInvite(req, res, url.pathname.slice(3));
@@ -135,7 +139,7 @@ if (process.env.DATABASE_URL) {
   pool.on('error', e => console.log('Database connection dropped:', e.message));
 }
 async function query(sql, values) {
-  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS gifts (id text PRIMARY KEY, made_at timestamptz NOT NULL DEFAULT now(), used_by text, used_at timestamptz); CREATE TABLE IF NOT EXISTS keeps (id text PRIMARY KEY, sealed bytea, token text, next text, saved_at timestamptz NOT NULL DEFAULT now()); CREATE TABLE IF NOT EXISTS keep_codes (id text PRIMARY KEY, code text NOT NULL, tries integer NOT NULL DEFAULT 0, sent integer NOT NULL DEFAULT 1, since timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS hosts (id text PRIMARY KEY, short text NOT NULL, token text NOT NULL, closed boolean NOT NULL DEFAULT false, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS joins (n serial PRIMARY KEY, host text NOT NULL REFERENCES hosts(id) ON DELETE CASCADE, device text NOT NULL, sealed bytea NOT NULL, gone boolean NOT NULL DEFAULT false, UNIQUE (host, device)); ALTER TABLE hosts ADD COLUMN IF NOT EXISTS hello bytea; CREATE TABLE IF NOT EXISTS daily_stats (day date NOT NULL, event text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, event)); CREATE TABLE IF NOT EXISTS problems (day date NOT NULL, what text NOT NULL, phone text NOT NULL, version text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, what, phone, version))').catch(e => { ready = null; throw e; });
+  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS gifts (id text PRIMARY KEY, made_at timestamptz NOT NULL DEFAULT now(), used_by text, used_at timestamptz); CREATE TABLE IF NOT EXISTS keeps (id text PRIMARY KEY, sealed bytea, token text, next text, saved_at timestamptz NOT NULL DEFAULT now()); CREATE TABLE IF NOT EXISTS keep_codes (id text PRIMARY KEY, code text NOT NULL, tries integer NOT NULL DEFAULT 0, sent integer NOT NULL DEFAULT 1, since timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS hosts (id text PRIMARY KEY, short text NOT NULL, token text NOT NULL, closed boolean NOT NULL DEFAULT false, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS joins (n serial PRIMARY KEY, host text NOT NULL REFERENCES hosts(id) ON DELETE CASCADE, device text NOT NULL, sealed bytea NOT NULL, gone boolean NOT NULL DEFAULT false, UNIQUE (host, device)); ALTER TABLE hosts ADD COLUMN IF NOT EXISTS hello bytea; CREATE TABLE IF NOT EXISTS daily_stats (day date NOT NULL, event text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, event)); CREATE TABLE IF NOT EXISTS problems (day date NOT NULL, what text NOT NULL, phone text NOT NULL, version text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, what, phone, version))' + pay.TABLES).catch(e => { ready = null; throw e; });
   await ready;
   return pool.query(sql, values);
 }
@@ -200,6 +204,7 @@ async function saveTally() {
 }
 setInterval(() => { saveTally(); saveProblems(); }, 60 * 1000).unref();
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no 0, O, 1, I or L
+const newCode = () => Array.from({ length: 10 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
 const cleanCode = c => { const v = String(c || '').toUpperCase(); return /^[A-HJKMNP-Z2-9]{10}$/.test(v) ? v : null; };
 const idOf = code => crypto.createHash('sha256').update('seven-id ' + code).digest('hex');
 const keyOf = code => crypto.createHash('sha256').update('seven-key ' + code).digest();
@@ -236,7 +241,7 @@ function newInvite(req, res) {
     if (!pool) return answer(501, {});
     if (tooMany(req, 'make', 200)) return answer(429, {});
     if (!/^[A-Za-z0-9_-]{20,1500}$/.test(d.payload)) return answer(400, {});
-    const code = Array.from({ length: 10 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
+    const code = newCode();
     await query('DELETE FROM invites WHERE expires_at < now()');
     await query("INSERT INTO invites (id, sealed, expires_at) VALUES ($1, $2, now() + interval '7 days')", [idOf(code), seal(code, d.payload)]);
     count('invite_made');
@@ -264,7 +269,7 @@ const OPEN = {
     const want = Buffer.from(hostKey()), given = Buffer.from(String(d.key || ''));
     if (!want.length || given.length !== want.length || !crypto.timingSafeEqual(given, want)) return answer(403, {});
     if (!longCode(d.code) || !okToken(d.token) || !/^[A-Za-z0-9_-]{20,1500}$/.test(d.payload)) return answer(400, {});
-    const short = Array.from({ length: 10 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
+    const short = newCode();
     await query('DELETE FROM hosts WHERE expires_at < now()');
     await query("INSERT INTO hosts (id, short, token, expires_at) VALUES ($1, $2, $3, now() + interval '1 year')", [idOf(d.code), idOf(short), idOf(d.token)]);
     await query("INSERT INTO invites (id, sealed, expires_at) VALUES ($1, $2, now() + interval '1 year')", [idOf(short), seal(short, d.payload)]);
@@ -310,13 +315,14 @@ const OPEN = {
   }, 7000)
 };
 /* ---------- Gifts ----------
-   Seven bought for someone else. Each code opens one phone, once. Only a fingerprint of the code
-   is stored. Payment is pretend for now: when it's real, a code must only be made after it clears. */
+   Seven bought for someone else. Each code opens one phone, once. It's found by its fingerprint. Real payments make
+   theirs in pay.js, once the money clears. /gift is the pretend payment, and stops when real ones open to everyone. */
 function newGift(req, res) {
   readJson(req, res, async (d, answer) => {
     if (!pool) return answer(501, {});
+    if (PAY === 'on') return answer(410, {});
     if (tooMany(req, 'gift', 10)) return answer(429, {});
-    const code = Array.from({ length: 10 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
+    const code = newCode();
     await query('INSERT INTO gifts (id) VALUES ($1)', [idOf(code)]);
     count('gift_made');
     answer(200, { code });
@@ -330,10 +336,10 @@ function useGift(req, res) {
     if (!code) return answer(200, { state: 'unknown' });
     if (typeof d.device !== 'string' || d.device.length < 16 || d.device.length > 64) return answer(400, {});
     // The same phone may ask twice, in case the first answer got lost on the way
-    const q = await query('UPDATE gifts SET used_by = $2, used_at = coalesce(used_at, now()) WHERE id = $1 AND (used_by IS NULL OR used_by = $2) RETURNING used_at = now() AS first', [idOf(code), idOf(d.device)]);
-    if (q.rowCount) { if (q.rows[0].first) count('gift_redeemed'); return answer(200, { state: 'yours' }); }
-    const { rows } = await query('SELECT 1 FROM gifts WHERE id = $1', [idOf(code)]);
-    answer(200, { state: rows.length ? 'used' : 'unknown' });
+    const q = await query('UPDATE gifts SET used_by = $2, used_at = coalesce(used_at, now()) WHERE id = $1 AND (used_by IS NULL AND NOT cancelled OR used_by = $2) AND (NOT test OR $3) RETURNING used_at = now() AS first, test', [idOf(code), idOf(d.device), PAY === 'test']);
+    if (q.rowCount) { if (q.rows[0].first && !q.rows[0].test) count('gift_redeemed'); return answer(200, { state: 'yours' }); }
+    const { rows } = await query('SELECT cancelled FROM gifts WHERE id = $1 AND (NOT test OR $2)', [idOf(code), PAY === 'test']);
+    answer(200, { state: !rows.length ? 'unknown' : rows[0].cancelled ? 'cancelled' : 'used' });
   });
 }
 /* ---------- Keeping your Seven safe ----------
@@ -405,6 +411,7 @@ const KEEPING = {
     answer(200, { state: q.rowCount ? 'gone' : 'moved' });
   }, 400)
 };
+const { PAYING, CODES, report } = pay.routes({ query, readJson, tooMany, count, idOf, seal, unseal, lockOf, newCode, SITE });
 /* ---------- The box ----------
    Somewhere for two phones to leave things for each other when they aren't both open: a yes
    to an invite, or a fresh lamp. Each thing is stored under a long secret only those two phones
@@ -673,8 +680,9 @@ async function stats(req, res) {
       res.writeHead(200, { ...headers, 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ days: byDay, weeks: only('week_'), open: only('open_'), problems: faults }));
     }
+    const codes = await report(KEEP);
     res.writeHead(200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(statsPage({ days: byDay, ever, faults, today: today(), host: hostKey() }));
+    res.end(statsPage({ days: byDay, ever, faults, today: today(), host: hostKey(), codes }));
   } catch (e) {
     console.log('Stats problem:', e.message);
     res.writeHead(500, { ...headers, 'Content-Type': 'text/plain' });
@@ -690,4 +698,5 @@ server.listen(PORT, () => {
   console.log(`Seven is running on port ${PORT}`);
   if (pool) query('SELECT 1').then(() => console.log('Short links: on'), e => console.log('Short links: database not reachable,', e.message));
   else console.log('Short links: off, DATABASE_URL is not set');
+  console.log('Payments:', { '': 'pretend', test: 'pretend cards, on your phone only', try: 'real cards, on your phone only', on: 'real, for everyone' }[PAY], pay.missing ? '(STRIPE_KEY is set, but STRIPE_HOOK or STATS_KEY is missing or wrong)' : '');
 });
