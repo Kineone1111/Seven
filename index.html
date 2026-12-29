@@ -1662,10 +1662,10 @@ function agTally() {
 // If they started another board before you saw how the last one ended, you're told, and a win still counts
 var agLastEnd = '';   // stays under the score until your next go is sent
 function agMissed() {
-  const last = ag && ag.before;
-  if (ag && ag.phase === 'done') store.set('ft-ended-' + room, String(ag.began));
-  if (!last || !last.began || store.get('ft-ended-' + room) === String(last.began)) return;
-  store.set('ft-ended-' + room, String(last.began));
+  const last = ag && ag.before, seen = store.get('ft-ended-' + room), over = ag && ag.phase === 'done';
+  if (over) store.set('ft-ended-' + room, String(ag.began));   // a finished board still says how the one before it ended, and this one is the newer
+  if (!last || !last.began || seen === String(last.began) || over && seen === String(ag.began)) return;
+  if (!over) store.set('ft-ended-' + room, String(last.began));
   const won = last.winner === me, p = last.points || {}, high = Math.max(p[0] || 0, p[1] || 0), low = Math.min(p[0] || 0, p[1] || 0);
   agLastEnd = last.gaveUp ? won ? tr`${shownName()} gave up the last one` : tr('You gave up the last one') : won ? tr`You won the last one, ${high}–${low}` : tr`${shownName()} won the last one, ${high}–${low}`;
   if (won) agWon(last.began);
@@ -1801,7 +1801,7 @@ function agFinish(stones, who, colour) {
 const agWinner = stones => { const p = agScore(stones); return p.mine > p.theirs ? me : agOther() || 'them'; };
 // A finished board as a picture: the grid, the score and the colours. No names, and nothing that was drawn freehand
 function resultCard() {
-  const S = 1080, cv = document.createElement('canvas'), x = cv.getContext('2d'), p = agScore(ag.stones), won = p.mine > p.theirs;
+  const S = 1080, cv = document.createElement('canvas'), x = cv.getContext('2d'), p = agScore(ag.stones), won = ag.winner === me;
   const rgb = (a, alpha = 1) => `rgba(${a.map(Math.round).join(',')},${alpha})`;
   cv.width = cv.height = S;
   const bg = x.createRadialGradient(S / 2, S * 0.42, 60, S / 2, S / 2, S * 0.72);
@@ -1809,7 +1809,7 @@ function resultCard() {
   x.fillStyle = bg; x.fillRect(0, 0, S, S);
   x.textAlign = 'center'; x.textBaseline = 'middle';
   x.fillStyle = rgb(CREAM); x.font = '500 96px Jost, sans-serif';
-  x.fillText(won ? tr`Won ${p.mine} – ${p.theirs}` : tr`Lost ${p.mine} – ${p.theirs}`, S / 2, 112);
+  x.fillText(won && ag.gaveUp ? tr('You won') : won ? tr`Won ${p.mine} – ${p.theirs}` : tr`Lost ${p.mine} – ${p.theirs}`, S / 2, 112);
   const side = 760, cell = side / AG_N, left = (S - side) / 2, top = 200;
   for (let j = 0; j < AG_N; j++) for (let i = 0; i < AG_N; i++) {
     const cx = left + (i + 0.5) * cell, cy = top + (j + 0.5) * cell, s = agAt(ag.stones, i, j);
@@ -2094,6 +2094,7 @@ function firstLightDone() {
   const f = read(store.get('ft-opening') || '');
   if (!f || f.room !== room || !ag || !ag.stones.some(s => s.who === me)) return;
   store.del('ft-opening'); store.set('ft-offer', f.code);
+  const i = invites.find(i => i.code === f.code); if (i) { delete i.unlit; save(); }
   store.del('ft-room'); store.set('ft-left', '1');   // home, not back into this room
   startDraw({ hello: true });   // then a drawing for them, if you like. Leaving now still offers the link next time
 }
@@ -2135,7 +2136,7 @@ function agShowAll() {
   $('skip').hidden = !drawing || (!!drawing.start && !drawing.preview); $('skip').classList.toggle('low', !!drawing && drawing.preview);
   $('send').hidden = $('again').hidden = !drawing || !drawing.preview;
   $('retire').hidden = idle || !on || ag.phase === 'done';
-  $('share-result').hidden = !over || !!bot;
+  $('share-result').hidden = !over || !!bot || ag.gaveUp === me;
   $('confirm').hidden = !(on && agMyTurn() && (ag.phase === 'place' && agDraft.length && agDraft.length === agDue()));
   // Dance is offered whenever you're both on the board. It steps aside while a go is waiting to be confirmed
   // and whenever they have Seven open somewhere else, to ask them over
@@ -2199,6 +2200,7 @@ async function loadAg() {
   agHome = false;
   agSettle();
   agShowAll();
+  if (f0 && f0.room === room && ag && ag.stones.some(s => s.who === me)) return firstLightDone();   // they were saved, but Seven closed before it heard
   if (ag && ag.phase === 'shape' && ag.turn === me) return agAct({ phase: 'place', shape: null }, true);   // stopped at an earlier version's trail step
   if (agPlayOut()) return;
 }
@@ -2701,7 +2703,7 @@ async function syncCards() {
   if (!list.length && !out.length) return;
   const asked = Date.now(), mine = JSON.stringify({ name: myName(), colour: myColour, sub: lamp ? lamp.sub : null, key: lamp ? lamp.key : null });
   const quiet = !lamp && !!store.get('ft-brought');   // your Seven came here from another device, and its notifications still work. Leave them be until they're turned on here
-  const a = await boxed(quiet ? [] : list.filter(mayShare).map(p => ({ k: `card:${p.room}:${me}`, v: mine })).concat(out.map(c => ({ k: `lamp:${c}`, v: mine }))), list.flatMap(p => [`card:${p.room}:${p.who}`, `dead:${p.room}:${me}`, `touch:${p.room}:${p.who}`, `touch:${p.room}:${me}`]));
+  const a = await boxed(quiet ? [] : list.filter(mayShare).map(p => ({ k: `card:${p.room}:${me}`, v: mine })).concat(out.map(c => ({ k: `lamp:${c}`, v: mine, ...(host && c === host.code ? { token: host.token } : {}) }))), list.flatMap(p => [`card:${p.room}:${p.who}`, `dead:${p.room}:${me}`, `touch:${p.room}:${p.who}`, `touch:${p.room}:${me}`]));
   if (!a) return;
   if (wide) store.set('ft-crowd-at', String(asked));
   let dead = false;
@@ -2776,7 +2778,7 @@ async function makeInvite(name) {
   } catch (e) {}
   // Without the database a yes can only come back as a notification, so that has to be set up first
   if (!short && !lamp) return askLamp('', '', '', () => makeInvite(name), name);
-  invites.push({ code, at, link, name, short, room: roomCode }); save(); syncCards();
+  invites.push({ code, at, link, name, short, room: roomCode, unlit: 1 }); save(); syncCards();
   // The invite goes out only after you've placed your first light on its board
   store.set('ft-opening', JSON.stringify({ code, room: roomCode }));
   location.href = location.pathname + '?room=' + encodeURIComponent(roomCode);
@@ -2807,6 +2809,12 @@ function offer(inv) {
   $('ask-alt').textContent = tr('Cancel invite'); $('ask-alt').hidden = false; $('ask-alt').onclick = () => remove({ i: inv });
 }
 
+// Its first lights aren't down yet, so finish that before sending it. You can have left more than one like this
+function lightFirst(i) {
+  const f = read(store.get('ft-opening') || '');
+  if (!i.unlit && !(f && f.code === i.code)) return false;
+  store.set('ft-opening', JSON.stringify({ code: i.code, room: i.room })); location.href = location.pathname + '?room=' + encodeURIComponent(i.room); return true;
+}
 const endInvite = i => { if (i && i.short) fetch('invite/done', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: i.short }), keepalive: true }).catch(() => {}); };
 function openInvite() {
   const [, name, who, code, at, endpoint, p256dh, auth, key, tint, roomCode, open] = invite;
@@ -2931,6 +2939,11 @@ function glow(n, state) {
 }
 const stateOf = p => left.has(p.room) ? tr('Drew you something') : online.has(p.room) ? (canStart(p.room) ? tr('Here · start game') : goWords(p.room) ? tr`Here · ${goWords(p.room).replace(/^./, c => c.toLowerCase())}` : tr('Here now')) : goWords(p.room) || (canStart(p.room) ? tr('Start game') : '');
 const boardLink = p => location.pathname + (canStart(p.room) && !left.has(p.room) ? '?go=start' : '?go') + '&room=' + encodeURIComponent(p.room);
+// These lists are drawn again whenever anyone comes or goes. That waits while a finger's on one, or the tap would be lost
+let pressedAt = 0, drawAgain = false;
+const pressing = () => pressedAt && Date.now() - pressedAt < 1500 && (drawAgain = true);
+addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('#orbs, #crowd-list')) pressedAt = Date.now(); }, true);
+for (const up of ['pointerup', 'pointercancel']) addEventListener(up, () => { if (pressedAt) setTimeout(() => { pressedAt = 0; if (drawAgain) { drawAgain = false; showHome(); } }, 60); }, true);
 function showHome() {
   startWeek();
   $('home').hidden = !atHome || !settled(); $('gate').hidden = !atHome || settled(); $('bot').hidden = !atHome || !GAMES_ON;
@@ -2939,6 +2952,7 @@ function showHome() {
   if (!atHome) return;
   $('fs').style.display = settled() ? 'none' : '';
   drawCrowd();
+  if (pressing()) return;
   const list = [...people.filter(p => !p.open).map(p => ({ p, text: nameOf(p) || tr('Someone'), small: stateOf(p),
     cls: (online.has(p.room) ? 'here' : 'idle') + (left.has(p.room) ? ' left' : goes.has(p.room) && goes.get(p.room).is !== 'theirs' ? ' go' : '') })),
     ...invites.map(i => ({ i, text: i.name || tr('Invited'), small: inviteDays(i) > 2 ? tr('Not joined yet') : inviteDays(i) === 2 ? tr('2 days left to join') : tr('Last day to join'), cls: 'dim' }))];
@@ -2974,12 +2988,7 @@ function showHome() {
       if (held) { held = false; return; }
       if (o.me) return openMe();
       if (o.cls === 'add') return addSomeone();
-      if (o.i) {
-        // Its first lights aren't down yet, so finish that before sending it
-        const f = read(store.get('ft-opening') || '');
-        if (f && f.code === o.i.code) { location.href = location.pathname + '?room=' + encodeURIComponent(f.room); return; }
-        return offer(o.i);
-      }
+      if (o.i) return lightFirst(o.i) || offer(o.i);
       location.href = boardLink(o.p);
     };
     return b;
@@ -2990,7 +2999,7 @@ function showHome() {
 // Tapping someone's light opens your board. Holding it is for changing it, or letting go
 function about(o) {
   if (o.i) {
-    ask(o.i.name ? tr`Waiting for ${o.i.name}` : tr('Waiting for them'), inviteDays(o.i) > 1 ? tr`They haven’t joined yet. The link works for ${inviteDays(o.i)} more days, then their place opens up.` : tr('They haven’t joined yet. This is the link’s last day, then their place opens up.'), tr('Send it again'), false, () => offer(o.i));
+    ask(o.i.name ? tr`Waiting for ${o.i.name}` : tr('Waiting for them'), inviteDays(o.i) > 1 ? tr`They haven’t joined yet. The link works for ${inviteDays(o.i)} more days, then their place opens up.` : tr('They haven’t joined yet. This is the link’s last day, then their place opens up.'), tr('Send it again'), false, () => lightFirst(o.i) || offer(o.i));
   } else {
     ask(o.text, tr('What you call them. Only you see this.'), tr('Save'), true, () => {
       const v = $('ask-name').value.trim();
@@ -3067,7 +3076,8 @@ async function collectOpen() {
         people.push(p); given[p.room] = p.who; fresh.push(p);
         if (p.room === roomKey) { person = p; if (p.colour !== null) theirColour = p.colour; }
       }
-      h.closed = a.closed; store.set('ft-host', JSON.stringify(h));
+      if (fresh.length) save();   // before noting how far it's got, or leaving now would lose them for good
+      store.set('ft-host', JSON.stringify({ ...hosting(), after: h.after, closed: a.closed }));   // read again, because the link may have changed while this was on its way
       more = a.more;
     }
   } finally { crowdBusy = false; }
@@ -3096,6 +3106,7 @@ function drawCrowd() {
   $('crowd-draw').hidden = !!h.closed; $('crowd-draw').textContent = h.hello ? tr('Change your light drawing') : tr('Add a light drawing');
   $('crowd-stop').textContent = h.closed ? tr('Let new people join') : tr('Stop new people joining');
   // Your goes come first, then anything new to see, then everyone else
+  if (pressing()) return;
   $('crowd-find').hidden = all < 8;
   const want = all < 8 ? '' : plain($('crowd-find').value), found = want ? list.filter(({ p }) => plain(p.name).includes(want) || plain(p.called).includes(want)) : list;
   $('crowd-none').hidden = !want || !!found.length;
@@ -3331,7 +3342,7 @@ function mergeSame(a, b) {
 }
 function gotIn(a, email, pay) {
   const saved = a.saved && read(a.saved), theirs = saved && listOf(saved), mine = listOf(read(keepPack()));
-  const keep = JSON.stringify({ token: a.token, email }), has = people.length || invites.length || isPaid();
+  const keep = JSON.stringify({ token: a.token, email }), has = people.length || invites.length || isPaid() || !!hosting();
   const stay = async () => {
     $('ask-yes').disabled = true;
     if (theirs) { const o = keepBest(mine, theirs); for (const k of ['ft-paid', 'ft-gifts', 'ft-gifts-sent', 'ft-unlocked', 'ft-gift-owed']) if (o[k]) store.set(k, o[k]); earned = load('ft-unlocked') || earned; }
@@ -3359,7 +3370,7 @@ function gotIn(a, email, pay) {
   // The same person: whichever device has been looking after it is newer, and nobody added on the other is lost
   if (theirs['ft-me'] === me) return bring(keeping().moved ? mergeSame(theirs, mine) : mergeSame(mine, theirs));
   const here = namesIn(mine), there = namesIn(theirs);
-  ask(tr('Which one would you like?'), tr`Your saved Seven has ${spoken(there)}. This device has ${spoken(here)}.\n\nYou can only keep one, and the other goes for good. Anything you’ve bought or earned stays either way.`, tr('Use my saved Seven'), false, () => bring(keepBest(theirs, mine)));
+  ask(tr('Which one would you like?'), tr`Your saved Seven has ${spoken(there)}. This device has ${spoken(here)}.\n\nYou can only keep one, and the other goes for good. Anything you’ve bought or earned stays either way.` + (hosting() ? '\n\n' + tr('Your open link is on this device.') : theirs['ft-host'] ? '\n\n' + tr('Your open link is with your saved Seven.') : ''), tr('Use my saved Seven'), false, () => bring(keepBest(theirs, mine)));
   $('ask-alt').textContent = tr('Keep the one on this device'); $('ask-alt').hidden = false; $('ask-alt').onclick = stay; $('ask-no').textContent = tr('Not now');
 }
 function openKeep() {
