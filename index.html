@@ -197,9 +197,9 @@
   .note { display: flex; align-items: center; gap: 12px; text-align: left; background: rgba(var(--umber),.6); border-radius: 22px; padding: 12px 14px; margin: 0 0 20px; }
   .note img { width: 38px; height: 38px; border-radius: 9px; } .note b { display: block; font-size: 16px; } .note span { font-size: 14px; color: #d8b797; }
   #me { position: fixed; inset: 0; z-index: 5; animation: arrive .45s ease-out; background: #000; overflow-y: auto; display: flex; }
-  #me .step { margin: auto; padding: 28px 0 calc(24px + env(safe-area-inset-bottom)); }
-  #me-light { display: block; width: 128px; height: 128px; margin: 0 auto 4px; border-radius: 50%; animation: breathe 5s ease-in-out infinite; }
-  #me .head { margin: 24px 0 8px; font-size: 15px; color: var(--soft); }
+  #me .step { margin: auto; padding: 16px 0 calc(14px + env(safe-area-inset-bottom)); }
+  #me-light { display: block; width: 100px; height: 100px; margin: 0 auto 4px; border-radius: 50%; animation: breathe 5s ease-in-out infinite; }
+  #me .head { margin: 18px 0 8px; font-size: 15px; color: var(--soft); }
   #me-colours { display: flex; justify-content: space-between; margin: 0 -6px 16px; }
   #me-colours button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid transparent; background: none; padding: 4px; } #me-colours button[aria-pressed=true] { border-color: var(--cream); }
   #me-colours .locked i { width: 12px; height: 12px; margin: 10px auto; box-sizing: border-box; border: 1px solid var(--soft); opacity: .55; }
@@ -301,6 +301,7 @@
   <button class="row" id="me-install" hidden><span><b>Add to your phone’s home screen</b><small>Opens like an app, so notifications get through more reliably.</small></span></button>
   <button class="btn primary" id="me-pay"></button>
   <div id="me-gifts"><button id="me-give">Give it to someone</button><button id="me-gift">I have a gift code</button></div>
+  <button class="row" id="me-keep" hidden><span><b></b><small></small></span></button>
   <button class="btn" id="me-done">Done</button>
   <p id="me-version"></p>
   <a class="quiet-link" href="/privacy">Privacy and contact</a>
@@ -327,6 +328,7 @@
     <button class="btn primary" id="invite-first">Invite someone</button>
     <button class="btn text" id="go-solo">Practise first</button>
     <button class="btn text" id="go-gift">I have a gift code</button>
+    <button class="btn text" id="go-keep" hidden>I already have Seven</button>
     <p class="small" id="why">A simple game for you and the six people closest to you.<br>No adverts, no endless scrolling. <a class="quiet-link" href="/privacy">Privacy</a></p>
   </div>
 </div>
@@ -1093,7 +1095,7 @@ function ask(title, text, yes, withName, action) {
   $('ask-name').placeholder = 'Your name'; $('ask-name').autocomplete = 'given-name';
   $('ask-title').textContent = title; $('ask-text').textContent = text; $('ask-yes').textContent = yes;
   $('ask-name').hidden = !withName; $('ask-no').hidden = !action; $('ask-no').textContent = 'Not now'; $('ask-yes').disabled = false;
-  $('ask-name').autocapitalize = 'words';
+  $('ask-name').autocapitalize = 'words'; $('ask-name').type = 'text'; $('ask-name').inputMode = ''; $('ask-name').maxLength = 24; $('ask-name').ariaLabel = 'Your name';
   onYes = action; $('ask').hidden = false; $('ask').classList.remove('soft');
 }
 $('ask-yes').onclick = () => { if (onYes) onYes(); else $('ask').hidden = true; };
@@ -2417,7 +2419,8 @@ async function syncCards() {
   const out = invites.filter(i => i.code).map(i => i.code);
   if (!list.length && !out.length) return;
   const asked = Date.now(), mine = JSON.stringify({ name: myName(), colour: myColour, sub: lamp ? lamp.sub : null, key: lamp ? lamp.key : null });
-  const a = await boxed(list.filter(mayShare).map(p => ({ k: `card:${p.room}:${me}`, v: mine })).concat(out.map(c => ({ k: `lamp:${c}`, v: mine }))), list.flatMap(p => [`card:${p.room}:${p.who}`, `dead:${p.room}:${me}`, `touch:${p.room}:${p.who}`, `touch:${p.room}:${me}`]));
+  const quiet = !lamp && !!store.get('ft-brought');   // your Seven came here from another device, and its notifications still work. Leave them be until they're turned on here
+  const a = await boxed(quiet ? [] : list.filter(mayShare).map(p => ({ k: `card:${p.room}:${me}`, v: mine })).concat(out.map(c => ({ k: `lamp:${c}`, v: mine }))), list.flatMap(p => [`card:${p.room}:${p.who}`, `dead:${p.room}:${me}`, `touch:${p.room}:${p.who}`, `touch:${p.room}:${me}`]));
   if (!a) return;
   let dead = false;
   for (const p of list) {
@@ -2450,7 +2453,7 @@ async function newLamp(name) {
   const pub = await crypto.subtle.exportKey('raw', pair.publicKey), key = (await crypto.subtle.exportKey('jwk', pair.privateKey)).d;
   const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: new Uint8Array(pub) });
   lamp = { name, sub: { endpoint: sub.endpoint, p256dh: b64(sub.getKey('p256dh')), auth: b64(sub.getKey('auth')) }, key };
-  store.set('ft-lamp', JSON.stringify(lamp)); lookOut(); syncCards();
+  store.set('ft-lamp', JSON.stringify(lamp)); store.del('ft-brought'); lookOut(); syncCards();
 }
 // Your lamp comes on once, when you first set it up, and then stays on
 const lampTap = () => { if (!lamp) askLamp('', '', '', () => say('Notifications are on', 3), people[0] && nameOf(people[0])); };
@@ -2736,6 +2739,7 @@ function drawMe() {
     : 'Draw as much as you like with Seven for two.') + ' Playing is always free.';
   $('me-gift').hidden = $('go-gift').hidden = paid; $('me-give').hidden = !paid;
   $('me-give').textContent = (load('ft-gifts') || []).length || store.get('ft-gift-owed') ? 'Your gifts' : 'Give it to someone';
+  drawKeep();
   $('me-pay').hidden = paid; $('me-pay').textContent = `Seven for two: $${PRICE}`;
 }
 $('me-name').onchange = () => { const v = $('me-name').value.trim(); if (!v) { $('me-name').value = myName(); return; } store.set('ft-name', v); if (lamp) { lamp.name = v; store.set('ft-lamp', JSON.stringify(lamp)); } lookOut(); showHome(); };
@@ -2793,6 +2797,142 @@ $('me-give').onclick = give; $('me-gift').onclick = $('go-gift').onclick = () =>
 $('go-gift').hidden = !!store.get('ft-paid');
 $('me-version').textContent = `Version ${VERSION.slice(0, 4)}`;
 $('me-done').onclick = () => { $('me-name').blur(); $('me').hidden = true; };
+
+/* ---------- Keeping your Seven safe ----------
+   Everything lives on this device, so clearing the browser or losing the phone would lose it. With an email and a six-digit
+   code, a copy waits on the server and can be brought back anywhere. A code and not a link, because a link in an iPhone's mail
+   opens Safari, which can't see the home-screen app's storage. ft-keep: { token, email } where email is only a hint, or { moved } */
+const KEEP_ON = '__KEEP__' === 'on';
+let keptUp = '', keepAt = 0, keepBusy = false;
+const keeping = () => (KEEP_ON && load('ft-keep')) || {};
+const keepPack = () => carryPack(false);
+const hintOf = email => email[0] + '…' + email.slice(email.indexOf('@'));
+function drawKeep() {
+  const k = keeping(), [b, small] = $('me-keep').querySelectorAll('b, small');
+  $('me-keep').hidden = !KEEP_ON; $('go-keep').hidden = !KEEP_ON || !!k.token;
+  b.textContent = k.token ? 'Your Seven is safe' : k.moved ? 'Safe on your other device' : 'Keep your Seven safe';
+  small.textContent = k.token ? `Saved with ${k.email}` : k.moved ? 'This one isn’t being saved. Tap to use your saved Seven here.' : 'So you won’t lose it if you change phone or clear your browser.';
+}
+// Saves a little after anything changes, and once each time the app opens
+async function keepUp(now, fresh) {
+  const k = keeping();
+  if (!k.token || keepBusy || (!now && Date.now() < keepAt)) return '';
+  const v = keepPack();
+  if (v === keptUp && !now) return 'kept';
+  keepBusy = true; keepAt = Date.now() + 6e4;   // if it doesn't get there, try again in a minute
+  const a = await gifting('/keep/save', { token: k.token, v, ...(fresh ? { fresh: true } : {}) });
+  keepBusy = false;
+  if ((load('ft-keep') || {}).token !== k.token) return '';
+  if (a.state === 'kept') { keptUp = v; keepAt = Date.now() + 1e4; if (a.token) store.set('ft-keep', JSON.stringify({ ...k, token: a.token })); }
+  if (a.state === 'moved') { store.set('ft-keep', JSON.stringify({ moved: true })); if (!$('me').hidden) drawMe(); }
+  return a.state || '';
+}
+function askEmail(about) {
+  ask(about || 'Keep your Seven safe', 'Type your email and we’ll send you a code. We only use it for that.', 'Send my code', true, async () => {
+    const email = $('ask-name').value.trim();
+    if (!email) return $('ask-name').focus();
+    $('ask-yes').disabled = true; $('ask-text').textContent = 'Sending…';
+    const a = await gifting('/keep/code', { email });
+    $('ask-yes').disabled = false;
+    if (a.state === 'sent') return askCode(email, about);
+    $('ask-text').textContent = a.state === 'email' ? 'That email doesn’t look right. Check it and try again.' : a.trouble === 429 ? 'Too many tries. Wait an hour, then try again.' : a.state === 'busy' ? 'We can’t send any more codes just now. Try again tomorrow.' : 'Couldn’t send it just now. Try again in a moment.';
+  });
+  const i = $('ask-name'); i.value = ''; i.placeholder = 'Your email'; i.ariaLabel = 'Your email'; i.type = 'email'; i.inputMode = 'email'; i.autocomplete = 'email'; i.autocapitalize = 'none'; i.maxLength = 120;
+}
+function askCode(email, about) {
+  ask('Check your email', `We’ve sent a six-digit code to ${email}. It can take a minute, and it might be in your junk mail.`, 'Continue', true, async () => {
+    const code = $('ask-name').value.replace(/\D/g, '');
+    if (code.length !== 6) { $('ask-text').textContent = 'The code has six numbers.'; return $('ask-name').focus(); }
+    $('ask-yes').disabled = true; $('ask-text').textContent = 'Checking…';
+    const a = await gifting('/keep/open', { email, code });
+    $('ask-yes').disabled = false;
+    if (a.state === 'in') { $('ask-name').blur(); return gotIn(a, hintOf(email)); }
+    $('ask-text').textContent = a.state === 'wrong' ? 'That code isn’t right. Check it and try again.' : a.state === 'old' ? 'That code has run out. Ask for a new one.' : a.trouble === 429 ? 'Too many tries. Wait ten minutes, then try again.' : 'Couldn’t check it just now. Try again in a moment.';
+  });
+  const i = $('ask-name'); i.value = ''; i.placeholder = '000000'; i.ariaLabel = 'Six-digit code'; i.inputMode = 'numeric'; i.autocomplete = 'one-time-code'; i.maxLength = 8;
+  $('ask-alt').textContent = 'Send a new code'; $('ask-alt').hidden = false; $('ask-alt').onclick = () => { askEmail(about); $('ask-name').value = email; };
+}
+const listOf = pack => { const o = {}; for (const [k, v] of pack) if (/^ft-[\w-]+$/.test(k) && typeof v === 'string') o[k] = v; return o; };
+const namesIn = o => (read(o['ft-people'] || '[]') || []).map(p => p.name || 'Someone');
+const spoken = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0] || 'nobody yet';
+// Whichever one is kept, nothing bought or earned is lost from the other
+function keepBest(a, b) {
+  const o = { ...a }, both = k => [...new Set([...(read(a[k] || '[]') || []), ...(read(b[k] || '[]') || [])])];
+  if (!o['ft-paid'] && b['ft-paid']) o['ft-paid'] = b['ft-paid'];
+  for (const k of ['ft-gifts', 'ft-gifts-sent', 'ft-unlocked']) { const l = both(k); if (l.length) o[k] = JSON.stringify(l); }
+  const owed = Math.max(Number(a['ft-gift-owed']) || 0, Number(b['ft-gift-owed']) || 0); if (owed) o['ft-gift-owed'] = String(owed);
+  return o;
+}
+function gotIn(a, email) {
+  const saved = a.saved && read(a.saved), theirs = saved && listOf(saved), mine = listOf(read(keepPack()));
+  const keep = JSON.stringify({ token: a.token, email }), has = people.length || invites.length || isPaid();
+  const stay = async () => {
+    $('ask-yes').disabled = true;
+    if (theirs) { const o = keepBest(mine, theirs); for (const k of ['ft-paid', 'ft-gifts', 'ft-gifts-sent', 'ft-unlocked', 'ft-gift-owed']) if (o[k]) store.set(k, o[k]); earned = load('ft-unlocked') || earned; }
+    store.set('ft-keep', keep);
+    const done = await keepUp(true) === 'kept';
+    drawMe(); showHome();
+    ask(done ? 'Your Seven is safe' : 'Nearly there', done ? 'If you change phone or clear your browser, open Seven and tap “I already have Seven”.' : 'It couldn’t be saved just now. It’ll keep trying while Seven is open.', 'Done', false, null);
+  };
+  const bring = () => {
+    $('ask-yes').disabled = $('ask-alt').disabled = true;
+    const o = keepBest(theirs, mine);
+    try {
+      for (const k of Object.keys(localStorage)) if (k.startsWith('ft-') && !/^ft-(lamp|visit|install|was-installed|tried|outshine-seen3)/.test(k)) localStorage.removeItem(k);
+      for (const k in o) localStorage.setItem(k, o[k]);
+      localStorage.setItem('ft-keep', keep); localStorage.setItem('ft-carried', '1'); sessionStorage.setItem('ft-back', '1');
+      if (!lamp) localStorage.setItem('ft-brought', '1');
+    } catch (e) {}
+    store.set = store.del = () => {};   // what's open now belongs to the old one, so it mustn't write over this
+    location.replace(location.pathname);
+  };
+  if (!theirs && !has && $('me').hidden) { gifting('/keep/save', { token: a.token, v: keepPack() }); store.set('ft-keep', keep); drawMe(); showHome(); return ask('Nothing saved there yet', 'There’s no Seven saved with that email. If you used another one, try that. If you’re new, this email will keep your Seven safe from now on.', 'Done', false, null); }
+  if (!theirs) return stay();
+  if (!has) return bring();
+  const here = namesIn(mine), there = namesIn(theirs);
+  if (theirs['ft-me'] === me && keeping().moved) return bring();   // the other device has been looking after it, so that one's newer
+  if (theirs['ft-me'] === me && spoken(here) === spoken(there)) return stay();
+  ask('Which one would you like?', `Your saved Seven has ${spoken(there)}. This device has ${spoken(here)}.\n\nYou can only keep one, and the other goes for good. Anything you’ve bought or earned stays either way.`, 'Use my saved Seven', false, bring);
+  $('ask-alt').textContent = 'Keep the one on this device'; $('ask-alt').hidden = false; $('ask-alt').disabled = false; $('ask-alt').onclick = stay; $('ask-no').textContent = 'Not now';
+}
+function openKeep() {
+  const k = keeping();
+  if (!k.token) return askEmail(k.moved ? 'Use your saved Seven here' : '');
+  ask('Your Seven is safe', `It’s saved with ${k.email}. To use it on another device, open Seven there and tap “I already have Seven”.`, 'Done', false, () => { $('ask').hidden = true; });
+  $('ask-no').textContent = 'Delete my saved copy'; $('ask-no').onclick = dropKeep;
+  $('ask-alt').textContent = 'Sign out on this device'; $('ask-alt').hidden = false; $('ask-alt').onclick = signOut;
+}
+function signOut() {
+  ask('Sign out on this device?', 'Your people, games and colours leave this device. They stay saved, and your email brings them back.', 'Sign out', false, async () => {
+    $('ask-yes').disabled = true; $('ask-text').textContent = 'Saving first…';
+    while (keepBusy) await new Promise(f => setTimeout(f, 200));
+    const k = keeping(), state = k.token ? await keepUp(true) : 'moved';
+    if (state === 'moved') { drawMe(); return ask('Not signed out', 'Your Seven has been opened on another device since, so this one couldn’t be saved. Sign in here again first.', 'Close', false, null); }
+    if (state !== 'kept') { $('ask-yes').disabled = false; $('ask-text').textContent = 'It couldn’t be saved, so you’re still signed in. Try again in a moment.'; return; }
+    await gifting('/keep/out', { token: k.token });
+    if (lamp) try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); lamp = null; if (sub) await sub.unsubscribe(); await syncCards(); } catch (e) {}
+    try { for (const x of Object.keys(localStorage)) if (x.startsWith('ft-') && !/^ft-(visit|install|was-installed|tried)/.test(x)) localStorage.removeItem(x); } catch (e) {}
+    store.set = store.del = () => {}; location.replace(location.pathname);
+  });
+}
+function dropKeep() {
+  ask('Delete your saved copy?', 'Seven carries on as it is on this device, but you won’t be able to bring it back if you lose it.', 'Delete it', false, async () => {
+    $('ask-yes').disabled = true;
+    const a = await gifting('/keep/forget', { token: keeping().token });
+    if (a.trouble) { $('ask-yes').disabled = false; $('ask-text').textContent = 'That didn’t work. Try again in a moment.'; return; }
+    if (a.state === 'gone') store.del('ft-keep'); else store.set('ft-keep', JSON.stringify({ moved: true }));
+    drawMe();
+    ask(a.state === 'gone' ? 'Your saved copy is gone' : 'It’s still saved', a.state === 'gone' ? 'Nothing is kept with your email any more.' : 'Your other device looks after it now. Delete it from there.', 'Done', false, null);
+  });
+  $('ask-no').textContent = 'Keep it';
+}
+$('me-keep').onclick = openKeep; $('go-keep').onclick = () => askEmail('Welcome back');
+if (KEEP_ON) {
+  let own = false; try { own = !!sessionStorage.getItem('ft-carried'); } catch (e) {}   // just arrived from Safari, so take over from it
+  setTimeout(() => { keepUp(true, own); setInterval(() => { if (!document.hidden) keepUp(); }, 5000); }, 3000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && keeping().token && keepPack() !== keptUp) keepUp(true); });
+}
+drawKeep();
 
 /* ---------- Who's here ----------
    While someone in your seven has the app open, their comet drifts by their name. */
@@ -2971,10 +3111,10 @@ if (installed()) store.set('ft-was-installed', '1');
 const returning = (() => { try { const n = Number(store.get('ft-visits')) || 0; if (!sessionStorage.getItem('ft-visit')) { sessionStorage.setItem('ft-visit', '1'); store.set('ft-visits', String(n + 1)); return n > 0; } return n > 1; } catch (e) { return false; } })();
 // Keep the waiting copy up to date while you're in Safari (see the top of the page). Notifications belong to one app, so they stay behind
 let carriedUp = '', carryAt = 0;
-function carryPack() {
-  const all = Object.keys(localStorage).filter(k => k.startsWith('ft-') && !/^ft-(carr|lamp|visit|install|was-installed|tried|board-|nudge)/.test(k)).sort().map(k => [k, store.get(k)]);
+function carryPack(withKeep = true) {
+  const all = Object.keys(localStorage).filter(k => k.startsWith('ft-') && !/^ft-(carr|lamp|visit|install|was-installed|tried|board-|nudge|brought)/.test(k) && !(k === 'ft-keep' && !withKeep)).sort().map(k => [k, store.get(k)]);
   const most = JSON.stringify(all);
-  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|weeks|gomoku-wins|unlocked|invited|praise|found|outshine-seen3)$/.test(k)));
+  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|weeks|gomoku-wins|unlocked|invited|praise|found|outshine-seen3|keep)$/.test(k)));
 }
 async function carryUp() {
   if (!carries || Date.now() < carryAt || !carryCode()) return;
@@ -3044,10 +3184,12 @@ function connect() {
     else if (m.type === 'move') { const k = comets.get(key); if (k) { k.tx = m.x * w; k.ty = m.y * h; } }
     else if (m.type === 'up') release(key);
   };
-  s.onclose = () => {
+  s.onclose = e => {
     if (s !== ws) return;
     if (together) apartAt = Date.now();
     dropRemote(); together = false; here = ''; showReach();
+    // You've opened this board on another device. That one has it now, and this one takes it back when you touch it
+    if (e.code === 4001) { say('You’re playing on your other device. Tap to play here'); addEventListener('pointerdown', () => { if (s === ws) { say(''); connect(); } }, { once: true }); return; }
     if (document.hidden) return;
     clearTimeout(again); again = setTimeout(connect, full ? 5000 : retry);
     retry = Math.min(retry * 1.6, 8000);
@@ -3197,7 +3339,7 @@ if (params.has('invite')) {
   history.replaceState(null, '', location.pathname);
   ask(busy ? 'That didn’t open' : 'This invite has run out', busy ? 'Give it a minute, then tap the link again.' : 'It may have been used already. Ask them to send you a new one.', 'OK', false, null);
 }
-ready = true; tint(); try { if (sessionStorage.getItem('ft-carried')) { sessionStorage.removeItem('ft-carried'); setTimeout(() => say('Your people and games came with you', 5.5), 1200); } } catch (e) {} if (!invite && !solo) looked = syncCards();
+ready = true; tint(); try { if (sessionStorage.getItem('ft-back')) { sessionStorage.removeItem('ft-back'); setTimeout(() => say('Welcome back', 5.5), 1200); } if (sessionStorage.getItem('ft-carried')) { sessionStorage.removeItem('ft-carried'); setTimeout(() => say('Your people and games came with you', 5.5), 1200); } } catch (e) {} if (!invite && !solo) looked = syncCards();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !invite && !solo) syncCards(); });
 if (gl) playIntro();
 try {

@@ -28,16 +28,20 @@ const FILES = {
 };
 const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'), 'utf8'));
 
+// Keeping your Seven safe with an email. It stays hidden until Render has a database, a key for sending email and a secret to lock copies with
+const KEEP = !!(process.env.DATABASE_URL && process.env.RESEND_KEY && (process.env.KEEP_SECRET || '').length >= 32);
+
 // Lets an app that's been left open notice there's a newer version
 const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 // The version people see is the page's own. /health gives the server's too, so a change that's only here can be checked
 const SERVER = crypto.createHash('sha256').update(['server.js', 'sw.js', 'privacy.html'].map(f => fs.readFileSync(path.join(__dirname, f))).join('')).digest('hex').slice(0, 12);
-const VERSION = crypto.createHash('sha256').update(page).digest('hex').slice(0, 12);
-const pageOut = page.replace('__VERSION__', VERSION).replace('__OLD__', OLD).replace('__SITE__', SITE);
+const VERSION = crypto.createHash('sha256').update(page + (KEEP ? 'keep' : '')).digest('hex').slice(0, 12);
+const pageOut = page.replace('__VERSION__', VERSION).replace('__OLD__', OLD).replace('__SITE__', SITE).replace('__KEEP__', KEEP ? 'on' : '');
 
 // The privacy page. CONTACT_EMAIL in Render replaces this address if it ever changes
 const contact = /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(process.env.CONTACT_EMAIL || '') ? process.env.CONTACT_EMAIL : 'kinone252@gmail.com';
-const privacyOut = fs.readFileSync(path.join(__dirname, 'privacy.html'), 'utf8').replace('__CONTACT__', () => `Write to <a href="mailto:${contact}">${contact}</a>.`);
+// The parts about email only show once that's switched on
+const privacyOut = fs.readFileSync(path.join(__dirname, 'privacy.html'), 'utf8').replace(/<!--(keep|nokeep)-->([\s\S]*?)<!--end-->/g, (_, which, text) => (which === 'keep') === KEEP ? text : '').replace('__CONTACT__', () => `Write to <a href="mailto:${contact}">${contact}</a>.`);
 
 /* Phones that started at the old address hold their own copy of the app, and their people.
    This page replaces that copy, and brings their things along to the new address. They travel
@@ -84,6 +88,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/privacy') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(privacyOut); }
   if (url.pathname === '/gift' && req.method === 'POST') return newGift(req, res);
   if (url.pathname === '/gift/use' && req.method === 'POST') return useGift(req, res);
+  if (KEEP && req.method === 'POST' && Object.hasOwn(KEEPING, url.pathname)) return KEEPING[url.pathname](req, res);
   if (url.pathname === '/invite/done' && req.method === 'POST') return endInvite(req, res);
   if (url.pathname.startsWith('/i/')) return openInvite(req, res, url.pathname.slice(3));
   if (url.pathname === '/health') {
@@ -125,7 +130,7 @@ if (process.env.DATABASE_URL) {
   pool.on('error', e => console.log('Database connection dropped:', e.message));
 }
 async function query(sql, values) {
-  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS gifts (id text PRIMARY KEY, made_at timestamptz NOT NULL DEFAULT now(), used_by text, used_at timestamptz); CREATE TABLE IF NOT EXISTS daily_stats (day date NOT NULL, event text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, event)); CREATE TABLE IF NOT EXISTS problems (day date NOT NULL, what text NOT NULL, phone text NOT NULL, version text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, what, phone, version))').catch(e => { ready = null; throw e; });
+  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS gifts (id text PRIMARY KEY, made_at timestamptz NOT NULL DEFAULT now(), used_by text, used_at timestamptz); CREATE TABLE IF NOT EXISTS keeps (id text PRIMARY KEY, sealed bytea, token text, next text, saved_at timestamptz NOT NULL DEFAULT now()); CREATE TABLE IF NOT EXISTS keep_codes (id text PRIMARY KEY, code text NOT NULL, tries integer NOT NULL DEFAULT 0, sent integer NOT NULL DEFAULT 1, since timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS daily_stats (day date NOT NULL, event text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, event)); CREATE TABLE IF NOT EXISTS problems (day date NOT NULL, what text NOT NULL, phone text NOT NULL, version text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, what, phone, version))').catch(e => { ready = null; throw e; });
   await ready;
   return pool.query(sql, values);
 }
@@ -266,6 +271,75 @@ function useGift(req, res) {
     answer(200, { state: rows.length ? 'used' : 'unknown' });
   });
 }
+/* ---------- Keeping your Seven safe ----------
+   A copy of someone's Seven, found again with their email and a six-digit code. The email itself is never stored, only a
+   fingerprint made with KEEP_SECRET, which also locks the copy. So the database alone can't be used to read it, but unlike the
+   box, this server can. If KEEP_SECRET is lost or changed, every saved copy is lost with it.
+   One device at a time keeps the copy up to date: the last to sign in. The rest are told they've been replaced. */
+const secretly = (what, v) => crypto.createHmac('sha256', process.env.KEEP_SECRET).update(what + ' ' + v).digest('hex');
+const emailOf = v => { const e = String(v || '').trim().toLowerCase(); return e.length <= 120 && /^[^\s@<>,;:"()]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(e) ? e : null; };
+const lockOf = id => 'keep ' + secretly('lock', id);
+async function sendCode(email, code) {
+  const r = await fetch(process.env.MAIL_URL || 'https://api.resend.com/emails', { method: 'POST', signal: AbortSignal.timeout(12000),
+    headers: { Authorization: 'Bearer ' + process.env.RESEND_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: process.env.MAIL_FROM || 'Seven <hello@feelseven.com>', to: [email], subject: `${code} is your Seven code`,
+      text: `Your code for Seven is ${code}\n\nIt works once, for ten minutes. If you didn’t ask for it, you can ignore this email. Don’t share the code with anyone.`,
+      html: `<div style="background:#000;color:#e3cdb6;font:17px/1.5 sans-serif;text-align:center;padding:40px 20px"><p style="margin:0">Your code for Seven</p><p style="margin:14px 0;font-size:38px;letter-spacing:8px;color:#ffc460">${code}</p><p style="margin:0;font-size:15px">It works once, for ten minutes. If you didn’t ask for it, you can ignore this email. Don’t share the code with anyone.</p></div>` }) });
+  if (!r.ok) console.log('Code email not sent:', r.status);   // never who it was for
+  return r.ok ? 'sent' : r.status === 429 ? 'busy' : 'failed';
+}
+const KEEPING = {
+  // The answer is the same whether or not anything is saved under that email, so nobody can check who uses Seven
+  '/keep/code': (req, res) => readJson(req, res, async (d, answer) => {
+    const email = emailOf(d.email);
+    if (!email) return answer(200, { state: 'email' });
+    if (tooMany(req, 'keep code', 10)) return answer(429, {});
+    await query("DELETE FROM keep_codes WHERE since < now() - interval '1 hour' AND expires_at < now()");
+    await query("DELETE FROM keeps WHERE saved_at < now() - (CASE WHEN sealed IS NULL THEN interval '1 day' ELSE interval '2 years' END)");
+    const id = secretly('email', email), code = String(crypto.randomInt(1e6)).padStart(6, '0');
+    // At most five emails an hour to one address
+    const q = await query(`INSERT INTO keep_codes (id, code, expires_at) VALUES ($1, $2, now() + interval '10 minutes') ON CONFLICT (id) DO UPDATE SET code = excluded.code, tries = 0, expires_at = excluded.expires_at,
+      sent = CASE WHEN keep_codes.since < now() - interval '1 hour' THEN 1 ELSE keep_codes.sent + 1 END, since = CASE WHEN keep_codes.since < now() - interval '1 hour' THEN now() ELSE keep_codes.since END
+      WHERE keep_codes.sent < 5 OR keep_codes.since < now() - interval '1 hour'`, [id, secretly('code ' + id, code)]);
+    if (!q.rowCount) return answer(429, {});
+    answer(200, { state: await sendCode(email, code) });
+  }, 400),
+  '/keep/open': (req, res) => readJson(req, res, async (d, answer) => {
+    const email = emailOf(d.email), code = String(d.code || '');
+    if (!email || !/^\d{6}$/.test(code)) return answer(200, { state: 'wrong' });
+    if (tooMany(req, 'keep open', 40)) return answer(429, {});
+    const id = secretly('email', email);
+    const { rows } = await query('UPDATE keep_codes SET tries = tries + 1 WHERE id = $1 AND expires_at > now() AND tries < 5 RETURNING code', [id]);
+    if (!rows.length) return answer(200, { state: 'old' });
+    if (rows[0].code !== secretly('code ' + id, code)) return answer(200, { state: 'wrong' });
+    const once = await query('DELETE FROM keep_codes WHERE id = $1 AND code = $2', [id, rows[0].code]);
+    if (!once.rowCount) return answer(200, { state: 'old' });
+    // The new token only takes over with its first save, so backing out changes nothing for the device in use now
+    const token = crypto.randomBytes(32).toString('hex');
+    const kept = await query('INSERT INTO keeps (id, next) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET next = excluded.next RETURNING sealed', [id, idOf(token)]);
+    const sealed = kept.rows[0].sealed;
+    answer(200, { state: 'in', token, saved: sealed ? unseal(lockOf(id), sealed) : null });
+  }, 400),
+  '/keep/save': (req, res) => readJson(req, res, async (d, answer) => {
+    if (tooMany(req, 'keep save', 1000)) return answer(429, {});
+    if (!/^[0-9a-f]{64}$/.test(d.token) || typeof d.v !== 'string' || !d.v || d.v.length > 24000) return answer(400, {});
+    const t = idOf(d.token), { rows } = await query('SELECT id, sealed IS NULL AS first FROM keeps WHERE token = $1 OR next = $1', [t]);
+    if (!rows.length) return answer(200, { state: 'moved' });
+    // The home-screen app on an iPhone starts with Safari's token, so it asks for one of its own and takes over
+    const fresh = d.fresh === true ? crypto.randomBytes(32).toString('hex') : null, id = rows[0].id;
+    const q = await query('UPDATE keeps SET sealed = $3, saved_at = now(), token = $4, next = CASE WHEN next = $2 THEN NULL ELSE next END WHERE id = $1 AND (token = $2 OR next = $2)', [id, t, seal(lockOf(id), d.v), fresh ? idOf(fresh) : t]);
+    if (q.rowCount && rows[0].first) count('kept_safe');
+    answer(200, q.rowCount ? { state: 'kept', ...(fresh ? { token: fresh } : {}) } : { state: 'moved' });
+  }, 60000),
+  '/keep/out': (req, res) => readJson(req, res, async (d, answer) => {
+    if (/^[0-9a-f]{64}$/.test(d.token)) await query('UPDATE keeps SET token = NULL WHERE token = $1', [idOf(d.token)]);
+    answer(200, { state: 'out' });
+  }, 400),
+  '/keep/forget': (req, res) => readJson(req, res, async (d, answer) => {
+    const q = /^[0-9a-f]{64}$/.test(d.token) ? await query('DELETE FROM keeps WHERE token = $1', [idOf(d.token)]) : { rowCount: 0 };
+    answer(200, { state: q.rowCount ? 'gone' : 'moved' });
+  }, 400)
+};
 /* ---------- The box ----------
    Somewhere for two phones to leave things for each other when they aren't both open: a yes
    to an invite, or a fresh lamp. Each thing is stored under a long secret only those two phones
@@ -451,8 +525,8 @@ wss.on('connection', (ws, req) => {
   if (!rooms.has(code)) rooms.set(code, new Set());
   const room = rooms.get(code);
 
-  // The same phone coming back replaces its old connection
-  if (ws.device) for (const s of room) if (s.device === ws.device) { room.delete(s); s.terminate(); }
+  // The same phone coming back replaces its old connection. So does the same person on another device, and 4001 tells the first not to fight for it
+  if (ws.device) for (const s of room) if (s.device === ws.device) { room.delete(s); s.close(4001, 'elsewhere'); setTimeout(() => s.terminate(), 2000).unref(); }
 
   // Only two people per room
   if (room.size >= 2) {
@@ -508,14 +582,14 @@ setInterval(() => {
    Add &format=json for the raw numbers. */
 const STAT_EVENTS = ['visit', ...FROM_APP, 'phone_joined', 'room_paired', 'room_full', 'live_touch_started', 'touch_left',
   'touch_notified', 'reach_sent', 'reach_off', 'reach_wait', 'reach_failed', 'invite_made',
-  'invite_accepted', 'invite_closed', 'gift_made', 'gift_redeemed'];
+  'invite_accepted', 'invite_closed', 'gift_made', 'gift_redeemed', 'kept_safe'];
 const STAT_LABELS = { visit: 'Opened', board_started: 'Boards started', go_played: 'Goes played', board_finished: 'Boards finished', board_again: 'Play again',
   board_given_up: 'Boards given up', board_ran_out: 'Boards ran out', dance_started: 'Dances', star_started: 'Practice games started', star_finished: 'Practice games finished', nudge_sent: 'Nudges', phone_joined: 'Phones in a room', room_paired: 'Rooms with two',
   room_full: 'Turned away, room full', live_touch_started: 'Live touches started', touch_left: 'Drawings left',
   touch_notified: 'Drawing notifications', reach_sent: 'Notifications sent', reach_off: 'Notifications, phone off',
   reach_wait: 'Notifications held back', reach_failed: 'Notifications failed', invite_made: 'Invites made',
   invite_opened: 'Invite links opened', invite_accepted: 'Invites accepted', invite_closed: 'Invites closed',
-  gift_made: 'Gifts made', gift_redeemed: 'Gifts opened', recap_shown: 'Week recaps shown', pay_shown: 'Asked to pay', pay_yes: 'Tapped pay (pretend)',
+  gift_made: 'Gifts made', gift_redeemed: 'Gifts opened', kept_safe: 'Kept safe with an email', recap_shown: 'Week recaps shown', pay_shown: 'Asked to pay', pay_yes: 'Tapped pay (pretend)',
   colour_tapped: 'Tapped unlock a colour', colour_invited: 'Colours earned by inviting',
   week_1: 'Playing, 1st week', week_2: '2nd week', week_3: '3rd week', week_4: '4th week', week_5: '5th week on' };
 const safe = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);

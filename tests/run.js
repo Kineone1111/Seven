@@ -16,13 +16,17 @@ function database() {
 }
 const tidy = () => { if (app) app.kill('SIGKILL'); if (dir) try { sh(`${bin}/pg_ctl -D ${dir}/db -m immediate stop; rm -rf ${dir}`); } catch (e) {} };
 (async () => {
-  const env = { ...process.env, DATABASE_URL: database(), PORT, STATS_KEY: 'test-key', CONTACT_EMAIL: 'hello@example.com' };
+  const env = { ...process.env, DATABASE_URL: database(), PORT, STATS_KEY: 'test-key', CONTACT_EMAIL: 'hello@example.com',
+    RESEND_KEY: 'test', KEEP_SECRET: 'only for tests '.repeat(4), MAIL_URL: `http://127.0.0.1:${PORT + 1}/` };
+  // Stands in for the email service, so no real email is ever sent. Tests ask it for the last one: GET /?to=address
+  const post = {};
+  require('http').createServer((q, r) => { let b = ''; q.on('data', d => b += d); q.on('end', () => { if (q.method === 'POST') { const m = JSON.parse(b); post[m.to[0]] = m; } r.end(q.method === 'POST' ? '{}' : JSON.stringify(post[new URL(q.url, 'http://x').searchParams.get('to')] || null)); }); }).listen(PORT + 1, '127.0.0.1');
   app = spawn('node', [path.join(__dirname, '..', 'server.js')], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, no) => { app.stdout.on('data', d => { process.env.VERBOSE && process.stdout.write(d); if (/Short links: on/.test(d)) ok(); }); app.on('exit', () => no(new Error('The server stopped'))); setTimeout(() => no(new Error('The server didn’t start')), 15000); });
   let bad = 0;
   for (const f of fs.readdirSync(__dirname).filter(f => f.endsWith('.test.js') && (!process.argv[2] || f.includes(process.argv[2])))) {
     console.log('\n' + f);
-    const code = await new Promise(ok => { const p = spawn('node', [path.join(__dirname, f)], { env: { ...process.env, U: `http://127.0.0.1:${PORT}`, TEST_DB: env.DATABASE_URL }, stdio: 'inherit' }), t = setTimeout(() => { console.log('FAIL took too long'); p.kill('SIGKILL'); }, 180000); p.on('exit', c => { clearTimeout(t); ok(c); }); });
+    const code = await new Promise(ok => { const p = spawn('node', [path.join(__dirname, f)], { env: { ...process.env, U: `http://127.0.0.1:${PORT}`, MAIL: `http://127.0.0.1:${PORT + 1}/`, TEST_DB: env.DATABASE_URL }, stdio: 'inherit' }), t = setTimeout(() => { console.log('FAIL took too long'); p.kill('SIGKILL'); }, 180000); p.on('exit', c => { clearTimeout(t); ok(c); }); });
     if (code !== 0) bad++;
   }
   console.log(bad ? `\n${bad} failed` : '\nEverything passed'); tidy(); process.exit(bad ? 1 : 0);
