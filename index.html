@@ -91,8 +91,8 @@
   }
   { const q = new URLSearchParams(location.search); iconFor(q.get('room'), new URLSearchParams(location.hash.slice(1)).get('i') || q.get('i')); }
 </script>
-<link rel="icon" href="favicon-32.png?v=4" type="image/png" sizes="32x32">
-<link rel="icon" href="favicon-64.png?v=4" type="image/png" sizes="64x64">
+<link rel="icon" href="favicon-32.png?v=5" type="image/png" sizes="32x32">
+<link rel="icon" href="favicon-64.png?v=5" type="image/png" sizes="64x64">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
 <link rel="preload" href="jost.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -129,6 +129,21 @@
   #retire.sym, #share-result.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
+  /* On a computer there's room beside the board: whose go it is on the left, the score on the right, and nothing squeezed in above it.
+     --edge is where the board starts and --mid is its middle row, both set by placeBeside */
+  body.beside #trail-note { top: calc(var(--mid) - 50px); font-size: 34px; line-height: 1.2; }
+  body.beside #trail-note > * { position: absolute; top: 0; box-sizing: border-box; width: calc(var(--edge) - 48px); max-width: 370px; text-wrap: balance; }
+  body.beside #trail-note .words { right: calc(100% - var(--edge) + 48px); padding-left: 24px; text-align: right; }
+  body.beside #trail-note .tally { left: calc(100% - var(--edge) + 48px); padding-right: 24px; text-align: left; text-shadow: none; }
+  body.beside #trail-note .days { padding: 0; font-size: 18px; line-height: 1.35; margin-top: 8px; }
+  body.beside #trail-note .points { display: flex; align-items: baseline; gap: 14px; font-size: 20px; line-height: 1.2; }
+  body.beside #trail-note .points b { min-width: 1.15em; font-size: 34px; font-weight: 400; font-variant-numeric: tabular-nums; }
+  body.beside #trail-note .tally .days { color: var(--soft); font-size: 16px; opacity: 1; }
+  body.beside #label.low { top: calc(var(--mid) - 46px); left: auto; right: calc(100% - var(--edge) + 48px); box-sizing: border-box; width: calc(var(--edge) - 48px); max-width: 370px; padding-left: 24px; font-size: 18px; text-align: right; }
+  body.beside #label.low.on ~ #trail-note { opacity: .85; } body.beside #label.low.on ~ #trail-note .words { opacity: 0; }
+  body.beside #trail-note .words { transition: opacity .25s; }
+  body.beside #trail-note.over { animation: none; } body.beside #trail-note.over .words { animation: ending .9s ease-out; transform-origin: 100% 0; }
+  @media (prefers-reduced-motion: reduce) { body.beside #trail-note.over .words { animation: none; } }
   [hidden] { display: none !important; }
   #label { position: fixed; top: calc(47px + env(safe-area-inset-top)); left: 24px; right: 24px; text-align: center; z-index: 2;
     color: #c9a27c; font-size: 15px; pointer-events: none; opacity: 0; transition: opacity 1s; }
@@ -1572,12 +1587,22 @@ function agFireworks(c) {
   buzz([20, 60, 20, 60, 30]);
 }
 
+// Wide enough for the words to sit either side of the board instead of above it. Never a phone, even sideways
+const roomBeside = () => w >= 1000 && h > 500 && w >= h * 1.25;
+const wordsBeside = () => roomBeside() && !lesson && boardOn();
+function placeBeside() {
+  const g = agGeom(), s = document.body.style;
+  document.body.classList.toggle('beside', wordsBeside());
+  s.setProperty('--edge', g.left + 'px'); s.setProperty('--mid', g.top + g.cell * AG_N / 2 + 'px');
+}
 // The board is always seven by seven
 function agGeom() {
   const top = h * 0.25, areaH = h * 0.6, cell = Math.min(w * 0.9 / AG_N, areaH / AG_N, 66);
   const at = (cell, top, areaH) => ({ x0: 0, y0: 0, x1: AG_N - 1, y1: AG_N - 1, cell, left: (w - AG_N * cell) / 2, top: top + (areaH - AG_N * cell) / 2 });
   const g = at(cell, top, areaH);
   if (lesson) return g;
+  // With the words beside it, the board can have nearly the full height
+  if (roomBeside()) return at(Math.min(92, (h - 168) / AG_N, (w - 540) / AG_N), 56, h - 168);
   // Short screens: start below the words, and stop above the tick
   const from = (h <= 600 ? 112 : h <= 700 ? 168 : 212) + inset;
   if (g.top >= from && g.top + AG_N * cell <= h - 112) return g;
@@ -1821,7 +1846,7 @@ function drawAg() {
     (ag.bright || []).forEach((k, i) => { const [x, y] = k.split(',').map(Number); agDrawBright(agCentre(g, x, y), g.cell, i, agSeen.has(k)); });
     // A clock above the board: seven segments, one per day, going dark as each day passes
     if (lesson) { fadeMul = 1; return; }
-    const cx = w / 2, cy = agClockY(), r = 17;
+    const beside = wordsBeside(), r = beside ? 20 : 17, cx = beside ? g.left - 48 - r : w / 2, cy = beside ? g.top + g.cell * AG_N / 2 - 88 : agClockY();
     const remaining = Math.min(7, Math.max(0, (ag.began + AG_MS - Date.now()) / 864e5));
     for (let d = 0; d < 7; d++) {
       drawComet(agDayArc(cx, cy, r, d, 1, myColour, 0.2));
@@ -1858,6 +1883,7 @@ const waiting = () => !together && !!room && left.has(roomKey);   // they've dra
 const boardOn = () => !!ag && !agHome && !drawing && !playing && !seeking && !waiting() && (agPlaying || !together);
 function agPrompt() {
   const el = $('trail-note');
+  placeBeside();
   if (drawing || seeking || !ag) el.classList.remove('mine');
   if (drawing) {
     el.hidden = !!drawing.start;
@@ -1891,16 +1917,31 @@ function agPrompt() {
   if (setUp) small = !mine ? 'Ready to send' : !left ? 'Happy with that?' : agDraft.length ? `${left} more ${left === 1 ? 'light' : 'lights'}` : `Place your first ${left} lights`;
   const lines = setUp ? [mine && left ? `They’ll be sent ${to ? `to ${to} ` : ''}with your invite` : `${mine ? 'Tap ✓, then send' : 'Now send'} ${to ? `${to} ` : ''}your invite`]
     : ag.phase === 'done' ? endLines(score, games) : !ag.stones.length && games ? [goLine, games] : [goLine || (yourGo ? 'Happy with that?' : ''), `${score} · ${days} ${days === 1 ? 'day' : 'days'} left`];
-  if (h <= 700 && yourGo && !setUp && ag.stones.length) lines.splice(0, 2, `${goLine || 'Happy with that?'} · ${score}`);   // a short phone has room for one line above the board
+  const beside = wordsBeside();
+  if (!beside && h <= 700 && yourGo && !setUp && ag.stones.length) lines.splice(0, 2, `${goLine || 'Happy with that?'} · ${score}`);   // a short phone has room for one line above the board
   if (agLastEnd && ag.phase !== 'done' && !setUp) lines.push(agLastEnd);
   el.classList.toggle('mine', yourGo && !setUp); el.classList.toggle('over', ag.phase === 'done');
-  if (el.textContent === small + lines.join('')) return;   // checked every second, so only touch it when something changed
+  if (beside) return agBeside(el, small, setUp ? lines : ag.phase === 'done' ? lines.filter(l => l !== score && l !== games) : [goLine || (yourGo ? 'Happy with that?' : ''), agLastEnd],
+    setUp ? null : { mine: p.mine, theirs: p.theirs, who, under: [ag.phase === 'done' ? '' : `${days} ${days === 1 ? 'day' : 'days'} left`, games] });
+  if (!el.querySelector('.words') && el.textContent === small + lines.join('')) return;   // checked every second, so only touch it when something changed
   el.textContent = small;
   for (const words of lines.filter(Boolean)) {
     const line = document.createElement('div');
     line.className = 'days'; line.textContent = words;
     el.append(line);
   }
+}
+// The same words on a computer, in two columns: whose go it is, then the score
+function agBeside(el, head, lines, points) {
+  const add = (to, cls, words) => { const d = document.createElement('div'); d.className = cls; d.textContent = words; to.append(d); return d; };
+  const next = document.createElement('div'), words = add(next, 'words', head);
+  for (const l of lines.filter(Boolean)) add(words, 'days', l);
+  if (points) {
+    const tally = add(next, 'tally', '');
+    for (const [n, name] of [[points.mine, 'You'], [points.theirs, points.who]]) { const row = add(tally, 'points', ''), b = document.createElement('b'); b.textContent = n; row.append(b, ' ' + name); }
+    for (const l of points.under.filter(Boolean)) add(tally, 'days', l);
+  }
+  if (el.innerHTML !== next.innerHTML) el.replaceChildren(...next.childNodes);
 }
 // Under the result: the score, then a colour if you've just earned one, and the games so far where there's room
 function endLines(score, games) {
@@ -3570,7 +3611,7 @@ if (document.fullscreenEnabled && !matchMedia('(display-mode: fullscreen), (disp
 
 if (gl) {
   initGL(); resize();
-  addEventListener('resize', resize);
+  addEventListener('resize', resize); addEventListener('resize', agPrompt);
   // Phones can drop the graphics when an app is in the background
   c.addEventListener('webglcontextlost', e => e.preventDefault());
   c.addEventListener('webglcontextrestored', () => { initGL(); setSize(); });
