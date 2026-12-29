@@ -2991,7 +2991,7 @@ function drawMe() {
   $('me-earn').textContent = !more ? 'You’ve earned all seven.' : `${earned.length} of ${COLOURS.length}. ${room4 ? 'A friend joining earns one. So does a win.' : 'Win a game to earn the next.'}`;
   $('me-unlock').hidden = !more || !room4;
   const paid = isPaid(), days = Math.ceil(weekLeft() / 864e5), [b, small] = $('me-plan').querySelectorAll('b, small');
-  b.textContent = paid ? 'Seven, for good' : days > 0 ? 'A free week of drawing' : 'One free drawing a day';
+  b.textContent = paid ? 'Seven, for good' : days > 0 ? 'A free week of light drawing' : 'One free drawing a day';
   small.textContent = paid ? 'Draw as much as you like.' : (!store.get('ft-week') ? 'Draw as much as you like for 7 days, from when your first friend joins.' : days > 0 ? `Draw as much as you like for ${days} more ${days === 1 ? 'day' : 'days'}.`
     : 'Draw as much as you like with Seven for two.') + ' Playing is always free.';
   $('me-gift').hidden = $('go-gift').hidden = paid; $('me-give').hidden = !paid;
