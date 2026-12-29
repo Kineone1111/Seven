@@ -19,7 +19,7 @@ const screens = {
   'board, ready to send': [people, '/?go&room=' + R + '12340', `ag = { ...ag, starter: person.who, turn: me, stones: [{ x: 3, y: 3, who: person.who, c: 4 }, { x: 2, y: 3, who: person.who, c: 4 }] }; agDraft = [{ x: 4, y: 3 }, { x: 5, y: 3 }, { x: 6, y: 3 }]; agShowAll()`],
   'drawing': [people, '/?go&room=' + R + '12340', 'startDraw()'],
   'pay': [people, '/', `buySeven('That was your free drawing today', 'There’s another tomorrow.', 'Wait until tomorrow')`],
-  'name with keyboard': [null, '/', `ask('Tom wants to play', 'They’ve gone first, so it’s your go. Playing is free.', 'Take your go', true, null)`, 0.56],
+  'name with keyboard': [null, '/', `ask('Tom wants to play', 'They’ve gone first, so it’s your go.\\nPlaying is free.', 'Take your go', true, null)`, 0.56],
   'how to play': [people, '/?go&room=' + R + '12340', `$('lesson').hidden && (document.querySelector('#ag-help, #help, [aria-label="How to play"]') || { click() {} }).click()`], privacy: [null, '/privacy', ''] };
 (async () => { const br = await launch(), c = await br.newContext({ isMobile: true, hasTouch: true, serviceWorkers: 'block' }), p = await c.newPage(); let n = 0, bad = 0;
   await p.route('**/box', r => r.fulfill({ json: { got: {}, took: {}, kept: [] } }));   // the real one would hit its limit
