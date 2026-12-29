@@ -143,7 +143,7 @@ function count(event, n = 1) {
 }
 // Things only the app can see, like a board being finished. It sends the kind of thing and nothing else
 const FROM_APP = ['board_started', 'go_played', 'board_finished', 'board_again', 'board_given_up', 'board_ran_out', 'dance_started', 'star_started', 'star_finished', 'nudge_sent', 'next_asked', 'next_yes', 'recap_shown', 'pay_shown', 'pay_yes',
-  'invite_opened', 'week_1', 'week_2', 'week_3', 'week_4', 'week_5'];   // someone's first go of their nth week with one person
+  'invite_opened', 'colour_tapped', 'colour_invited', 'week_1', 'week_2', 'week_3', 'week_4', 'week_5'];   // someone's first go of their nth week with one person
 function addOne(req, res) {
   readJson(req, res, async (d, answer) => {
     if (d && FROM_APP.includes(d.what) && !tooMany(req, 'count', 3000)) count(d.what);
@@ -516,6 +516,7 @@ const STAT_LABELS = { visit: 'Opened', board_started: 'Boards started', go_playe
   reach_wait: 'Notifications held back', reach_failed: 'Notifications failed', invite_made: 'Invites made',
   invite_opened: 'Invite links opened', invite_accepted: 'Invites accepted', invite_closed: 'Invites closed',
   gift_made: 'Gifts made', gift_redeemed: 'Gifts opened', recap_shown: 'Week recaps shown', pay_shown: 'Asked to pay', pay_yes: 'Tapped pay (pretend)',
+  colour_tapped: 'Tapped unlock a colour', colour_invited: 'Colours earned by inviting',
   week_1: 'Playing, 1st week', week_2: '2nd week', week_3: '3rd week', week_4: '4th week', week_5: '5th week on' };
 const safe = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 async function stats(req, res) {

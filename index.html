@@ -203,7 +203,11 @@
   #me-colours { display: flex; justify-content: space-between; margin: 0 -6px 16px; }
   #me-colours button { width: 44px; height: 44px; border-radius: 50%; border: 2px solid transparent; background: none; padding: 4px; } #me-colours button[aria-pressed=true] { border-color: var(--cream); }
   #me-colours .locked i { width: 12px; height: 12px; margin: 10px auto; box-sizing: border-box; border: 1px solid var(--soft); opacity: .55; }
-  #me-earn { margin: -8px 0 16px; font-size: 14px; color: var(--soft); }
+  #me .btn#me-unlock { width: 100%; margin: 0 0 12px; padding: 13px 22px; color: rgb(var(--g1)); background: rgba(var(--g2),.13); border: 1px solid rgba(var(--g2),.45); }
+  #me-colours .next i { opacity: 1; border-color: rgb(var(--g1)); animation: nextcolour 2.4s ease-in-out infinite; }
+  @keyframes nextcolour { 50% { transform: scale(1.35); box-shadow: 0 0 12px rgba(var(--g2),.8); } }
+  @media (prefers-reduced-motion: reduce) { #me-colours .next i { animation: none; } }
+  #me-earn { text-wrap: balance; margin: 0 0 16px; font-size: 14px; color: var(--soft); }
   #me-colours i { display: block; width: 100%; height: 100%; border-radius: 50%; }
   .row { display: flex; align-items: center; justify-content: center; width: 100%; box-sizing: border-box; text-align: center; text-wrap: balance; border: 0; border-top: 1px solid rgba(var(--umber),.9); background: none; color: var(--cream); font: inherit; padding: 14px 2px; }
   .row span { flex: 1; } .row b { display: block; font-size: 17px; font-weight: 500; } .row small { display: block; font-size: 14px; color: var(--soft); margin-top: 2px; line-height: 1.35; }
@@ -291,6 +295,7 @@
   <input id="me-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
   <p class="head">Your colour</p>
   <div id="me-colours"></div>
+  <button class="btn" id="me-unlock">Unlock your next colour</button>
   <p id="me-earn"></p>
   <div class="row" id="me-plan"><span><b></b><small></small></span></div>
   <button class="row" id="me-install" hidden><span><b>Add to your phone’s home screen</b><small>Opens like an app, so notifications get through more reliably.</small></span></button>
@@ -1444,7 +1449,8 @@ function sendGame(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t
 // Before an invite is answered, the inviter doesn't know who the other person is, so a turn with no name on it belongs to whoever didn't start
 const agMyTurn = () => !!ag && ag.phase !== 'done' && (ag.turn ? ag.turn === me : ag.starter !== me);
 const agOther = () => person && person.who;
-// Colours are earned. You start with one, and each win against someone real earns the next. An earned colour is never lost
+// Colours are earned. You start with one, and each friend who takes up your invite, or each win against someone real, earns the next.
+// You and six friends make seven. An earned colour is never lost
 let earned = [...new Set((load('ft-unlocked') || []).filter(n => paint(n) !== null))];
 if (!earned.length) {
   // Before 28 Dec 2026 any colour could be picked. People from then keep Amber, the one they had, and one more for each game they'd won
@@ -1489,12 +1495,37 @@ function agWon(began) {
   if (store.get('ft-won-' + began)) return;
   store.set('ft-won-' + began, '1');
   store.set('ft-gomoku-wins', String(agWins() + 1));
-  const left = [...COLOURS.keys()].filter(n => !earned.includes(n)), fresh = left.find(n => n !== theirColour) ?? left[0];   // theirs comes last
+  const fresh = earnNext(theirColour);
   if (fresh === undefined) return agFireworks(myColour);
-  earned.push(fresh); store.set('ft-unlocked', JSON.stringify(earned));
   setColour(fresh);
   agCelebrate(fresh);
 }
+function earnNext(theirs) {
+  const left = [...COLOURS.keys()].filter(n => !earned.includes(n)), fresh = left.find(n => n !== theirs) ?? left[0];   // theirs comes last
+  if (fresh !== undefined) { earned.push(fresh); store.set('ft-unlocked', JSON.stringify(earned)); }
+  return fresh;
+}
+// Someone took up your invite. Each person counts once, so removing and inviting them again earns nothing more
+function earnByInvite(p) {
+  const had = load('ft-invited') || [];
+  if (had.includes(p.who)) return;
+  store.set('ft-invited', JSON.stringify([...had, p.who].slice(-30)));
+  const c = earnNext(p.colour);
+  if (c === undefined) return;
+  tick('colour_invited'); store.set('ft-praise', JSON.stringify([...(load('ft-praise') || []), { c, name: p.name }]));
+  setTimeout(praise, 900);
+}
+// Tell them once nothing else is going on, even if that's the next time Seven opens
+function praise() {
+  const [now, ...rest] = load('ft-praise') || [];
+  if (!now || document.hidden || intro || lesson || drawing || playing || agDraft.length || !$('ask').hidden || !$('me').hidden) return;
+  store.set('ft-praise', JSON.stringify(rest));
+  if (paint(now.c) === null) return;
+  agFireworks(now.c);
+  ask(`You’ve earned ${COLOURS[now.c]}`, `${now.name} joined, so a new colour is yours. ${earned.length < COLOURS.length ? `That’s ${earned.length} of your ${COLOURS.length}.` : 'That’s all seven.'}`, `Use ${COLOURS[now.c]}`, false, () => { $('ask').hidden = true; setColour(now.c); showHome(); });
+  $('ask-no').textContent = `Keep ${COLOURS[myColour]}`;
+}
+setInterval(praise, 1500);
 function agFireworks(c) {
   const g = agGeom(), x = w / 2, y = g.top + ((g.y1 - g.y0 + 1) * g.cell) / 2;
   for (let k = 0; k < 4; k++) setTimeout(() => bloom(x + rand(-40, 40), y + rand(-40, 40), 40, 260, c), k * 260);
@@ -1502,7 +1533,7 @@ function agFireworks(c) {
 }
 function agCelebrate(c) {
   agFireworks(c);
-  ask(`You’ve earned ${COLOURS[c]}`, `${earned.length < COLOURS.length ? `That’s ${earned.length} of your ${COLOURS.length} colours. Win again to earn the next.` : 'That’s all seven colours. They’re yours for good.'}\n\nYour lights are ${COLOURS[c]} now. To change them, tap your name on your first screen.`, 'Nice', false, null);
+  ask(`You’ve earned ${COLOURS[c]}`, `${earned.length < COLOURS.length ? `That’s ${earned.length} of your ${COLOURS.length} colours. Win again, or invite someone, to earn the next.` : 'That’s all seven colours. They’re yours for good.'}\n\nYour lights are ${COLOURS[c]} now. To change them, tap your name on your first screen.`, 'Nice', false, null);
   $('ask-alt').textContent = 'Change colour'; $('ask-alt').hidden = false;
   $('ask-alt').onclick = () => { $('ask').hidden = true; openMe(); };
 }
@@ -2430,17 +2461,18 @@ const lampTap = () => { if (!lamp) askLamp('', '', '', () => say('Notifications 
 const pack = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const freshCode = () => Array.from(crypto.getRandomValues(new Uint8Array(13)), b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
 
-function addSomeone() {
+function addSomeone(earn) {
+  earn = earn === true && earned.length < COLOURS.length;   // it's also a tap handler, which passes an event
   if (taken() >= PLACES) return say('All your places are taken', 5.5);
   if (!myName()) {
     ask('What should they call you?', 'This is the name your people will see.', 'Next', true, () => {
       const name = $('ask-name').value.trim();
       if (!name) return $('ask-name').focus();
-      store.set('ft-name', name); addSomeone();
+      store.set('ft-name', name); addSomeone(earn);
     });
     return;
   }
-  ask('Who would you like to play?', 'Only you see this, so you know whose light is whose.', 'Next', true, () => {
+  ask(earn ? 'Invite someone, earn a colour' : 'Who would you like to play?', earn ? 'When they join, your next colour unlocks. Who’s it for? Only you see the name.' : 'Only you see this, so you know whose light is whose.', 'Next', true, () => {
     const name = $('ask-name').value.trim();
     if (name) makeInvite(name); else $('ask-name').focus();
   });
@@ -2470,7 +2502,7 @@ function thenNotify(inv) {
   askLamp('', '', '', () => say('Notifications are on', 3), inv.name);
 }
 function offer(inv) {
-  ask(inv.name ? `Ready to send to ${inv.name}` : 'Ready to send', 'You’ve had your first go. This link is just for them, and it works for ' + (inviteDays(inv) > 1 ? `${inviteDays(inv)} days` : 'one more day') + '. When they join, their light appears here.', navigator.share ? 'Send it' : 'Copy the link', false, async () => {
+  ask(inv.name ? `Ready to send to ${inv.name}` : 'Ready to send', 'You’ve had your first go. This link is just for them, and it works for ' + (inviteDays(inv) > 1 ? `${inviteDays(inv)} days` : 'one more day') + `. When they join, their light appears here${earned.length < COLOURS.length ? ' and you earn a new colour' : ''}.`, navigator.share ? 'Send it' : 'Copy the link', false, async () => {
     try {
       if (navigator.share) await navigator.share({ text: inv.room ? 'I’ve gone first, so it’s your go. Playing is free.' : 'Come and play Seven with me.', url: inv.link });
       else { await navigator.clipboard.writeText(inv.link); say('Link copied', 3); }
@@ -2555,7 +2587,7 @@ async function collect() {
     const sent = invites.find(i => i.code === j.code); endInvite(sent);
     invites = invites.filter(i => i.code !== j.code);
     const p = { name: String(j.name || sent.name || 'Someone').slice(0, 24), room: String(j.room), who: j.who, sub: goodSub(j.sub) ? j.sub : undefined, key: j.key, colour: paint(j.colour) };
-    people = people.filter(x => x.who !== p.who); people.push(p); given[p.room] = p.who; save();
+    people = people.filter(x => x.who !== p.who); people.push(p); given[p.room] = p.who; save(); earnByInvite(p);
     if (p.room === roomKey) person = p;
     say(`You and ${p.name} are connected`, 5.5); any = true;
   }
@@ -2682,18 +2714,22 @@ function remove(o) {
 }
 
 /* ---------- You: name, colour, lamp and plan ---------- */
+// From the profile straight to inviting someone
+function unlockNext() { tick('colour_tapped'); $('me').hidden = true; addSomeone(true); }
 function openMe() { $('me-name').value = myName(); $('me').hidden = false; drawMe(); }
 function tint() { [1, 2, 3].forEach(i => document.documentElement.style.setProperty('--g' + i, RAMPS[myColour][i].join())); }
 function drawMe() {
   $('me-light').style.background = glow(myColour, !!lamp);
   $('me-colours').replaceChildren(...COLOURS.map((name, n) => {
     const b = document.createElement('button'), i = document.createElement('i');
-    if (!earned.includes(n)) { b.className = 'locked'; b.disabled = true; b.setAttribute('aria-label', 'A colour to earn'); b.append(i); return b; }
+    if (!earned.includes(n)) { b.className = n === COLOURS.findIndex((c, k) => !earned.includes(k)) && taken() < PLACES ? 'locked next' : 'locked'; b.setAttribute('aria-label', 'A colour to earn'); b.append(i); b.disabled = taken() >= PLACES; b.onclick = unlockNext; return b; }
     b.setAttribute('aria-label', name); b.setAttribute('aria-pressed', n === myColour); i.style.background = `radial-gradient(circle at 50% 45%, rgb(${RAMPS[n][1]}), rgb(${RAMPS[n][2]}) 62%, rgb(${RAMPS[n][3]}))`;
     b.append(i); b.onclick = () => { setColour(n); buzz(8); showHome(); drawMe(); };
     return b;
   }));
-  $('me-earn').textContent = earned.length < COLOURS.length ? `${earned.length} of ${COLOURS.length}. Win a game with someone to earn the next.` : 'You’ve earned all seven.';
+  const more = earned.length < COLOURS.length, room4 = taken() < PLACES;
+  $('me-earn').textContent = !more ? 'You’ve earned all seven.' : `${earned.length} of ${COLOURS.length}. ${room4 ? 'A friend joining earns one. So does a win.' : 'Win a game to earn the next.'}`;
+  $('me-unlock').hidden = !more || !room4;
   const paid = isPaid(), days = Math.ceil(weekLeft() / 864e5), [b, small] = $('me-plan').querySelectorAll('b, small');
   b.textContent = paid ? 'Seven, for good' : days > 0 ? 'A free week of extras' : 'One of each a day';
   small.textContent = paid ? 'Draw and dance whenever you like.' : (!store.get('ft-week') ? 'Unlimited drawings and Dance, from when your first friend joins.' : days > 0 ? `${days} ${days === 1 ? 'day' : 'days'} left of unlimited drawings and Dance.`
@@ -2704,6 +2740,7 @@ function drawMe() {
 }
 $('me-name').onchange = () => { const v = $('me-name').value.trim(); if (!v) { $('me-name').value = myName(); return; } store.set('ft-name', v); if (lamp) { lamp.name = v; store.set('ft-lamp', JSON.stringify(lamp)); } lookOut(); showHome(); };
 $('me-name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+$('me-unlock').onclick = unlockNext;
 $('me-pay').onclick = () => buySeven('Seven, for good', '', 'Not now', drawMe);
 /* ---------- Gifts: Seven for someone else, as a code they type in ---------- */
 const spaced = code => code.slice(0, 5) + '-' + code.slice(5);
@@ -2937,7 +2974,7 @@ let carriedUp = '', carryAt = 0;
 function carryPack() {
   const all = Object.keys(localStorage).filter(k => k.startsWith('ft-') && !/^ft-(carr|lamp|visit|install|was-installed|tried|board-|nudge)/.test(k)).sort().map(k => [k, store.get(k)]);
   const most = JSON.stringify(all);
-  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|weeks|gomoku-wins|unlocked|found|outshine-seen3)$/.test(k)));
+  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|weeks|gomoku-wins|unlocked|invited|praise|found|outshine-seen3)$/.test(k)));
 }
 async function carryUp() {
   if (!carries || Date.now() < carryAt || !carryCode()) return;
