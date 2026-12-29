@@ -333,6 +333,7 @@
   <p class="small" id="crowd-text"></p>
   <button class="btn primary" id="crowd-next" hidden></button>
   <button class="btn" id="crowd-share">Share your link</button>
+  <button class="btn text" id="crowd-draw"></button>
   <div id="crowd-list"></div>
   <button class="btn text" id="crowd-stop"></button>
 </div></div>
@@ -990,7 +991,7 @@ const hosting = () => load('ft-host');
 const taken = () => people.length - crowd().length + invites.length;
 const settled = () => taken() > 0 || !!hosting();   // there's something to show on the first screen
 function showReach() {
-  $('reachbar').hidden = solo || agHome || !(room || bot) || (!!playing && !playing.preview) || waiting();
+  $('reachbar').hidden = solo || (!(drawing && drawing.forAll) && (agHome || !(room || bot))) || (!!playing && !playing.preview) || waiting();
   agShowAll();
   $('light').hidden = boardOn() || !(together && here && !(lamp && given[roomKey] === here));
   $('light').textContent = person && person.who === here ? `Let ${shownName()} notify you` : 'Let them notify you';
@@ -1217,11 +1218,43 @@ const untiny = (t, i) => (ABC.indexOf(t[i]) * 64 + ABC.indexOf(t[i + 1])) / 4095
 let drawing = null;                      // { start, now, all, preview }: your seven seconds, being drawn or checked
 let agTell = false;                      // they haven't been told about your go yet, because you might be about to draw
 function clearPictures() { for (const [k, m] of comets) if (m.pic) comets.delete(k); }
-function startDraw() {
+function startDraw(kind) {
+  const as = kind && !kind.type ? kind : drawing || {};   // Draw again passes a tap, and keeps whoever it was for
   if (playing) playing = null;
   clearPictures();
-  drawing = { start: 0, now: new Map(), all: [], preview: false };
+  drawing = { start: 0, now: new Map(), all: [], preview: false, hello: as.hello, forAll: as.forAll, back: as.back };
   showReach();
+}
+/* ---------- A drawing that comes with an invite ----------
+   Once your first lights are down you can draw for whoever you're inviting. It doesn't count as the day's drawing. Their phone picks it
+   up when they say yes and plays it once, after their first go, so nothing comes between them and the game. An open link can carry
+   one too: you draw it once, everyone who joins sees it once, and it's kept with the link until you change it, take it off or stop the link. */
+const helloKey = r => `touch:${r}:hello`;
+const strokes = d => d && Array.isArray(d.s) ? d.s.filter(q => Array.isArray(q) && q[0] >= 0 && q[0] <= 141 && /^([\w-]{4}){1,141}$/.test(q[1])).slice(0, 8) : [];
+const keepHello = (r, v) => { if (strokes(read(v || '')).length) store.set('ft-hello-' + r, v); };
+// Plays the one that came with your invite, if there is one, then carries on
+function playHello(then) {
+  const k = 'ft-hello-' + room, d = read(store.get(k) || ''), s = strokes(d);
+  if (!s.length) { store.del(k); return false; }
+  if (paint(d.c) !== null) theirColour = d.c;
+  playing = { ...playable(s, 0.9), then: () => { store.del(k); say(''); then(); } };
+  say(`${shownName()} drew you something`); buzz([10, 60, 10]); showReach();
+  return true;
+}
+// Done with the invite's drawing, sent or skipped: on to sending the link
+function helloDone() { dropDraw(); location.href = location.pathname; }
+function drawForAll() { $('crowd').hidden = $('crowd-open').hidden = true; atHome = false; showHome(); comets.clear(); say(''); startDraw({ forAll: true }); $('leave').hidden = false; }
+function forAllDone() { dropDraw(); atHome = true; showReach(); showHome(); openCrowd(); }
+async function sendHello(o) {
+  const v = JSON.stringify({ c: myColour, s: o.all }), h = hosting();
+  o.sending = true;
+  const a = o.forAll ? await gifting('/open/set', { code: h.code, token: h.token, hello: v }) : await boxed([{ k: helloKey(room), v }]);
+  if (drawing !== o) return;
+  o.sending = false;
+  if (!a || !(o.forAll ? a.state === 'ok' : a.kept.length)) return say('That didn’t send. Try again in a moment.', 5);
+  buzz([10, 60, 10]);
+  if (!o.forAll) return helloDone();
+  store.set('ft-host', JSON.stringify({ ...hosting(), hello: 1 })); forAllDone();
 }
 // Runs every frame while you draw
 function keepDraw() {
@@ -1255,10 +1288,11 @@ function tellThem(light) {
 document.addEventListener('visibilitychange', () => { if (document.hidden) tellThem(); });
 addEventListener('pagehide', () => tellThem());
 function dropDraw() { if (playing && playing.preview) playing = null; drawing = null; clearPictures(); }
-function skipDraw() { if (!drawing) return; tellThem(); dropDraw(); agGoHome(); }
+function skipDraw() { if (!drawing) return; if (drawing.hello) return helloDone(); if (drawing.forAll) return forAllDone(); tellThem(); dropDraw(); agGoHome(); }
 async function sendDraw() {
   const o = drawing;
   if (!o || !o.preview || o.sending) return;
+  if (o.hello || o.forAll) return sendHello(o);
   o.sending = true;
   const p = person, k = `touch:${p.room}:${me}`, a = await boxed([{ k, v: JSON.stringify({ c: myColour, s: o.all }) }]);
   if (drawing !== o) return;
@@ -1285,7 +1319,7 @@ async function feelTouch() {
   feeling = false;
   if (!a || !a.took) { feelAt = Date.now() + 5000; return say(`${shownName()} drew you something, but it won’t load. Trying again…`); }
   left.delete(roomKey);
-  const d = read(a.took[k]), s = d && Array.isArray(d.s) ? d.s.filter(q => Array.isArray(q) && q[0] >= 0 && q[0] <= 141 && /^([\w-]{4}){1,141}$/.test(q[1])).slice(0, 8) : [];
+  const d = read(a.took[k]), s = strokes(d);
   if (!s.length) { say('It’s already gone', 5.5); return showReach(); }
   if (FINISH_ON) addToPiece(s, Number.isInteger(d.c) ? d.c : 0);
   if (paint(d.c) !== null) theirColour = d.c;
@@ -1300,7 +1334,7 @@ function playTouch() {
     if (since < 2.2) return;
     clearPictures();
     if (playing.preview) { playing = { ...playable(drawing.all, 0.3), preview: true }; return; }
-    playing = null; showReach(); return;
+    const then = playing.then; playing = null; if (then) then(); showReach(); return;
   }
   const f = (T - playing.start) * BEAT;
   playing.s.forEach(([at, t], i) => {
@@ -1880,7 +1914,7 @@ function agAct(next, passTurn, tell, home) {
   agShowAll();
   saveAg(ag).then(res => {
     if (res === 'ok') { if (!agTell) agNotify(tell); if (room) learnGo(room, ag); sendGame({ act: 'move' }); if (home && !together) return agGoHome(); return bot ? botGo() : firstLightDone(); }
-    agTell = false; if (drawing) { if (!drawing.start && !canUse('draw')) $('ask').hidden = true; dropDraw(); }
+    agTell = false; if (playing && playing.then) { playing = null; clearPictures(); say(''); } if (drawing) { if (!drawing.start && !canUse('draw')) $('ask').hidden = true; dropDraw(); }
     if (res === 'stale') { say('They got there first. Your light wasn’t saved, so here’s the board as it is now.', 5); return loadAg(); }
     ag = prev; agShowAll(); say('Couldn’t save that. Check your connection and try again.', 4);
   });
@@ -1894,7 +1928,8 @@ function agPrompt() {
   if (drawing || seeking || !ag) el.classList.remove('mine');
   if (drawing) {
     el.hidden = !!drawing.start;
-    const words = `Draw something for ${shownName()}`, small = 'You have seven seconds, from when you touch';
+    const words = drawing.forAll ? 'Draw something for everyone who joins' : `Draw something ${drawing.back ? 'back ' : ''}for ${shownName()}`;
+    const small = drawing.hello || drawing.forAll ? 'They’ll see it after their first go. You have seven seconds, from when you touch' : 'You have seven seconds, from when you touch';
     if (el.textContent !== words + small) { el.textContent = words; const d = document.createElement('div'); d.className = 'days'; d.textContent = small; el.append(d); }
     return;
   }
@@ -1961,7 +1996,7 @@ function firstLightDone() {
   if (!f || f.room !== room || !ag || !ag.stones.some(s => s.who === me)) return;
   store.del('ft-opening'); store.set('ft-offer', f.code);
   store.del('ft-room'); store.set('ft-left', '1');   // home, not back into this room
-  location.href = location.pathname;
+  startDraw({ hello: true });   // then a drawing for them, if you like. Leaving now still offers the link next time
 }
 /* While you're both here you're always in the same place: on the board, or dancing, which is drawing together on the open sky.
    Either of you can move you both. A go you've started laying out is still there when you come back. */
@@ -2285,9 +2320,12 @@ function agCommit() {
   const apart = !together && !bot && !inviteSetUp() && !!person && !!person.who, crowded = apart && person.open;   // a host has too many goes to take to draw after each one
   // Once today's free drawing has gone it asks once a day, and after that the go just passes and you go home
   const spent = apart && !canUse('draw'), draw = apart && !crowded && !(spent && usedToday().asked);
-  if (draw) { agTell = true; startDraw(); }
-  agAct({ stones, last, phase: 'place', shape: null }, true, undefined, apart && !draw);
-  if (draw && spent) { countUse('asked'); offerDraw(); }
+  const next = back => { if (!draw) return agGoHome(); startDraw({ back }); if (spent) { countUse('asked'); offerDraw(); } };
+  if (draw) agTell = true;
+  const hello = apart && playHello(() => next(true));   // the drawing that came with their invite plays first
+  if (draw && !hello) startDraw({});
+  agAct({ stones, last, phase: 'place', shape: null }, true, undefined, apart && !draw && !hello);
+  if (draw && spent && !hello) { countUse('asked'); offerDraw(); }
 }
 function agUp(e) {
   const d = agDrag;
@@ -2690,6 +2728,7 @@ function openInvite() {
     }
     if (a.state !== 'in') return ask('That didn’t go through', a.trouble === 429 ? 'Lots of people are joining from where you are. Give it a few minutes, then try again.' : 'Check you’re online, then try again.', 'Try again', false, () => location.reload());
     const got = await boxed([], [`lamp:${code}`]), l = got && read(got.got[`lamp:${code}`]), card = l && goodSub(l.sub) && l.key ? { sub: l.sub, key: l.key } : {};
+    keepHello(a.room, a.hello);
     people.push({ name, room: a.room, who, colour: paint(tint), host: 1, ...card }); if (lamp) given[a.room] = who;
     const opened = load('ft-used'); store.set('ft-used', JSON.stringify([...(Array.isArray(opened) ? opened : []), code])); save();
     location.href = location.pathname + '?go=start&new&room=' + a.room;
@@ -2712,6 +2751,7 @@ function openInvite() {
         return state === 'off' ? away(`${name}’s invite no longer works`, `Ask ${name} to send you a new one.`)
           : ask('That didn’t go through', 'Check you’re online, then try again.', 'Try again', false, () => location.reload());
       }
+      { const k = helloKey(joinRoom), a = await boxed([], [], [k]); if (a) keepHello(joinRoom, a.took[k]); }
       const p = { name, room: joinRoom, who, colour: paint(tint), ...card };
       if (state === 'off') { p.off = mark(p.sub); delete p.sub; await boxed([{ k: `dead:${joinRoom}:${who}`, v: p.off }]); }
       people.push(p); if (lamp) given[joinRoom] = who;
@@ -2880,9 +2920,9 @@ function remove(o) {
     save(); showHome();
     if (o.p && o.p.room && o.p.who) endBoardWith(o.p);
     if (o.p && o.p.room && o.p.who) boxed([], [], [`touch:${o.p.room}:${me}`, `touch:${o.p.room}:${o.p.who}`]);
-    if (o.p && o.p.room) box('blocked', 'readwrite', s => s.put(1, o.p.room)).catch(() => {});
+    if (o.p && o.p.room) store.del('ft-hello-' + o.p.room), box('blocked', 'readwrite', s => s.put(1, o.p.room)).catch(() => {});
     endInvite(o.i);
-    if (o.i && o.i.code) boxed([{ k: `join:${o.i.code}`, v: 'cancelled', once: true }]).then(a => { if (o.i.room && a && a.kept.length) boxed([], [], [boardKey(o.i.room)]); });   // unless they've just said yes
+    if (o.i && o.i.code) boxed([{ k: `join:${o.i.code}`, v: 'cancelled', once: true }]).then(a => { if (o.i.room && a && a.kept.length) boxed([], [], [boardKey(o.i.room), helloKey(o.i.room)]); });   // unless they've just said yes
     if (o.i && o.i.code) box('joins', 'readwrite', s => s.put({ code: o.i.code }, o.i.code)).catch(() => {});
   };
   if (o.p) ask(`Remove ${o.text}?`, `You won’t be able to play each other${o.p.open ? '' : ', and their place opens up'}. They won’t be told, but if you’re mid-game, they win it.`, 'Remove', false, gone);
@@ -2951,6 +2991,7 @@ function drawCrowd() {
   $('crowd-text').textContent = `${all ? `${all} ${all === 1 ? 'person has' : 'people have'} joined. ` : ''}${h.closed ? 'Your link isn’t letting anyone new in.' : 'Anyone who opens your link gets their own game with you.'}`;
   $('crowd-next').hidden = !due; if (due) { $('crowd-next').textContent = `Play ${nameOf(list[0].p)}`; $('crowd-next').onclick = () => { location.href = boardLink(list[0].p); }; }
   $('crowd-share').hidden = !!h.closed; $('crowd-share').classList.toggle('primary', !due);
+  $('crowd-draw').hidden = !!h.closed; $('crowd-draw').textContent = h.hello ? 'Change your drawing' : 'Add a drawing';
   $('crowd-stop').textContent = h.closed ? 'Let new people join' : 'Stop new people joining';
   $('crowd-list').replaceChildren(...list.map(({ p, rank }) => {
     const b = document.createElement('button'), i = document.createElement('i'), t = document.createElement('span'), name = document.createElement('b'), small = document.createElement('small');
@@ -2966,6 +3007,16 @@ function drawCrowd() {
 }
 function openCrowd() { if (!hosting()) return; $('crowd').hidden = false; drawCrowd(); if (atHome && Date.now() - crowdAt > 5000) syncGoes(true); }
 $('crowd-open').onclick = openCrowd;
+$('crowd-draw').onclick = () => {
+  if (!hosting().hello) return drawForAll();
+  ask('Your drawing', 'Everyone who joins sees it once, after their first go.', 'Draw a new one', false, () => { $('ask').hidden = true; drawForAll(); });
+  $('ask-alt').textContent = 'Take it off'; $('ask-alt').hidden = false; $('ask-no').textContent = 'Close';
+  $('ask-alt').onclick = async () => {
+    const h = hosting(), a = await gifting('/open/set', { code: h.code, token: h.token, hello: '' });
+    if (a.state !== 'ok') return say('That didn’t work. Try again in a moment.', 4);
+    $('ask').hidden = true; store.set('ft-host', JSON.stringify({ ...hosting(), hello: 0 })); drawCrowd();
+  };
+};
 $('crowd-done').onclick = () => { $('crowd').hidden = true; showHome(); };
 $('crowd-share').onclick = async () => {
   const url = `${location.origin}/i/${hosting().short}`, copy = async () => { try { await navigator.clipboard.writeText(url); say('Link copied', 3); } catch (e) { ask('Your link', url, 'Done', false, null); } };
