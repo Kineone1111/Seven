@@ -452,7 +452,7 @@ function inviteCard(payload, preview) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000">
 <title>${safe(title)}</title><meta name="description" content="${safe(text)}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Seven"><meta property="og:title" content="${safe(title)}"><meta property="og:description" content="${safe(text)}">
-<meta property="og:image" content="${SITE}/share.jpg?v=1"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A game of Seven: amber and blue lights joined up on a dark board, with white stars">
+<meta property="og:image" content="${SITE}/share.jpg?v=2"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The word Seven above a row of seven lights, four amber and three green, on black">
 <meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/favicon-32.png?v=5" type="image/png">
 <style>body{margin:0;background:#000;color:#c9a184;font:17px sans-serif;text-align:center;padding-top:40vh}a{color:inherit}</style></head><body>${preview ? `<a href="${to}">Open Seven</a>` : `<script>
 try { fetch('/count', { method: 'POST', body: '{"what":"invite_opened"}', keepalive: true }).catch(function () {}); } catch (e) {}
