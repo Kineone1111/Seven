@@ -446,8 +446,8 @@ function boxes(req, res) {
 // the known ones aren't given it
 const PREVIEWS = /facebookexternalhit|facebot|twitterbot|whatsapp\/|slackbot|slack-img|discordbot|telegrambot|linkedinbot|skypeuripreview|googlebot|bingbot|applebot|redditbot|embedly|iframely|vkshare|line-poker|kakaotalk-scrap/i;
 function inviteCard(payload, preview) {
-  let name = '', played = false;
-  try { const p = JSON.parse(Buffer.from(payload, 'base64url').toString()); name = String(p[1] || '').trim().slice(0, 24); played = !!p[10]; } catch (e) {}
+  let name = '', played = false;   // an open link's boards start with the host's first lights down, so it counts as played too
+  try { const p = JSON.parse(Buffer.from(payload, 'base64url').toString()); name = String(p[1] || '').trim().slice(0, 24); played = !!(p[10] || p[11]); } catch (e) {}
   const title = name ? `${name} wants to play` : 'You’re invited to play', text = `${played ? 'They’ve gone first, so it’s your go. ' : 'A game for two. '}Playing is free.`, to = /^[\w-]+$/.test(payload) ? '/#i=' + payload : '/?invite=gone';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000">
 <title>${safe(title)}</title><meta name="description" content="${safe(text)}">
