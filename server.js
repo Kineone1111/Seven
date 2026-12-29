@@ -33,13 +33,21 @@ const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, 'manifest.json'
 // Keeping your Seven safe with an email. It stays hidden until Render has a database, a key for sending email and a secret to lock copies with
 const KEEP = !!(process.env.DATABASE_URL && process.env.RESEND_KEY && (process.env.KEEP_SECRET || '').length >= 32);
 
+// Languages besides English. Each is a file in lang/, from the English to the words in that language, with its own name under _name.
+// Adding a file adds a language
+const WORDS = Object.fromEntries(fs.readdirSync(path.join(__dirname, 'lang')).filter(f => /^[a-z]{2}\.json$/.test(f)).map(f => [f.slice(0, 2), JSON.parse(fs.readFileSync(path.join(__dirname, 'lang', f), 'utf8'))]));
+const WORDS_V = crypto.createHash('sha256').update(JSON.stringify(WORDS)).digest('hex').slice(0, 12);
+const LANGS = JSON.stringify({ en: 'English', ...Object.fromEntries(Object.entries(WORDS).map(([l, w]) => [l, w._name])) });
+const langOf = l => typeof l === 'string' && Object.hasOwn(WORDS, l) ? l : 'en';
+const wordsIn = lang => (k, ...gaps) => ((WORDS[lang] || {})[k] || k).replace(/\{(\d)\}/g, (all, i) => gaps[i] ?? all);
+
 // Lets an app that's been left open notice there's a newer version
 const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 // The version people see is the page's own. /health gives the server's too, so a change that's only here can be checked
 const SERVER = crypto.createHash('sha256').update(['server.js', 'pay.js', 'stats-page.js', 'sw.js', 'privacy.html'].map(f => fs.readFileSync(path.join(__dirname, f))).join('')).digest('hex').slice(0, 12);
 const PAY = KEEP ? pay.MODE : '';   // whether payments are real, and for whom. See pay.js
-const VERSION = crypto.createHash('sha256').update(page + (KEEP ? 'keep' : '') + (PAY && 'pay ' + PAY)).digest('hex').slice(0, 12);
-const pageOut = page.replace('__VERSION__', VERSION).replace('__OLD__', OLD).replace('__SITE__', SITE).replace('__KEEP__', KEEP ? 'on' : '').replace('__PAY__', PAY).replace('__PRICE__', pay.PRICE);
+const VERSION = crypto.createHash('sha256').update(page + WORDS_V + (KEEP ? 'keep' : '') + (PAY && 'pay ' + PAY)).digest('hex').slice(0, 12);
+const pageOut = page.replace('__VERSION__', VERSION).replace('__LANGS__', () => LANGS).replaceAll('__WORDS__', WORDS_V).replace('__OLD__', OLD).replace('__SITE__', SITE).replace('__KEEP__', KEEP ? 'on' : '').replace('__PAY__', PAY).replace('__PRICE__', pay.PRICE);
 
 // The privacy page. CONTACT_EMAIL in Render replaces this address if it ever changes
 const contact = /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(process.env.CONTACT_EMAIL || '') ? process.env.CONTACT_EMAIL : 'kinone252@gmail.com';
@@ -106,6 +114,12 @@ const server = http.createServer((req, res) => {
     if (!pool) return say('off: no database set');
     if (tooMany(req, 'health', 60)) return say('unknown: asked too often');
     return query('SELECT count(*) FROM invites').then(() => say('on'), () => say('off: database not reachable'));
+  }
+  const lang = (/^\/lang\/([a-z]{2})\.js$/.exec(url.pathname) || [])[1];
+  if (lang && Object.hasOwn(WORDS, lang)) {
+    // The page asks for the exact version it goes with, so that one never changes
+    res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': url.searchParams.get('v') === WORDS_V ? 'public, max-age=31536000' : 'no-store' });
+    return res.end('var WORDS = ' + JSON.stringify(WORDS[lang]));
   }
   if (url.pathname === '/stats' && req.method === 'GET') return stats(req, res);
   if (url.pathname === '/version') {
@@ -350,12 +364,13 @@ function useGift(req, res) {
 const secretly = (what, v) => crypto.createHmac('sha256', process.env.KEEP_SECRET).update(what + ' ' + v).digest('hex');
 const emailOf = v => { const e = String(v || '').trim().toLowerCase(); return e.length <= 120 && /^[^\s@<>,;:"()]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(e) ? e : null; };
 const lockOf = id => 'keep ' + secretly('lock', id);
-async function sendCode(email, code) {
+async function sendCode(email, code, lang) {
+  const tr = wordsIn(lang), once = tr('It works once, for ten minutes. If you didn’t ask for it, you can ignore this email. Don’t share the code with anyone.');
   const r = await fetch(process.env.MAIL_URL || 'https://api.resend.com/emails', { method: 'POST', signal: AbortSignal.timeout(12000),
     headers: { Authorization: 'Bearer ' + process.env.RESEND_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: process.env.MAIL_FROM || 'Seven <hello@feelseven.com>', to: [email], subject: `${code} is your Seven code`,
-      text: `Your code for Seven is ${code}\n\nIt works once, for ten minutes. If you didn’t ask for it, you can ignore this email. Don’t share the code with anyone.`,
-      html: `<div style="background:#000;color:#e3cdb6;font:17px/1.5 sans-serif;text-align:center;padding:40px 20px"><p style="margin:0">Your code for Seven</p><p style="margin:14px 0;font-size:38px;letter-spacing:8px;color:#ffc460">${code}</p><p style="margin:0;font-size:15px">It works once, for ten minutes. If you didn’t ask for it, you can ignore this email. Don’t share the code with anyone.</p></div>` }) });
+    body: JSON.stringify({ from: process.env.MAIL_FROM || 'Seven <hello@feelseven.com>', to: [email], subject: tr('{0} is your Seven code', code),
+      text: `${tr('Your code for Seven is {0}', code)}\n\n${once}`,
+      html: `<div style="background:#000;color:#e3cdb6;font:17px/1.5 sans-serif;text-align:center;padding:40px 20px"><p style="margin:0">${tr('Your code for Seven')}</p><p style="margin:14px 0;font-size:38px;letter-spacing:8px;color:#ffc460">${code}</p><p style="margin:0;font-size:15px">${once}</p></div>` }) });
   if (!r.ok) console.log('Code email not sent:', r.status);   // never who it was for
   return r.ok ? 'sent' : r.status === 429 ? 'busy' : 'failed';
 }
@@ -373,7 +388,7 @@ const KEEPING = {
       sent = CASE WHEN keep_codes.since < now() - interval '1 hour' THEN 1 ELSE keep_codes.sent + 1 END, since = CASE WHEN keep_codes.since < now() - interval '1 hour' THEN now() ELSE keep_codes.since END
       WHERE keep_codes.sent < 5 OR keep_codes.since < now() - interval '1 hour'`, [id, secretly('code ' + id, code)]);
     if (!q.rowCount) return answer(429, {});
-    answer(200, { state: await sendCode(email, code) });
+    answer(200, { state: await sendCode(email, code, langOf(d.lang)) });
   }, 400),
   '/keep/open': (req, res) => readJson(req, res, async (d, answer) => {
     const email = emailOf(d.email), code = String(d.code || '');
@@ -411,7 +426,7 @@ const KEEPING = {
     answer(200, { state: q.rowCount ? 'gone' : 'moved' });
   }, 400)
 };
-const { PAYING, CODES, report } = pay.routes({ query, readJson, tooMany, count, idOf, seal, unseal, lockOf, newCode, SITE });
+const { PAYING, CODES, report } = pay.routes({ query, readJson, tooMany, count, idOf, seal, unseal, lockOf, newCode, wordsIn, SITE });
 /* ---------- The box ----------
    Somewhere for two phones to leave things for each other when they aren't both open: a yes
    to an invite, or a fresh lamp. Each thing is stored under a long secret only those two phones
@@ -457,19 +472,19 @@ function boxes(req, res) {
 // the known ones aren't given it
 const PREVIEWS = /facebookexternalhit|facebot|twitterbot|whatsapp\/|slackbot|slack-img|discordbot|telegrambot|linkedinbot|skypeuripreview|googlebot|bingbot|applebot|redditbot|embedly|iframely|vkshare|line-poker|kakaotalk-scrap/i;
 function inviteCard(payload, preview) {
-  let name = '', played = false, open = false;   // an open link's boards start with the host's first lights down, so it counts as played too
-  try { const p = JSON.parse(Buffer.from(payload, 'base64url').toString()); name = String(p[1] || '').trim().slice(0, 24); open = !!p[11]; played = !!(p[10] || open); } catch (e) {}
-  const title = name ? `${name} wants to play` : 'You’re invited to play', text = `${played ? 'They’ve gone first, so it’s your go. ' : 'A game for two. '}Playing is free.`, to = /^[\w-]+$/.test(payload) ? '/#i=' + payload : '/?invite=gone';
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000">
+  let name = '', played = false, open = false, lang = 'en';   // an open link's boards start with the host's first lights down, so it counts as played too
+  try { const p = JSON.parse(Buffer.from(payload, 'base64url').toString()); name = String(p[1] || '').trim().slice(0, 24); open = !!p[11]; played = !!(p[10] || open); lang = langOf(p[12]); } catch (e) {}
+  const tr = wordsIn(lang), title = name ? tr('{0} wants to play', name) : tr('You’re invited to play'), text = tr(played ? 'They’ve gone first, so it’s your go.' : 'A game for two.') + ' ' + tr('Playing is free.'), to = /^[\w-]+$/.test(payload) ? '/#i=' + payload : '/?invite=gone';
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000">
 <title>${safe(title)}</title><meta name="description" content="${safe(text)}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Seven"><meta property="og:title" content="${safe(title)}"><meta property="og:description" content="${safe(text)}">
 <meta property="og:image" content="${SITE}/share.jpg?v=2"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The word Seven above a row of seven lights, four amber and three green, on black">
 <meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/favicon-32.png?v=5" type="image/png">
-<style>body{margin:0;background:#000;color:#c9a184;font:17px sans-serif;text-align:center;padding-top:40vh}a{color:inherit}</style></head><body>${preview ? `<a href="${to}">Open Seven</a>` : `<script>
+<style>body{margin:0;background:#000;color:#c9a184;font:17px sans-serif;text-align:center;padding-top:40vh}a{color:inherit}</style></head><body>${preview ? `<a href="${to}">${tr('Open Seven')}</a>` : `<script>
 try { fetch('/count', { method: 'POST', body: '{"what":"invite_opened"}', keepalive: true }).catch(function () {}); } catch (e) {}
 ${open ? `try { if (!localStorage.getItem('ft-open-seen') && !localStorage.getItem('ft-host')) { localStorage.setItem('ft-open-seen', '1'); fetch('/count', { method: 'POST', body: '{"what":"open_opened"}', keepalive: true }).catch(function () {}); } } catch (e) {}
 ` : ''}location.replace('${to}');
-</script><noscript><a href="${to}">Open Seven</a></noscript>`}</body></html>`;
+</script><noscript><a href="${to}">${tr('Open Seven')}</a></noscript>`}</body></html>`;
 }
 async function openInvite(req, res, raw) {
   const go = to => { res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' }); res.end(); };

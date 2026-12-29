@@ -36,7 +36,7 @@ function signed(raw, header) {
   return parts.some(p => p[0] === 'v1' && same(want, p[1]));
 }
 
-function routes({ query, readJson, tooMany, count, idOf, seal, unseal, lockOf, newCode, SITE }) {
+function routes({ query, readJson, tooMany, count, idOf, seal, unseal, lockOf, newCode, wordsIn, SITE }) {
   const codesOf = p => JSON.parse(unseal(lockOf(p.keep), p.codes));
   const ownerOf = async token => { if (!/^[0-9a-f]{64}$/.test(token)) return null; const { rows } = await query('SELECT id FROM keeps WHERE token = $1 OR next = $1', [idOf(token)]); return rows.length ? rows[0].id : null; };
 
@@ -91,12 +91,14 @@ function routes({ query, readJson, tooMany, count, idOf, seal, unseal, lockOf, n
       const id = crypto.randomBytes(16).toString('hex'), codes = Array.from({ length: more ? 2 : 1 }, newCode);
       // The codes are made now but don't open anything until the payment clears
       await query('INSERT INTO purchases (id, keep, own, test, codes) VALUES ($1, $2, $3, $4, $5)', [id, keep, !more, !LIVE, seal(lockOf(keep), JSON.stringify(codes))]);
+      const lang = ['es', 'fr', 'de', 'pt'].includes(d.lang) ? d.lang : 'en', tr = wordsIn(lang);
       const s = await stripe('POST', '/v1/checkout/sessions', {
+        locale: { en: 'auto', pt: 'pt-BR' }[lang] || lang,
         mode: 'payment', 'managed_payments[enabled]': 'true', client_reference_id: id,
         'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': 'usd', 'line_items[0][price_data][unit_amount]': String(PRICE * 100),
         'line_items[0][price_data][tax_behavior]': 'inclusive',   // the price in Seven is the price they pay, tax and all
-        'line_items[0][price_data][product_data][name]': more ? 'Seven for two more people' : 'Seven for two',
-        'line_items[0][price_data][product_data][description]': more ? 'Two gift codes. Each gives one person unlimited light drawing, for good.' : 'Unlimited light drawing for you, for good, and a gift code for one other person.',
+        'line_items[0][price_data][product_data][name]': more ? tr('Seven for two more people') : tr('Seven for two'),
+        'line_items[0][price_data][product_data][description]': more ? tr('Two gift codes. Each gives one person unlimited light drawing, for good.') : tr('Unlimited light drawing for you, for good, and a gift code for one other person.'),
         'line_items[0][price_data][product_data][tax_code]': 'txcd_10103000',   // software used online, for personal use. Nothing's downloaded, so it isn't one of the video game codes
         expires_at: String(Math.floor(Date.now() / 1000) + 3600), success_url: SITE + '/?pay=done', cancel_url: SITE + '/?pay=no' }, id);
       await query('UPDATE purchases SET session = $2 WHERE id = $1', [id, s.id]);

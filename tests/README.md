@@ -11,3 +11,7 @@ It needs Postgres installed (or `TEST_DATABASE_URL` set to a local database) and
 Payments use a stand-in for Stripe (stripe.js), so no money or account is touched. It only knows what Stripe's documents say, so try a real test-mode checkout before opening payments.
 
 Simulated phones can't check real notifications, haptics, or adding Seven to a real iPhone's home screen. Test those by hand.
+
+## Changing words, or adding a language
+
+The English in the code is the key to each file in `lang/`. If you change or add words people read, wrap them in `tr` and change the key in every file there. `npm test -- languages` lists what's missing. To add a language, copy one of the files, translate it and give it its own name under `_name`.

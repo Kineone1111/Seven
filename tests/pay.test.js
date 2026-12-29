@@ -4,7 +4,7 @@ const SHOTS = process.env.SHOTS, MAIL = process.env.MAIL, STRIPE = process.env.S
 (async () => {
   const b = await launch(), db = new Pool({ connectionString: process.env.TEST_DB }); let bad = 0, live, from = 1;
   const ok = (n, v, x) => { console.log(v ? 'PASS' : 'FAIL', n, v ? '' : x === undefined ? '' : JSON.stringify(x)); if (!v) bad++; };
-  const make = async (seed = {}, at = U) => { const c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', extraHTTPHeaders: { 'X-Forwarded-For': '10.9.0.' + from++ } }), p = await c.newPage(); p.on('pageerror', e => ok('page error ' + e.message, false));
+  const make = async (seed = {}, at = U) => { const c = await b.newContext({ locale: seed.locale || 'en-GB', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block', extraHTTPHeaders: { 'X-Forwarded-For': '10.9.0.' + from++ } }), p = await c.newPage(); p.on('pageerror', e => ok('page error ' + e.message, false));
     await p.addInitScript(s => { if (!location.pathname.startsWith('/c/')) { sessionStorage.setItem('ft-intro', '1'); if (!localStorage.getItem('zz')) { localStorage.setItem('zz', 1); localStorage.setItem('ft-outshine-seen3', '1'); for (const k in s) localStorage.setItem(k, s[k]); } } }, seed);
     await p.goto(at + '/'); await p.waitForTimeout(1500); return p; };
   const card = p => p.evaluate(() => $('ask').hidden ? '' : $('ask-title').textContent + ' | ' + $('ask-text').textContent);
@@ -62,6 +62,11 @@ const SHOTS = process.env.SHOTS, MAIL = process.env.MAIL, STRIPE = process.env.S
   await fake(`/paid?s=${s}&slow=1`); await slow.goto(U + '/?pay=done'); ok('a slow bank is explained', await title(slow, 'Your payment is on its way'), await card(slow)); ok('and gives nothing yet', !(await got(slow)).paid);
   await fake('/paid?s=' + s); await fake('/down?on=1'); ok('a message that can’t be checked is asked for again', (await hook('checkout.session.async_payment_succeeded', { id: s })).status === 500); await slow.reload(); await slow.waitForTimeout(1500); ok('nothing breaks while Stripe is down', !(await got(slow)).paid && await slow.evaluate(() => atHome));
   await fake('/down?on=0'); ok('and then it arrives', (await hook('checkout.session.async_payment_succeeded', { id: s })).status === 200 && (await slow.reload(), await title(slow, 'You have Seven, for good')), await card(slow));
+
+  // In another language, all the way to the checkout
+  const es = JSON.parse(require('fs').readFileSync(path.join(__dirname, '..', 'lang', 'es.json'), 'utf8')), ana = await make({ ...people, locale: 'es-ES' }); await ana.evaluate(k => store.set('ft-pay-try', k), key); await ana.evaluate(() => openMe()); await ana.click('#me-pay'); await shot(ana, 'spanish'); await ana.click('#ask-yes'); ok('the email step is in Spanish', await title(ana, es['First, your email'])); await shot(ana, 'spanish-email');
+  await ana.fill('#ask-name', `ana.${run}@example.com`); await ana.click('#ask-yes'); await title(ana, es['Check your email']); await ana.fill('#ask-name', ((await (await fetch(MAIL + `?to=ana.${run}@example.com`)).json()).subject).slice(0, 6)); await ana.click('#ask-yes'); s = await atCheckout(ana); asked = (await fake('/?s=' + s)).asked;
+  ok('and so is the checkout', asked.locale === 'es' && asked['line_items[0][price_data][product_data][name]'] === es['Seven for two'], asked);
 
   // A checkout that finishes in a browser that's never seen Seven
   const lost = await make(); await lost.goto(U + '/?pay=done'); ok('the wrong browser says where to go', await title(lost, 'Thank you'));
