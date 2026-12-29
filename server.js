@@ -238,13 +238,15 @@ setInterval(() => counts.clear(), 10 * 60 * 1000).unref();
 // Many phones can share one address, on a mobile network or an office's Wi-Fi, so these leave room for dozens of people at once.
 // The ones for gifts stay low, because that's where guessing would pay
 function tooMany(req, what, limit) {
-  const k = what + ' ' + (String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress);
+  // Cloudflare, in front of Render, says who's really calling. Anyone can write the start of the other one
+  const k = what + ' ' + (String(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress);
   counts.set(k, (counts.get(k) || 0) + 1);
   return counts.get(k) > limit;
 }
 function readJson(req, res, then, most = 4000) {
   let body = '';
   const answer = (code, data) => { if (!res.writableEnded) { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); } };
+  req.setEncoding('utf8');   // so a letter split between two pieces, like an accent in a name, comes out whole
   req.on('data', d => { body += d; if (body.length > most) { answer(413, {}); req.destroy(); } });
   req.on('end', async () => {
     try { await then(JSON.parse(body), answer); } catch (e) { console.log('Request problem:', e.message); answer(500, {}); }
@@ -450,6 +452,8 @@ function boxes(req, res) {
       // A piece expires at a fixed time, the end of its seventh day from its first line, so re-saving never extends it
       const piece = p.k.startsWith('piece:') || p.k.startsWith('game:'), until = piece ? Number(p.until) : 0;
       if (piece && !(until > Date.now() && until <= Date.now() + 8 * 864e5)) continue;
+      // Everyone with an open link knows its code, so where the host's notifications go needs the host's token too
+      if (p.k.startsWith('lamp:') && longCode(p.k.slice(5))) { const { rows } = await query('SELECT token FROM hosts WHERE id = $1', [idOf(p.k.slice(5))]); if (rows.length && !(okToken(p.token) && idOf(p.token) === rows[0].token)) continue; }
       const days = p.k.startsWith('carry:') ? 30 : p.k.startsWith('touch:') ? 7 : p.once ? 9 : 90;
       const when = piece ? `$3::timestamptz` : `now() + $3 * interval '1 day'`;
       const q = await query(`INSERT INTO box (id, sealed, expires_at) VALUES ($1, $2, ${when}) ON CONFLICT (id) DO ${p.once ? 'NOTHING' : 'UPDATE SET sealed = excluded.sealed, expires_at = excluded.expires_at'}`, [idOf(p.k), seal(p.k, p.v), piece ? new Date(until) : days]);
@@ -460,7 +464,7 @@ function boxes(req, res) {
       for (const k of get) { const row = rows.find(x => x.id === idOf(k)); if (row) got[k] = d.brief === true ? inBrief(k, unseal(k, row.sealed)) : unseal(k, row.sealed); }
     }
     // A touch that was left is handed over once, and deleted in the same moment
-    for (const k of (Array.isArray(d.take) ? d.take : []).slice(0, 4).filter(okKey)) {
+    for (const k of (Array.isArray(d.take) ? d.take : []).slice(0, 4).filter(k => okKey(k) && !k.startsWith('lamp:'))) {
       const { rows } = await query('DELETE FROM box WHERE id = $1 RETURNING sealed, expires_at > now() AS good', [idOf(k)]);
       if (rows.length && rows[0].good) took[k] = unseal(k, rows[0].sealed);
     }
@@ -515,6 +519,7 @@ function reach(req, res) {
     res.writeHead(code, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ state }));
   };
+  req.setEncoding('utf8');
   req.on('data', d => {
     body += d;
     if (body.length > 6000) { done(413, 'bad'); req.destroy(); }
