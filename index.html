@@ -247,6 +247,9 @@
   #crowd { position: fixed; inset: 0; z-index: 5; background: #000; overflow-y: auto; touch-action: pan-y; animation: arrive .45s ease-out; }
   #crowd .step { margin: 0 auto; padding: calc(64px + env(safe-area-inset-top)) 0 calc(28px + env(safe-area-inset-bottom)); }
   #crowd .lead { margin-bottom: 26px; } #crowd-list { margin: 18px 0; }
+  #crowd-list h2 { margin: 26px 0 8px; font-size: 15px; font-weight: 400; text-align: left; color: var(--soft); } #crowd-list h2.due { color: rgb(var(--g1)); }
+  #crowd-find { display: block; width: 100%; box-sizing: border-box; margin: 18px 0 0; padding: 12px 18px; border: 1px solid #5a4637; border-radius: 999px; background: none; color: #fff5e8; font: inherit; font-size: 17px; outline: 0; -webkit-appearance: none; appearance: none; -webkit-user-select: text; user-select: text; } #crowd-find:focus { border-color: var(--soft); }
+  #crowd-find::placeholder { color: #a88a70; } #crowd-find::-webkit-search-cancel-button { -webkit-appearance: none; } #crowd-none { margin: 24px 0; }
   #crowd-done { position: fixed; z-index: 1; top: calc(10px + env(safe-area-inset-top)); left: 8px; padding: 12px; border: 0; border-radius: 999px; background: #000; color: var(--soft); font: inherit; font-size: 14px; }
   #crowd .row { text-align: left; padding: 9px 2px; touch-action: pan-y; } #crowd .row i { flex: none; width: 42px; height: 42px; margin-right: 12px; border-radius: 50%; }
   #crowd .row span { min-width: 0; } #crowd .row b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #crowd .row.due small { color: var(--cream); }
@@ -334,7 +337,9 @@
   <button class="btn primary" id="crowd-next" hidden></button>
   <button class="btn" id="crowd-share">Share your link</button>
   <button class="btn text" id="crowd-draw"></button>
+  <input id="crowd-find" type="search" hidden maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" placeholder="Find someone" aria-label="Find someone">
   <div id="crowd-list"></div>
+  <p class="small" id="crowd-none" hidden>Nobody by that name</p>
   <button class="btn text" id="crowd-stop"></button>
 </div></div>
 <div id="install" hidden><img src="icon-192.png?v=3" alt=""><span id="install-text"></span><button id="install-yes"></button><button id="install-no" aria-label="Not now">×</button></div>
@@ -3018,6 +3023,8 @@ function dropFromCrowd(p) { const h = hosting(); if (h) gifting('/open/set', { c
 // Whoever's waited longest comes first, then finished games, then anyone who's here
 const crowdRank = p => { const g = goes.get(p.room); return g && g.is === 'mine' ? 0 : left.has(p.room) ? 1 : g && g.is === 'over' ? 2 : online.has(p.room) ? 3 : g ? 4 : 5; };
 const crowdOrder = () => crowd().map(p => ({ p, rank: crowdRank(p), at: (goes.get(p.room) || {}).at || 0 })).sort((a, b) => a.rank - b.rank || a.at - b.at || (b.p.n || 0) - (a.p.n || 0));
+// Their name or your own name for them, however it's typed: "jose" finds José
+const plain = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 function drawCrowd() {
   const h = hosting();
   $('crowd-open').hidden = !h || !atHome;
@@ -3032,7 +3039,11 @@ function drawCrowd() {
   $('crowd-share').hidden = !!h.closed; $('crowd-share').classList.toggle('primary', !due);
   $('crowd-draw').hidden = !!h.closed; $('crowd-draw').textContent = h.hello ? 'Change your drawing' : 'Add a drawing';
   $('crowd-stop').textContent = h.closed ? 'Let new people join' : 'Stop new people joining';
-  $('crowd-list').replaceChildren(...list.map(({ p, rank }) => {
+  // Your goes come first, then anything new to see, then everyone else
+  $('crowd-find').hidden = all < 8;
+  const want = all < 8 ? '' : plain($('crowd-find').value), found = want ? list.filter(({ p }) => plain(p.name).includes(want) || plain(p.called).includes(want)) : list;
+  $('crowd-none').hidden = !want || !!found.length;
+  const row = ({ p, rank }) => {
     const b = document.createElement('button'), i = document.createElement('i'), t = document.createElement('span'), name = document.createElement('b'), small = document.createElement('small');
     b.className = 'row' + (rank < 3 ? ' due' : ''); i.style.background = glow(paint(p.colour) === null ? 1 : p.colour, online.has(p.room) ? 'here' : true);
     name.textContent = nameOf(p); small.textContent = stateOf(p); t.append(name, small); b.append(i, t);
@@ -3042,8 +3053,15 @@ function drawCrowd() {
     b.onpointerup = b.onpointerleave = b.onpointercancel = () => clearTimeout(timer);
     b.onclick = () => { if (!held) location.href = boardLink(p); };
     return b;
+  };
+  $('crowd-list').replaceChildren(...[['Your go', 0, 0], ['New for you', 1, 2], ['Everyone else', 3, 5]].flatMap(([words, from, to]) => {
+    const some = found.filter(o => o.rank >= from && o.rank <= to), head = document.createElement('h2');
+    head.textContent = `${words} · ${some.length}`; head.className = from ? '' : 'due';
+    return some.length ? [head, ...some.map(row)] : [];
   }));
 }
+$('crowd-find').oninput = drawCrowd;
+$('crowd-find').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
 function openCrowd() { if (!hosting()) return; $('crowd').hidden = false; drawCrowd(); if (atHome && Date.now() - crowdAt > 5000) syncGoes(true); }
 $('crowd-open').onclick = openCrowd;
 $('crowd-draw').onclick = () => {
@@ -3056,7 +3074,7 @@ $('crowd-draw').onclick = () => {
     $('ask').hidden = true; store.set('ft-host', JSON.stringify({ ...hosting(), hello: 0 })); drawCrowd();
   };
 };
-$('crowd-done').onclick = () => { $('crowd').hidden = true; showHome(); };
+$('crowd-done').onclick = () => { $('crowd-find').value = ''; $('crowd').hidden = true; showHome(); };
 $('crowd-share').onclick = async () => {
   const url = `${location.origin}/i/${hosting().short}`, copy = async () => { try { await navigator.clipboard.writeText(url); say('Link copied', 3); } catch (e) { ask('Your link', url, 'Done', false, null); } };
   if (!navigator.share) return copy();
