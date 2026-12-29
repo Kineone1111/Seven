@@ -134,7 +134,7 @@ if (process.env.DATABASE_URL) {
   pool.on('error', e => console.log('Database connection dropped:', e.message));
 }
 async function query(sql, values) {
-  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS gifts (id text PRIMARY KEY, made_at timestamptz NOT NULL DEFAULT now(), used_by text, used_at timestamptz); CREATE TABLE IF NOT EXISTS keeps (id text PRIMARY KEY, sealed bytea, token text, next text, saved_at timestamptz NOT NULL DEFAULT now()); CREATE TABLE IF NOT EXISTS keep_codes (id text PRIMARY KEY, code text NOT NULL, tries integer NOT NULL DEFAULT 0, sent integer NOT NULL DEFAULT 1, since timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS hosts (id text PRIMARY KEY, short text NOT NULL, token text NOT NULL, closed boolean NOT NULL DEFAULT false, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS joins (n serial PRIMARY KEY, host text NOT NULL REFERENCES hosts(id) ON DELETE CASCADE, device text NOT NULL, sealed bytea NOT NULL, gone boolean NOT NULL DEFAULT false, UNIQUE (host, device)); CREATE TABLE IF NOT EXISTS daily_stats (day date NOT NULL, event text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, event)); CREATE TABLE IF NOT EXISTS problems (day date NOT NULL, what text NOT NULL, phone text NOT NULL, version text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, what, phone, version))').catch(e => { ready = null; throw e; });
+  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS gifts (id text PRIMARY KEY, made_at timestamptz NOT NULL DEFAULT now(), used_by text, used_at timestamptz); CREATE TABLE IF NOT EXISTS keeps (id text PRIMARY KEY, sealed bytea, token text, next text, saved_at timestamptz NOT NULL DEFAULT now()); CREATE TABLE IF NOT EXISTS keep_codes (id text PRIMARY KEY, code text NOT NULL, tries integer NOT NULL DEFAULT 0, sent integer NOT NULL DEFAULT 1, since timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS hosts (id text PRIMARY KEY, short text NOT NULL, token text NOT NULL, closed boolean NOT NULL DEFAULT false, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS joins (n serial PRIMARY KEY, host text NOT NULL REFERENCES hosts(id) ON DELETE CASCADE, device text NOT NULL, sealed bytea NOT NULL, gone boolean NOT NULL DEFAULT false, UNIQUE (host, device)); ALTER TABLE hosts ADD COLUMN IF NOT EXISTS hello bytea; CREATE TABLE IF NOT EXISTS daily_stats (day date NOT NULL, event text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, event)); CREATE TABLE IF NOT EXISTS problems (day date NOT NULL, what text NOT NULL, phone text NOT NULL, version text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, what, phone, version))').catch(e => { ready = null; throw e; });
   await ready;
   return pool.query(sql, values);
 }
@@ -278,12 +278,12 @@ const OPEN = {
     const before = async () => { const { rows } = await query('SELECT sealed FROM joins WHERE host = $1 AND device = $2', [id, device]); return rows.length ? JSON.parse(unseal(d.code, rows[0].sealed)).room : null; };
     const mine = await before();
     if (mine) return answer(200, { state: 'in', room: mine });
-    const { rows } = await query('SELECT closed, (SELECT count(*)::int FROM joins WHERE host = $1 AND NOT gone) AS n FROM hosts WHERE id = $1 AND expires_at > now()', [id]);
+    const { rows } = await query('SELECT closed, hello, (SELECT count(*)::int FROM joins WHERE host = $1 AND NOT gone) AS n FROM hosts WHERE id = $1 AND expires_at > now()', [id]);
     if (!rows.length || rows[0].closed) return answer(200, { state: 'closed' });
     if (rows[0].n >= OPEN_MOST) { count('open_full'); return answer(200, { state: 'full' }); }
     const q = await query('INSERT INTO joins (host, device, sealed) VALUES ($1, $2, $3) ON CONFLICT (host, device) DO NOTHING', [id, device, seal(d.code, JSON.stringify({ name: String(v.name || '').slice(0, 24), room: v.room, who: v.who.slice(0, 64), colour: colourOf(v.colour) }))]);
     if (q.rowCount) count('open_joined');
-    answer(200, { state: 'in', room: q.rowCount ? v.room : await before() });
+    answer(200, { state: 'in', room: q.rowCount ? v.room : await before(), ...(rows[0].hello ? { hello: unseal(d.code, rows[0].hello) } : {}) });
   }),
   '/open/joins': (req, res) => readJson(req, res, async (d, answer) => {
     if (!pool) return answer(501, {});
@@ -300,10 +300,12 @@ const OPEN = {
     if (tooMany(req, 'open set', 600)) return answer(429, {});
     if (!longCode(d.code) || !okToken(d.token)) return answer(400, {});
     const who = [idOf(d.code), idOf(d.token)];
+    // The drawing everyone who joins sees once. Only the host can set it, because everyone with the link knows its code
+    if (typeof d.hello === 'string') { const q = await query('UPDATE hosts SET hello = $3 WHERE id = $1 AND token = $2', [...who, d.hello ? seal(d.code, d.hello) : null]); return answer(200, { state: q.rowCount ? 'ok' : 'no' }); }
     const q = typeof d.closed === 'boolean' ? await query('UPDATE hosts SET closed = $3 WHERE id = $1 AND token = $2', [...who, d.closed])
       : Number.isInteger(d.gone) ? await query('UPDATE joins SET gone = true WHERE n = $3 AND host = (SELECT id FROM hosts WHERE id = $1 AND token = $2)', [...who, d.gone]) : { rowCount: 0 };
     answer(200, { state: q.rowCount ? 'ok' : 'no' });
-  })
+  }, 7000)
 };
 /* ---------- Gifts ----------
    Seven bought for someone else. Each code opens one phone, once. Only a fingerprint of the code
