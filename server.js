@@ -89,6 +89,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/count' && req.method === 'POST') return addOne(req, res);
   if (url.pathname === '/problem' && req.method === 'POST') return addProblem(req, res);
   if (url.pathname === '/privacy') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }); return res.end(privacyOut); }
+  if (req.method === 'POST' && Object.hasOwn(OPEN, url.pathname)) return OPEN[url.pathname](req, res);
   if (url.pathname === '/gift' && req.method === 'POST') return newGift(req, res);
   if (url.pathname === '/gift/use' && req.method === 'POST') return useGift(req, res);
   if (KEEP && req.method === 'POST' && Object.hasOwn(KEEPING, url.pathname)) return KEEPING[url.pathname](req, res);
@@ -133,7 +134,7 @@ if (process.env.DATABASE_URL) {
   pool.on('error', e => console.log('Database connection dropped:', e.message));
 }
 async function query(sql, values) {
-  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS gifts (id text PRIMARY KEY, made_at timestamptz NOT NULL DEFAULT now(), used_by text, used_at timestamptz); CREATE TABLE IF NOT EXISTS keeps (id text PRIMARY KEY, sealed bytea, token text, next text, saved_at timestamptz NOT NULL DEFAULT now()); CREATE TABLE IF NOT EXISTS keep_codes (id text PRIMARY KEY, code text NOT NULL, tries integer NOT NULL DEFAULT 0, sent integer NOT NULL DEFAULT 1, since timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS daily_stats (day date NOT NULL, event text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, event)); CREATE TABLE IF NOT EXISTS problems (day date NOT NULL, what text NOT NULL, phone text NOT NULL, version text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, what, phone, version))').catch(e => { ready = null; throw e; });
+  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS gifts (id text PRIMARY KEY, made_at timestamptz NOT NULL DEFAULT now(), used_by text, used_at timestamptz); CREATE TABLE IF NOT EXISTS keeps (id text PRIMARY KEY, sealed bytea, token text, next text, saved_at timestamptz NOT NULL DEFAULT now()); CREATE TABLE IF NOT EXISTS keep_codes (id text PRIMARY KEY, code text NOT NULL, tries integer NOT NULL DEFAULT 0, sent integer NOT NULL DEFAULT 1, since timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS hosts (id text PRIMARY KEY, short text NOT NULL, token text NOT NULL, closed boolean NOT NULL DEFAULT false, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS joins (n serial PRIMARY KEY, host text NOT NULL REFERENCES hosts(id) ON DELETE CASCADE, device text NOT NULL, sealed bytea NOT NULL, gone boolean NOT NULL DEFAULT false, UNIQUE (host, device)); CREATE TABLE IF NOT EXISTS daily_stats (day date NOT NULL, event text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, event)); CREATE TABLE IF NOT EXISTS problems (day date NOT NULL, what text NOT NULL, phone text NOT NULL, version text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, what, phone, version))').catch(e => { ready = null; throw e; });
   await ready;
   return pool.query(sql, values);
 }
@@ -243,10 +244,67 @@ function newInvite(req, res) {
 function endInvite(req, res) {
   readJson(req, res, async (d, answer) => {
     const code = cleanCode(d.code);
-    if (pool && code && !tooMany(req, 'end', 400)) { await query('DELETE FROM invites WHERE id = $1', [idOf(code)]); count('invite_closed'); }
+    if (pool && code && !tooMany(req, 'end', 400)) { const q = await query('DELETE FROM invites WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM hosts WHERE short = $1)', [idOf(code)]); if (q.rowCount) count('invite_closed'); }   // a host's link is in many hands, so nobody can end it this way
     answer(200, {});
   });
 }
+/* ---------- Open links ----------
+   For launching Seven. One link that lots of people can use, each getting a board of their own with whoever made it. Making one
+   needs a key that's only on the stats page. A join is locked with the link's own code, like an invite. Reading the joins needs the
+   host's token, so people with the link can't see each other. The link and its joins go after a year. */
+const OPEN_MOST = 500;
+const hostKey = () => process.env.STATS_KEY ? crypto.createHmac('sha256', process.env.STATS_KEY).update('host').digest('hex') : '';
+const longCode = c => typeof c === 'string' && /^[0-9A-F]{26}$/.test(c), okToken = t => typeof t === 'string' && /^[0-9a-f]{64}$/.test(t);
+const OPEN = {
+  '/open/make': (req, res) => readJson(req, res, async (d, answer) => {
+    if (!pool) return answer(501, {});
+    if (tooMany(req, 'open make', 20)) return answer(429, {});
+    const want = Buffer.from(hostKey()), given = Buffer.from(String(d.key || ''));
+    if (!want.length || given.length !== want.length || !crypto.timingSafeEqual(given, want)) return answer(403, {});
+    if (!longCode(d.code) || !okToken(d.token) || !/^[A-Za-z0-9_-]{20,1500}$/.test(d.payload)) return answer(400, {});
+    const short = Array.from({ length: 10 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
+    await query('DELETE FROM hosts WHERE expires_at < now()');
+    await query("INSERT INTO hosts (id, short, token, expires_at) VALUES ($1, $2, $3, now() + interval '1 year')", [idOf(d.code), idOf(short), idOf(d.token)]);
+    await query("INSERT INTO invites (id, sealed, expires_at) VALUES ($1, $2, now() + interval '1 year')", [idOf(short), seal(short, d.payload)]);
+    answer(200, { short });
+  }),
+  '/open/join': (req, res) => readJson(req, res, async (d, answer) => {
+    if (!pool) return answer(501, {});
+    if (tooMany(req, 'open join', 150)) return answer(429, {});
+    const v = typeof d.v === 'string' && d.v.length < 400 ? JSON.parse(d.v) : null;
+    if (!longCode(d.code) || typeof d.device !== 'string' || d.device.length < 16 || d.device.length > 64 || !v || !longCode(v.room) || typeof v.who !== 'string') return answer(400, {});
+    const id = idOf(d.code), device = idOf(d.device);
+    // Joining twice gives back the same board, in case the first answer got lost on the way
+    const before = async () => { const { rows } = await query('SELECT sealed FROM joins WHERE host = $1 AND device = $2', [id, device]); return rows.length ? JSON.parse(unseal(d.code, rows[0].sealed)).room : null; };
+    const mine = await before();
+    if (mine) return answer(200, { state: 'in', room: mine });
+    const { rows } = await query('SELECT closed, (SELECT count(*)::int FROM joins WHERE host = $1 AND NOT gone) AS n FROM hosts WHERE id = $1 AND expires_at > now()', [id]);
+    if (!rows.length || rows[0].closed) return answer(200, { state: 'closed' });
+    if (rows[0].n >= OPEN_MOST) { count('open_full'); return answer(200, { state: 'full' }); }
+    const q = await query('INSERT INTO joins (host, device, sealed) VALUES ($1, $2, $3) ON CONFLICT (host, device) DO NOTHING', [id, device, seal(d.code, JSON.stringify({ name: String(v.name || '').slice(0, 24), room: v.room, who: v.who.slice(0, 64), colour: colourOf(v.colour) }))]);
+    if (q.rowCount) count('open_joined');
+    answer(200, { state: 'in', room: q.rowCount ? v.room : await before() });
+  }),
+  '/open/joins': (req, res) => readJson(req, res, async (d, answer) => {
+    if (!pool) return answer(501, {});
+    if (tooMany(req, 'open joins', 1000)) return answer(429, {});
+    if (!longCode(d.code) || !okToken(d.token)) return answer(400, {});
+    const { rows } = await query('SELECT closed FROM hosts WHERE id = $1 AND token = $2', [idOf(d.code), idOf(d.token)]);
+    if (!rows.length) return answer(404, {});
+    // Goes back over the last few, because two people joining at once can be saved out of order
+    const most = 220, q = await query('SELECT n, sealed FROM joins WHERE host = $1 AND n > $2 AND NOT gone ORDER BY n LIMIT $3', [idOf(d.code), Math.max(0, Math.min(2147483647, Math.floor(Number(d.after)) || 0) - 20), most]);
+    answer(200, { closed: rows[0].closed, more: q.rows.length === most, list: q.rows.map(r => ({ n: r.n, v: unseal(d.code, r.sealed) })) });
+  }),
+  '/open/set': (req, res) => readJson(req, res, async (d, answer) => {
+    if (!pool) return answer(501, {});
+    if (tooMany(req, 'open set', 600)) return answer(429, {});
+    if (!longCode(d.code) || !okToken(d.token)) return answer(400, {});
+    const who = [idOf(d.code), idOf(d.token)];
+    const q = typeof d.closed === 'boolean' ? await query('UPDATE hosts SET closed = $3 WHERE id = $1 AND token = $2', [...who, d.closed])
+      : Number.isInteger(d.gone) ? await query('UPDATE joins SET gone = true WHERE n = $3 AND host = (SELECT id FROM hosts WHERE id = $1 AND token = $2)', [...who, d.gone]) : { rowCount: 0 };
+    answer(200, { state: q.rowCount ? 'ok' : 'no' });
+  })
+};
 /* ---------- Gifts ----------
    Seven bought for someone else. Each code opens one phone, once. Only a fingerprint of the code
    is stored. Payment is pretend for now: when it's real, a code must only be made after it clears. */
@@ -347,14 +405,20 @@ const KEEPING = {
    Somewhere for two phones to leave things for each other when they aren't both open: a yes
    to an invite, or a fresh lamp. Each thing is stored under a long secret only those two phones
    know, locked with that same secret, and thrown away if it isn't refreshed. */
+// A first screen only needs to know whose go it is, not every light. For a host with hundreds of boards that's most of the download
+function inBrief(k, v) {
+  if (k.startsWith('touch:')) return '1';
+  if (!k.startsWith('game:')) return v;
+  try { const { began, turn, starter, phase, lastAt, stones } = JSON.parse(v); return JSON.stringify({ began, turn, starter, phase, lastAt, stones: Array.isArray(stones) ? stones.slice(0, 1) : stones }); } catch (e) { return v; }
+}
 function boxes(req, res) {
   readJson(req, res, async (d, answer) => {
     if (!pool) return answer(501, {});
     if (tooMany(req, 'box', 4000)) return answer(429, {});
     const okKey = k => typeof k === 'string' && k.length >= 26 && k.length <= 140;
     const sizeOf = k => k.startsWith('game:') ? 24000 : k.startsWith('touch:') ? 6000 : k.startsWith('piece:') || k.startsWith('carry:') ? 20000 : 1500;
-    const put = (Array.isArray(d.put) ? d.put : []).slice(0, 14).filter(p => p && okKey(p.k) && typeof p.v === 'string' && p.v.length <= sizeOf(p.k));
-    const get = (Array.isArray(d.get) ? d.get : []).slice(0, 40).filter(okKey), kept = [], got = {}, took = {};
+    const put = (Array.isArray(d.put) ? d.put : []).slice(0, 40).filter(p => p && okKey(p.k) && typeof p.v === 'string' && p.v.length <= sizeOf(p.k));
+    const get = (Array.isArray(d.get) ? d.get : []).slice(0, 200).filter(okKey), kept = [], got = {}, took = {};
     if (put.length) await query('DELETE FROM box WHERE expires_at < now()');
     for (const p of put) {
       // A piece expires at a fixed time, the end of its seventh day from its first line, so re-saving never extends it
@@ -367,7 +431,7 @@ function boxes(req, res) {
     }
     if (get.length) {
       const { rows } = await query('SELECT id, sealed FROM box WHERE id = ANY($1) AND expires_at > now()', [get.map(idOf)]);
-      for (const k of get) { const row = rows.find(x => x.id === idOf(k)); if (row) got[k] = unseal(k, row.sealed); }
+      for (const k of get) { const row = rows.find(x => x.id === idOf(k)); if (row) got[k] = d.brief === true ? inBrief(k, unseal(k, row.sealed)) : unseal(k, row.sealed); }
     }
     // A touch that was left is handed over once, and deleted in the same moment
     for (const k of (Array.isArray(d.take) ? d.take : []).slice(0, 4).filter(okKey)) {
@@ -465,7 +529,7 @@ function reach(req, res) {
 }
 
 /* ---------- Rooms ---------- */
-const wss = new WebSocketServer({ server, maxPayload: 4096 });
+const wss = new WebSocketServer({ server, maxPayload: 24576 });
 const rooms = new Map(); // room code -> Set of connected phones
 
 const colourOf = v => Number.isInteger(v) && v >= 0 && v < 7 ? v : null;
@@ -511,7 +575,7 @@ function watch(ws) {
       }
       if (d.type !== 'watch' || !Array.isArray(d.rooms)) return;
       ws.lampOn = d.lamp === true; ws.name = String(d.name || '').slice(0, 24); ws.colour = colourOf(d.colour);
-      setWatch(ws, [...new Set(d.rooms.slice(0, 8).map(c => String(c).slice(0, 32)))]);
+      setWatch(ws, [...new Set(d.rooms.slice(0, 600).map(c => String(c).slice(0, 32)))]);
     } catch {}
   });
   ws.on('close', () => setWatch(ws, []));
@@ -549,6 +613,7 @@ wss.on('connection', (ws, req) => {
   const pass = out => { for (const s of room) if (s !== ws && s.readyState === 1) s.send(JSON.stringify(out)); };
   ws.on('message', msg => {
     let d;
+    if (msg.length > 4096) return;   // only a host's list of people is ever longer, and that's not sent here
     try { d = JSON.parse(msg); } catch { return; }
     if (!d || typeof d !== 'object') return;
     if (d.type === 'down') count('live_touch_started');
@@ -586,13 +651,13 @@ setInterval(() => {
    Add &format=json for the raw numbers. */
 const STAT_EVENTS = ['visit', ...FROM_APP, 'phone_joined', 'room_paired', 'room_full', 'live_touch_started', 'touch_left',
   'touch_notified', 'reach_sent', 'reach_off', 'reach_wait', 'reach_failed', 'invite_made',
-  'invite_accepted', 'invite_closed', 'gift_made', 'gift_redeemed', 'kept_safe'];
+  'invite_accepted', 'invite_closed', 'open_joined', 'open_full', 'gift_made', 'gift_redeemed', 'kept_safe'];
 const STAT_LABELS = { visit: 'Opened', board_started: 'Boards started', go_played: 'Goes played', board_finished: 'Boards finished', board_again: 'Play again',
   board_given_up: 'Boards given up', board_ran_out: 'Boards ran out', dance_started: 'Dances', star_started: 'Practice games started', star_finished: 'Practice games finished', nudge_sent: 'Nudges', phone_joined: 'Phones in a room', room_paired: 'Rooms with two',
   room_full: 'Turned away, room full', live_touch_started: 'Live touches started', touch_left: 'Drawings left',
   touch_notified: 'Drawing notifications', reach_sent: 'Notifications sent', reach_off: 'Notifications, phone off',
   reach_wait: 'Notifications held back', reach_failed: 'Notifications failed', invite_made: 'Invites made',
-  invite_opened: 'Invite links opened', invite_accepted: 'Invites accepted', invite_closed: 'Invites closed',
+  invite_opened: 'Invite links opened', invite_accepted: 'Invites accepted', invite_closed: 'Invites closed', open_joined: 'Joined from your open link', open_full: 'Turned away, open link full',
   gift_made: 'Gifts made', gift_redeemed: 'Gifts opened', kept_safe: 'Kept safe with an email', keep_asked: 'Asked to keep it safe', recap_shown: 'Week recaps shown', pay_shown: 'Asked to pay', pay_yes: 'Tapped pay (pretend)',
   colour_tapped: 'Tapped unlock a colour', colour_invited: 'Colours earned by inviting',
   week_1: 'Playing, 1st week', week_2: '2nd week', week_3: '3rd week', week_4: '4th week', week_5: '5th week on' };
@@ -625,6 +690,8 @@ async function stats(req, res) {
 <style>body{font:14px system-ui,sans-serif;color:#392c23;background:#fff;margin:24px}h1{font-size:20px;color:#143a33}h2{font-size:16px;color:#143a33;margin-top:28px}.faults td:last-child{white-space:normal;min-width:260px;text-align:left}p{color:#555;max-width:60ch}.wrap{overflow-x:auto}table{border-collapse:collapse;font-size:13px}th,td{border-bottom:1px solid #eadfd5;padding:6px 10px;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:#e47b12;font-weight:600}.total th,.total td{font-weight:700;border-bottom:2px solid #392c23}</style>
 <h1>Seven, daily totals</h1>
 <p>Counts only. No names, rooms or touch positions. Saved about once a minute, so today can run a minute behind.</p>
+<h2>Play lots of people</h2>
+<p><a href="/#host=${hostKey()}">Get one link that anyone can use to play you</a>. Open this on the phone you’ll play from. It’s only for you, so don’t share this page. Share the link Seven gives you.</p>
 <h2>Do people come back?</h2>
 <p>Each person counts once a week for each friend they play. If 10 played in a 1st week and 6 in a 2nd, about 6 in 10 came back, once those 10 have had time to.</p>
 <div class="wrap"><table><tr>${[1, 2, 3, 4, 5].map(n => `<th>${['1st week', '2nd', '3rd', '4th', '5th on'][n - 1]}</th>`).join('')}</tr><tr>${[1, 2, 3, 4, 5].map(n => `<td>${weeks['week_' + n] || 0}</td>`).join('')}</tr></table></div>

@@ -241,6 +241,15 @@
   .row[aria-checked=true] em { background: rgb(var(--g3)); } .row[aria-checked=true] em::after { left: 23px; background: #fff4de; }
   #me-gifts { display: flex; justify-content: space-around; } #me-gifts button { background: none; border: 0; color: var(--soft); font: inherit; font-size: 16px; padding: 12px 4px; } #me-gifts button:active { opacity: .6; }
   .quiet-link { color: inherit; pointer-events: auto; padding: 8px 4px; } #me .quiet-link { display: inline-block; padding: 10px; font-size: 13px; color: #a88a70; }
+  /* Everyone who came through a host's open link */
+  #crowd-open { position: fixed; z-index: 4; left: 50%; transform: translateX(-50%); top: calc(12px + env(safe-area-inset-top)); height: 36px; padding: 0 18px; border: 0; border-radius: 999px; background: rgba(var(--umber),.7); color: var(--soft); font: inherit; font-size: 15px; white-space: nowrap; transition: opacity .6s; }
+  #crowd-open.due { color: rgb(var(--g1)); } .quiet #crowd-open, #home.intro ~ #crowd-open { opacity: 0; pointer-events: none; }
+  #crowd { position: fixed; inset: 0; z-index: 5; background: #000; overflow-y: auto; touch-action: pan-y; animation: arrive .45s ease-out; }
+  #crowd .step { margin: 0 auto; padding: calc(64px + env(safe-area-inset-top)) 0 calc(28px + env(safe-area-inset-bottom)); }
+  #crowd .lead { margin-bottom: 26px; } #crowd-list { margin: 18px 0; }
+  #crowd-done { position: fixed; z-index: 1; top: calc(10px + env(safe-area-inset-top)); left: 8px; padding: 12px; border: 0; border-radius: 999px; background: #000; color: var(--soft); font: inherit; font-size: 14px; }
+  #crowd .row { text-align: left; padding: 9px 2px; touch-action: pan-y; } #crowd .row i { flex: none; width: 42px; height: 42px; margin-right: 12px; border-radius: 50%; }
+  #crowd .row span { min-width: 0; } #crowd .row b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #crowd .row.due small { color: var(--cream); }
   #me-version { margin: 10px 0 0; font-size: 13px; color: #8f745e; }
   #lesson { position: fixed; inset: 0; z-index: 5; text-align: center; animation: arrive .45s ease-out; touch-action: manipulation; }
   body.learning :is(#leave, #fs, #trail-note, #reachbar, #label, #piece-day, #home, #bot, #install) { visibility: hidden; }
@@ -318,6 +327,15 @@
   <div id="orbs"></div>
 </div>
 <button id="bot" class="corner" hidden aria-label="Practise"></button>
+<button id="crowd-open" hidden></button>
+<div id="crowd" hidden role="dialog" aria-label="Everyone playing you"><button id="crowd-done">Back</button><div class="step">
+  <p class="lead" id="crowd-title"></p>
+  <p class="small" id="crowd-text"></p>
+  <button class="btn primary" id="crowd-next" hidden></button>
+  <button class="btn" id="crowd-share">Share your link</button>
+  <div id="crowd-list"></div>
+  <button class="btn text" id="crowd-stop"></button>
+</div></div>
 <div id="install" hidden><img src="icon-192.png?v=3" alt=""><span id="install-text"></span><button id="install-yes"></button><button id="install-no" aria-label="Not now">×</button></div>
 <div id="me" hidden role="dialog" aria-label="Your profile"><div class="step">
   <i id="me-light"></i>
@@ -700,7 +718,7 @@ function updateComets(dt) {
       });
       m.path.length = 0;
       // Lay smoke along the whole path since the last frame, so fast strokes stay unbroken
-      const g = (atHome && m.side && taken() && !intro) || m.dim < 0.5 ? 0 : (1.8 + Math.min(m.speed / 80, 10)) * m.size ** 2 * dt / Math.sqrt(Math.max(1, heads(m.side).length)), n = Math.min(6, 1 + Math.floor(Math.hypot(m.x - ox, m.y - oy) / 14));
+      const g = (atHome && m.side && settled() && !intro) || m.dim < 0.5 ? 0 : (1.8 + Math.min(m.speed / 80, 10)) * m.size ** 2 * dt / Math.sqrt(Math.max(1, heads(m.side).length)), n = Math.min(6, 1 + Math.floor(Math.hypot(m.x - ox, m.y - oy) / 14));
       for (let i = 1; i <= n; i++) {
         const f = i / n;
         splat(ox + (m.x - ox) * f, oy + (m.y - oy) * f, vx * dt * 7 / n, vy * dt * 7 / n, m.side ? 0 : g, m.side ? g : 0, 24);
@@ -952,7 +970,7 @@ function onCard(c) {
   const fresh = { name: String(c.name || '').slice(0, 24), room: roomKey, who: c.who, sub: c.sub, key: c.key, colour: paint(c.colour) };
   const keep = () => {
     const i = people.findIndex(p => p.room === roomKey);
-    if (i >= 0 && people[i].called) fresh.called = people[i].called;
+    if (i >= 0) for (const k of ['called', 'open', 'host']) if (people[i][k]) fresh[k] = people[i][k];
     if (i >= 0) people[i] = fresh; else people.push(fresh);
     person = fresh; save(); showReach();
   };
@@ -966,7 +984,11 @@ function onCard(c) {
 }
 let playing = null;                      // a touch being felt
 const left = new Set();                  // rooms where a touch is waiting for you
-const taken = () => people.length + invites.length;
+// Anyone who came through a host's open link is on top of the six (see Playing lots of people)
+const crowd = () => people.filter(p => p.open);
+const hosting = () => load('ft-host');
+const taken = () => people.length - crowd().length + invites.length;
+const settled = () => taken() > 0 || !!hosting();   // there's something to show on the first screen
 function showReach() {
   $('reachbar').hidden = solo || agHome || !(room || bot) || (!!playing && !playing.preview) || waiting();
   agShowAll();
@@ -981,7 +1003,7 @@ const PRICE = 7, DANCE_ON = 10 * 6e4;    // coming back to a dance within ten mi
 const reachDay = () => new Date(Date.now() - 5 * 36e5).toDateString();   // a new day starts at 5 in the morning
 const isPaid = () => !!store.get('ft-paid');
 const weekLeft = () => { const from = Number(store.get('ft-week')); return from ? from + WEEK - Date.now() : WEEK; };
-function startWeek() { if (people.length && !store.get('ft-week')) store.set('ft-week', String(Date.now())); }
+function startWeek() { if (people.some(p => !p.open) && !store.get('ft-week')) store.set('ft-week', String(Date.now())); }
 const usedToday = () => { const u = load('ft-today'); return u && u.day === reachDay() ? u : { day: reachDay() }; };
 const canUse = what => isPaid() || weekLeft() > 0 || !(usedToday().draw || usedToday().dance) || (what === 'dance' && Date.now() - usedToday().dance < DANCE_ON);
 function countUse(what) { const u = usedToday(); if (what !== 'dance' || !u.dance || Date.now() - u.dance >= DANCE_ON) store.set('ft-today', JSON.stringify({ ...u, [what]: Date.now() })); }
@@ -1027,7 +1049,7 @@ function startDance() { if (!canUse('dance')) return offerDance(); if (!together
 /* If they have Seven open but aren't on your board, Dance asks them to come. The question shows inside Seven, never as a notification.
    It's asked again every few seconds for a minute, so it goes away by itself if you leave, and it isn't your free drawing until they join. */
 let asking = null;                       // { until, sent, yes }: who you're waiting for is always whoever this board is with
-const canAsk = () => boardOn() && !bot && !together && !!person && !!person.who && online.has(roomKey) && !inviteSetUp();
+const canAsk = () => boardOn() && !bot && !together && !!person && !!person.who && !person.host && online.has(roomKey) && !inviteSetUp();   // someone playing hundreds of people can't be asked by all of them
 const askSend = (at, act) => { if (!eye || eye.readyState !== 1) return false; eye.send(JSON.stringify({ type: 'dance', room: at, act })); return true; };
 function askDance() {
   if (!canAsk() || asking) return;
@@ -1077,7 +1099,7 @@ function remember(what, began) {
 }
 let recapTimer = 0;
 function showRecap() {
-  const can = () => atHome && people.length && !isPaid() && !store.get('ft-recap-shown') && weekLeft() < 2 * 864e5 && $('ask').hidden && $('me').hidden && !lesson && !document.hidden;
+  const can = () => atHome && people.length && !isPaid() && !store.get('ft-recap-shown') && weekLeft() < 2 * 864e5 && $('ask').hidden && $('me').hidden && $('crowd').hidden && !lesson && !document.hidden;
   if (recapTimer || !can()) return;
   recapTimer = setTimeout(() => {
     recapTimer = 0;
@@ -1161,7 +1183,7 @@ function whyNotify(who) {
   if (Notification.permission === 'granted') return lightLamp();
   if (Notification.permission === 'denied' && !skipLamp) return ask('Notifications are blocked', apple ? 'Open your phone’s Settings, then Notifications, find Seven and allow them. Then come back and try again.' : 'Press and hold the Seven icon, tap App info, then Notifications, and allow them. In the browser, tap the icon beside the web address, then Permissions. Then come back and try again.', 'OK', false, null);
   ask(who ? `How will you hear from ${who}?` : 'How will you hear from your people?',
-    'With a soft tap, when it’s your go or they’ve drawn you something. Only your seven can send one. No adverts or automatic reminders, and you can turn them off whenever you like.', 'Allow notifications', false, lightLamp);
+    `With a soft tap, when it’s your go or they’ve drawn you something. Only ${hosting() ? 'people playing you' : 'your seven'} can send one. No adverts or automatic reminders, and you can turn them off whenever you like.`, 'Allow notifications', false, lightLamp);
   $('note-who').textContent = `${who || 'Your person'}’s played`; $('ask-note').hidden = false;
   $('ask-no').onclick = () => { store.set('ft-lamp-no', String(Date.now())); $('ask').hidden = true; if (skipLamp) { const go = skipLamp; skipLamp = null; return go(); } showInstall(); };
 }
@@ -1402,7 +1424,8 @@ const agKey = () => boardKey(roomKey);
    the end. The phone also keeps a note of any board still being played, so if it disappears you can be told why. */
 const goes = new Map();   // room -> { is, days }
 let goesKnown = false;    // true once the server has said which boards there are, so 'Start game' isn't offered by mistake
-const canStart = r => GAMES_ON && goesKnown && !goes.has(r);
+let crowdAt = 0;          // when a host last heard about everyone's boards. There can be hundreds, so they're looked up less often
+const canStart = r => GAMES_ON && goesKnown && !goes.has(r) && (crowdAt > 0 || !people.some(p => p.open && p.room === r));
 function learnGo(r, d) {
   const live = d && Array.isArray(d.stones) && d.began + AG_MS > Date.now(), mine = live && (d.turn ? d.turn === me : d.starter !== me);
   if (!live || (d.phase !== 'done' && !d.stones.length && !mine)) goes.delete(r);
@@ -1420,18 +1443,20 @@ const goWords = r => {
 };
 // A nudge is offered a day after your go, and once a day at most
 const nudgeDue = (r, at) => Date.now() - (at || Date.now()) > 864e5 && Date.now() - Number(store.get('ft-nudge-' + r) || 0) > 864e5;
-async function syncGoes() {
-  const list = people.filter(p => p.room && p.who);
+async function syncGoes(all) {
+  const asked = Date.now(), wide = atHome && !!crowd().length && (all === true || asked - crowdAt > 55000);
+  const list = people.filter(p => p.room && p.who && (!p.open || wide));
   if (!GAMES_ON || !list.length) return;
-  const a = await boxed([], list.flatMap(p => [boardKey(p.room), `touch:${p.room}:${p.who}`]));
+  const a = await boxed([], list.flatMap(p => [boardKey(p.room), `touch:${p.room}:${p.who}`]), [], true);
   if (!a) return;
+  if (wide) crowdAt = asked;
   const was = goesKnown && JSON.stringify([[...goes], [...left]]);
   goesKnown = true;
   for (const p of list) {
     learnGo(p.room, read(a.got[boardKey(p.room)] || ''));
     if (a.got[`touch:${p.room}:${p.who}`]) left.add(p.room); else left.delete(p.room);
   }
-  if (atHome && JSON.stringify([[...goes], [...left]]) !== was) showHome();
+  if (atHome && (wide || JSON.stringify([[...goes], [...left]]) !== was)) showHome();
 }
 // Once you're in Seven you can see it all for yourself, so anything still in the phone's notification list goes
 async function tidyNotes() {
@@ -1554,7 +1579,7 @@ function earnByInvite(p) {
 // Tell them once nothing else is going on, even if that's the next time Seven opens
 function praise() {
   const [now, ...rest] = load('ft-praise') || [];
-  if (!now || !atHome || document.hidden || intro || lesson || drawing || playing || agDraft.length || !$('ask').hidden || !$('me').hidden) return;
+  if (!now || !atHome || document.hidden || intro || lesson || drawing || playing || agDraft.length || !$('ask').hidden || !$('me').hidden || !$('crowd').hidden) return;
   store.set('ft-praise', JSON.stringify(rest));
   if (paint(now.c) === null) return;
   agFireworks(now.c);
@@ -2155,6 +2180,8 @@ function agFirstHelp() {
 }
 /* Two things worth asking, once each, and only ever on your first screen, so they never cover a board: who you'd play next, after your
    first finished game, and whether to keep your Seven safe, after your second. One visit gets one question, colours and notifications included */
+// The host you're waiting for, if you've had your go and there's nobody else to play yet
+const busyHost = () => taken() === 1 && !invites.length ? people.find(p => p.host && goes.has(p.room) && goes.get(p.room).is === 'theirs') : null;
 const placesLeft = () => { const n = PLACES - taken(); return `${n} ${n === 1 ? 'place' : 'places'} left`; };
 function gameOver() {
   if (bot || !ag || ag.gaveUp) return;
@@ -2164,11 +2191,17 @@ function gameOver() {
 const justAsked = () => store.set('ft-asked-at', String(Date.now()));
 let homeSince = 0;
 function askLater() {
-  if (!atHome || intro || lesson || document.hidden || drawing || playing || !$('ask').hidden || !$('me').hidden) { homeSince = 0; return; }
+  if (!atHome || intro || lesson || document.hidden || drawing || playing || !$('ask').hidden || !$('me').hidden || !$('crowd').hidden) { homeSince = 0; return; }
   if (!homeSince) homeSince = Date.now();
   if (Date.now() - homeSince < 2500 || Date.now() - (Number(store.get('ft-asked-at')) || 0) < 6e5 || (load('ft-praise') || []).length) return;
   const games = Math.max((load('ft-finished') || []).length, recap().games.length), alone = !taken();
-  if ((alone ? store.get('ft-bot-done') : games) && !store.get('ft-asked-next') && taken() < PLACES) {
+  const host = busyHost();
+  if (host && !store.get('ft-asked-next') && taken() < PLACES) {
+    store.set('ft-asked-next', '1'); justAsked(); tick('next_asked');
+    return ask('Play a friend while you wait', `${nameOf(host)} is playing lots of people, so their go could take a while. Seven is best with the people closest to you, and you have ${placesLeft()}. Playing is free, for you and for them.`,
+      'Invite someone', false, () => { tick('next_yes'); $('ask').hidden = true; addSomeone(); });
+  }
+  if ((alone ? store.get('ft-bot-done') : games) && !hosting() && !store.get('ft-asked-next') && taken() < PLACES) {
     store.set('ft-asked-next', '1'); justAsked(); tick('next_asked');
     return ask(alone ? 'Now play someone you know' : 'Who would you play next?',
       `${alone ? 'That was practice. It’s better with your own people. ' : ''}Seven is for you and the six people closest to you.${taken() ? ` You have ${placesLeft()}.` : ''} Playing is free, for you and for them.`,
@@ -2215,6 +2248,7 @@ function agGoHome() {
   store.del('ft-room'); store.set('ft-left', '1');
   history.replaceState(null, '', location.pathname); iconFor();
   showReach(); showHome(); lookOut();
+  if (person && person.open) { openCrowd(); syncGoes(true); }   // a host goes back to everyone who's waiting, not to the first screen
 }
 function agDown(e) {
   if (!boardOn() || !agMyTurn()) return;
@@ -2239,9 +2273,9 @@ function agCommit() {
   // While an invite's first lights are being placed, there's nothing to draw: the turn just passes
   // It stays on screen until the save lands and the invite page takes over
   // If they're here, or it's the computer, the turn passes and that's that
-  const apart = !together && !bot && !inviteSetUp() && !!person && !!person.who;
+  const apart = !together && !bot && !inviteSetUp() && !!person && !!person.who, crowded = apart && person.open;   // a host has too many goes to take to draw after each one
   // Once today's free drawing has gone it asks once a day, and after that the go just passes and you go home
-  const spent = apart && !canUse('draw'), draw = apart && !(spent && usedToday().asked);
+  const spent = apart && !canUse('draw'), draw = apart && !crowded && !(spent && usedToday().asked);
   if (draw) { agTell = true; startDraw(); }
   agAct({ stones, last, phase: 'place', shape: null }, true, undefined, apart && !draw);
   if (draw && spent) { countUse('asked'); offerDraw(); }
@@ -2492,9 +2526,18 @@ $('bot').onclick = () => { location.href = location.pathname + '?bot'; };
 /* ---------- Leaving things for each other ----------
    Your lamp's details can change, for example if you reinstall. Each phone keeps its latest in
    a box only the two of you can open, so nobody has to wait until you're next together. */
-async function boxed(put, get = [], take = []) {
+async function boxed(put, get = [], take = [], brief) {
+  if (put.length > 40 || get.length > 200) {   // a host with hundreds of people. The server takes this much at a time
+    const all = { kept: [], got: {}, took: {} };
+    for (let i = 0; i < Math.max(put.length / 40, get.length / 200, 1); i++) {
+      const a = await boxed(put.slice(i * 40, i * 40 + 40), get.slice(i * 200, i * 200 + 200), i ? [] : take, brief);
+      if (!a) return null;
+      all.kept.push(...a.kept); Object.assign(all.got, a.got); Object.assign(all.took, a.took);
+    }
+    return all;
+  }
   try {
-    const a = await fetch('box', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ put, get, take }), signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined });
+    const a = await fetch('box', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ put, get, take, brief }), signal: AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined });
     return a.ok ? await a.json() : null;
   } catch (e) { return null; }
 }
@@ -2504,14 +2547,17 @@ const goodSub = x => x && typeof x.endpoint === 'string' && x.endpoint.startsWit
 const mayShare = p => /^[0-9A-F]{26}$/.test(p.room || '') || given[p.room] === p.who;
 let relit = false, looked = null;   // looked: the first check for anything waiting
 async function syncCards() {
-  const list = people.filter(p => p.room && p.who);
-  // Invites still out there get your latest details too, so a yes can always find you
-  const out = invites.filter(i => i.code).map(i => i.code);
+  // A host swaps details with whoever's board is open, and with everyone every ten minutes
+  const host = hosting(), wide = !!host && Date.now() - (Number(store.get('ft-crowd-at')) || 0) > 6e5;
+  const list = people.filter(p => p.room && p.who && (!p.open || wide || p.room === roomKey));
+  // Invites still out there get your latest details too, so a yes can always find you. So does an open link
+  const out = invites.filter(i => i.code).map(i => i.code).concat(host ? [host.code] : []);
   if (!list.length && !out.length) return;
   const asked = Date.now(), mine = JSON.stringify({ name: myName(), colour: myColour, sub: lamp ? lamp.sub : null, key: lamp ? lamp.key : null });
   const quiet = !lamp && !!store.get('ft-brought');   // your Seven came here from another device, and its notifications still work. Leave them be until they're turned on here
   const a = await boxed(quiet ? [] : list.filter(mayShare).map(p => ({ k: `card:${p.room}:${me}`, v: mine })).concat(out.map(c => ({ k: `lamp:${c}`, v: mine }))), list.flatMap(p => [`card:${p.room}:${p.who}`, `dead:${p.room}:${me}`, `touch:${p.room}:${p.who}`, `touch:${p.room}:${me}`]));
   if (!a) return;
+  if (wide) store.set('ft-crowd-at', String(asked));
   let dead = false;
   for (const p of list) {
     const c = read(a.got[`card:${p.room}:${p.who}`]);
@@ -2543,7 +2589,7 @@ async function newLamp(name) {
   const pub = await crypto.subtle.exportKey('raw', pair.publicKey), key = (await crypto.subtle.exportKey('jwk', pair.privateKey)).d;
   const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: new Uint8Array(pub) });
   lamp = { name, sub: { endpoint: sub.endpoint, p256dh: b64(sub.getKey('p256dh')), auth: b64(sub.getKey('auth')) }, key };
-  store.set('ft-lamp', JSON.stringify(lamp)); store.del('ft-brought'); lookOut(); syncCards();
+  store.set('ft-lamp', JSON.stringify(lamp)); store.del('ft-brought'); store.del('ft-crowd-at'); lookOut(); syncCards();
 }
 // Your lamp comes on once, when you first set it up, and then stays on
 const lampTap = () => { if (!lamp) askLamp('', '', '', () => say('Notifications are on', 3), people[0] && nameOf(people[0])); };
@@ -2596,11 +2642,11 @@ function thenNotify(inv) {
 }
 // The other side of it: once you've had a go and you're waiting for theirs, there's something to hear about. Asked once
 function afterGo() {
-  if (!atHome || lamp || intro || lesson || document.hidden || !$('ask').hidden || !$('me').hidden || !canNotify() || Notification.permission === 'denied' || store.get('ft-lamp-asked') || recently('ft-lamp-no', 7)) return;
+  if (!atHome || lamp || intro || lesson || document.hidden || !$('ask').hidden || !$('me').hidden || !$('crowd').hidden || !canNotify() || Notification.permission === 'denied' || store.get('ft-lamp-asked') || recently('ft-lamp-no', 7)) return;
   const p = people.find(p => goes.has(p.room) && goes.get(p.room).is === 'theirs');
   if (!p) return;
   store.set('ft-lamp-asked', '1'); justAsked();
-  askLamp('', '', '', () => say('Notifications are on', 3), nameOf(p));
+  askLamp('', '', '', () => say('Notifications are on', 3), p.open ? '' : nameOf(p));
 }
 setInterval(afterGo, 1500);
 function offer(inv) {
@@ -2617,17 +2663,32 @@ function offer(inv) {
 
 const endInvite = i => { if (i && i.short) fetch('invite/done', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: i.short }), keepalive: true }).catch(() => {}); };
 function openInvite() {
-  const [, name, who, code, at, endpoint, p256dh, auth, key, tint, roomCode] = invite;
+  const [, name, who, code, at, endpoint, p256dh, auth, key, tint, roomCode, open] = invite;
   theirColour = paint(tint) === null ? 1 : tint;
   const away = (title, text) => ask(title, text, 'OK', false, () => { location.href = location.pathname; });
-  if (who === me) return away('This is your own invite', 'Send it to the person you want in your seven.');
-  if (Date.now() - at > WEEK) return away('This invite has run out', `Ask ${name} to send you a new one.`);
+  if (who === me) return away('This is your own invite', open ? 'Anyone who opens it gets their own game with you.' : 'Send it to the person you want in your seven.');
+  if (!open && Date.now() - at > WEEK) return away('This invite has run out', `Ask ${name} to send you a new one.`);
   if (people.some(p => p.who === who)) return away(`You and ${name} are already connected`, 'Find them on your first screen.');
   if (taken() >= PLACES) return away('All your places are taken', `Remove someone first, then open ${name}’s invite again.`);
   const hello = `${name} wants to play`;
+  // An open link: everyone who opens it gets their own board with the host, and starts it, so they can play straight away
+  const acceptOpen = async fresh => {
+    const a = await gifting('/open/join', { code, device, v: JSON.stringify({ name: myName(), room: fresh, who: me, colour: myColour }) });
+    if (a.state === 'closed' || a.state === 'full') {
+      ask(`${name} can’t take any more games`, 'You can still play Seven. Start a game with someone you’re close to, or practise first.', 'Invite someone', false, () => { location.replace(location.pathname + '#new'); location.reload(); });
+      $('ask-no').textContent = 'Not now'; $('ask-no').onclick = () => { location.href = location.pathname; };
+      return;
+    }
+    if (a.state !== 'in') return ask('That didn’t go through', a.trouble === 429 ? 'Lots of people are joining from where you are. Give it a few minutes, then try again.' : 'Check you’re online, then try again.', 'Try again', false, () => location.reload());
+    const got = await boxed([], [`lamp:${code}`]), l = got && read(got.got[`lamp:${code}`]), card = l && goodSub(l.sub) && l.key ? { sub: l.sub, key: l.key } : {};
+    people.push({ name, room: a.room, who, colour: paint(tint), host: 1, ...card }); if (lamp) given[a.room] = who;
+    const opened = load('ft-used'); store.set('ft-used', JSON.stringify([...(Array.isArray(opened) ? opened : []), code])); save();
+    location.href = location.pathname + '?go=start&new&room=' + a.room;
+  };
   const accept = async () => {
       let joinRoom = roomCode || freshCode();
       $('ask-yes').disabled = true; $('ask-yes').textContent = 'Opening…';
+      if (open) return acceptOpen(joinRoom);
       const yes = { code, name: myName(), room: joinRoom, colour: myColour, who: me, sub: lamp ? lamp.sub : undefined, key: lamp ? lamp.key : undefined };
       // Leave the answer where their app will find it, then try to tell them with a notification
       const left = await boxed([{ k: `join:${code}`, v: JSON.stringify(yes), once: true }], [`lamp:${code}`]);
@@ -2648,8 +2709,8 @@ function openInvite() {
       const opened = load('ft-used'); store.set('ft-used', JSON.stringify([...(Array.isArray(opened) ? opened : []), code])); save();   // for part of 28 December, something else was kept here
       location.href = location.pathname + (state === 'sent' ? '?new&room=' : '?new=later&room=') + joinRoom;
     };
-    const words = roomCode ? 'They’ve gone first, so it’s your go. Playing is free.' : 'Say yes, and you’ll stay connected. Playing is free.';
-    const label = roomCode ? 'Take your go' : 'Yes';
+    const words = open ? 'A game for two, played in turns. You go first. Playing is free.' : roomCode ? 'They’ve gone first, so it’s your go. Playing is free.' : 'Say yes, and you’ll stay connected. Playing is free.';
+    const label = open ? 'Play' : roomCode ? 'Take your go' : 'Yes';
     // Only a name stands between them and their go. Notifications can wait until there's something to hear about (see afterGo)
     const named = !!myName();
     ask(hello, words, label, !named, () => {
@@ -2678,6 +2739,7 @@ const box = (name, mode, fn) => new Promise((ok, no) => {
   } catch (e) { stop(e); }
 });
 async function collect() {
+  collectOpen();
   let found = [];
   try { found = await box('joins', 'readonly', s => s.getAll()); } catch (e) {}
   const waiting = invites.filter(i => i.code);
@@ -2708,7 +2770,7 @@ async function runOut() {
   }
 }
 // While you're waiting for an answer, look for it now and then
-setInterval(() => { if (!document.hidden && atHome && invites.length) collect(); }, 15000);
+setInterval(() => { if (!document.hidden && atHome && (invites.length || hosting())) collect(); }, 15000);
 
 /* ---------- First screen: your people as lights ---------- */
 let atHome = false;
@@ -2718,17 +2780,20 @@ function glow(n, state) {
   if (!state) return `radial-gradient(circle, ${c(2, 0.65)} 0 7%, ${c(3, 0.45)} 22%, rgba(57,44,35,.45) 45%, rgba(57,44,35,0) 70%)`;
   return `radial-gradient(circle, ${c(0, 1)} 0 10%, ${c(1, 1)} 19%, ${c(2, 0.62)} 37%, ${c(3, 0.27)} 56%, ${c(4, 0)} 71%)`;
 }
+const stateOf = p => left.has(p.room) ? 'Drew you something' : online.has(p.room) ? (canStart(p.room) ? 'Here · start game' : goWords(p.room) ? 'Here · ' + goWords(p.room).toLowerCase() : 'Here now') : goWords(p.room) || (canStart(p.room) ? 'Start game' : '');
+const boardLink = p => location.pathname + (canStart(p.room) && !left.has(p.room) ? '?go=start' : '?go') + '&room=' + encodeURIComponent(p.room);
 function showHome() {
   startWeek();
-  $('home').hidden = !atHome || !taken(); $('gate').hidden = !atHome || !!taken(); $('bot').hidden = !atHome || !GAMES_ON;
+  $('home').hidden = !atHome || !settled(); $('gate').hidden = !atHome || settled(); $('bot').hidden = !atHome || !GAMES_ON;
   if (atHome) $('leave').hidden = true;
   showInstall();
   if (!atHome) return;
-  $('fs').style.display = taken() ? 'none' : '';
-  const list = [...people.map(p => ({ p, text: nameOf(p) || 'Someone', small: left.has(p.room) ? 'Drew you something' : online.has(p.room) ? (canStart(p.room) ? 'Here · start game' : goWords(p.room) ? 'Here · ' + goWords(p.room).toLowerCase() : 'Here now') : goWords(p.room) || (canStart(p.room) ? 'Start game' : ''),
+  $('fs').style.display = settled() ? 'none' : '';
+  drawCrowd();
+  const list = [...people.filter(p => !p.open).map(p => ({ p, text: nameOf(p) || 'Someone', small: stateOf(p),
     cls: (online.has(p.room) ? 'here' : 'idle') + (left.has(p.room) ? ' left' : goes.has(p.room) && goes.get(p.room).is !== 'theirs' ? ' go' : '') })),
     ...invites.map(i => ({ i, text: i.name || 'Invited', small: inviteDays(i) > 2 ? 'Not joined yet' : inviteDays(i) === 2 ? '2 days left to join' : 'Last day to join', cls: 'dim' }))];
-  if (list.length < PLACES) list.push({ text: 'Someone new', small: placesLeft(), cls: 'add' });
+  if (list.length < PLACES) list.push({ text: 'Someone new', small: busyHost() ? 'Play while you wait' : placesLeft(), cls: 'add' });
   // You sit in the middle, with your people around you
   const n = list.length, rx = n < 3 ? 0 : Math.min(w * 0.36, 180), ry = n < 3 ? Math.min(h * 0.24, 190) : Math.min(h * 0.285, 240), midY = h * 0.47;
   list.push({ me: true, text: myName() || 'You', small: lamp ? '' : 'Notifications off', cls: 'me' + (lamp ? ' on' : '') + (lamp && together ? ' here' : '') });
@@ -2766,7 +2831,7 @@ function showHome() {
         if (f && f.code === o.i.code) { location.href = location.pathname + '?room=' + encodeURIComponent(f.room); return; }
         return offer(o.i);
       }
-      location.href = location.pathname + (canStart(o.p.room) && !left.has(o.p.room) ? '?go=start' : '?go') + '&room=' + encodeURIComponent(o.p.room);
+      location.href = boardLink(o.p);
     };
     return b;
   }));
@@ -2800,7 +2865,7 @@ async function endBoardWith(p) {
 function remove(o) {
   const gone = () => {
     // Take them off the screen first. Noting it for the notifications can follow behind
-    if (o.p) { people = people.filter(p => p !== o.p); delete given[o.p.room]; store.set('ft-gone', JSON.stringify([...(load('ft-gone') || []), o.p.room].slice(-30))); online.delete(o.p.room); if (store.get('ft-room') === o.p.room) store.del('ft-room'); }
+    if (o.p) { people = people.filter(p => p !== o.p); delete given[o.p.room]; store.set('ft-gone', JSON.stringify([...(load('ft-gone') || []), o.p.room].slice(-30))); online.delete(o.p.room); if (o.p.open) dropFromCrowd(o.p); if (store.get('ft-room') === o.p.room) store.del('ft-room'); }
     else invites = invites.filter(i => i !== o.i);
     $('ask').hidden = true;
     save(); showHome();
@@ -2811,9 +2876,103 @@ function remove(o) {
     if (o.i && o.i.code) boxed([{ k: `join:${o.i.code}`, v: 'cancelled', once: true }]).then(a => { if (o.i.room && a && a.kept.length) boxed([], [], [boardKey(o.i.room)]); });   // unless they've just said yes
     if (o.i && o.i.code) box('joins', 'readwrite', s => s.put({ code: o.i.code }, o.i.code)).catch(() => {});
   };
-  if (o.p) ask(`Remove ${o.text}?`, 'You won’t be able to play each other, and their place opens up. They won’t be told, but if you’re mid-game, they win it.', 'Remove', false, gone);
+  if (o.p) ask(`Remove ${o.text}?`, `You won’t be able to play each other${o.p.open ? '' : ', and their place opens up'}. They won’t be told, but if you’re mid-game, they win it.`, 'Remove', false, gone);
   else { ask('Cancel this invite?', `The link will stop working${o.i.room ? ', and your first go is cleared' : ''}.`, 'Cancel invite', false, gone); $('ask-no').textContent = 'Keep it'; }
 }
+
+/* ---------- Playing lots of people ----------
+   For launching Seven. A host has one open link, and everyone who opens it gets a board of their own with them, on top of the
+   host's own six. Only someone with the key from the stats page can become one. Everyone who joins still has six places, which is
+   how it spreads. The server keeps the list of who's joined, so a host's saved copy doesn't carry it (see carryPack). */
+let crowdBusy = false;
+async function becomeHost(key) {
+  if (hosting()) return openCrowd();
+  if (!myName()) return ask('What should they call you?', 'This is the name everyone will see.', 'Next', true, () => {
+    const name = $('ask-name').value.trim();
+    if (!name) return $('ask-name').focus();
+    store.set('ft-name', name); becomeHost(key);
+  });
+  ask('Play lots of people', 'You’ll get one link to share anywhere. Everyone who opens it starts their own game with you, up to 500 people. Your six places stay as they are.\n\nThe games live on this device, so do this where you’ll play.', 'Make my link', false, async () => {
+    $('ask-yes').disabled = true; $('ask-yes').textContent = 'Making it…';
+    const code = freshCode(), token = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
+    const a = await gifting('/open/make', { key, code, token, payload: pack([1, myName(), me, code, Date.now(), '', '', '', '', myColour, '', 1]) });
+    if (!a.short) return ask('That didn’t work', a.trouble === 403 ? 'Open the link on your stats page again, then try once more.' : 'Check you’re online, then try again.', 'Try again', false, () => becomeHost(key));
+    store.set('ft-host', JSON.stringify({ code, token, short: a.short, after: 0 }));
+    $('ask').hidden = true; syncCards(); showHome(); openCrowd();
+  });
+}
+// Who's joined since last time. The server sends a few it's sent before, in case two people joined at the same moment
+async function collectOpen() {
+  if (!hosting() || crowdBusy || solo || invite) return;
+  crowdBusy = true;
+  const fresh = [], gone = new Set(load('ft-gone') || []);
+  try {
+    for (let more = true; more;) {
+      const h = hosting(), a = h && await gifting('/open/joins', { code: h.code, token: h.token, after: h.after });
+      if (!a || !Array.isArray(a.list)) break;
+      for (const { n, v } of a.list) {
+        const j = read(v);
+        h.after = Math.max(h.after, n);
+        if (!j || !j.who || j.who === me || !/^[0-9A-F]{26}$/.test(j.room) || gone.has(j.room) || people.some(p => p.room === j.room || p.who === j.who)) continue;
+        const p = { name: String(j.name || 'Someone').slice(0, 24), room: j.room, who: j.who, colour: paint(j.colour), open: 1, n };
+        people.push(p); given[p.room] = p.who; fresh.push(p);
+        if (p.room === roomKey) { person = p; if (p.colour !== null) theirColour = p.colour; }
+      }
+      h.closed = a.closed; store.set('ft-host', JSON.stringify(h));
+      more = a.more;
+    }
+  } finally { crowdBusy = false; }
+  if (!fresh.length) return;
+  save(); showReach(); showHome();
+  if (atHome) { say(fresh.length === 1 ? `${fresh[0].name} joined` : `${fresh.length} people joined`, 4); syncGoes(true); } else syncCards();
+}
+function dropFromCrowd(p) { const h = hosting(); if (h) gifting('/open/set', { code: h.code, token: h.token, gone: p.n }); }
+// Whoever's waited longest comes first, then finished games, then anyone who's here
+const crowdRank = p => { const g = goes.get(p.room); return g && g.is === 'mine' ? 0 : left.has(p.room) ? 1 : g && g.is === 'over' ? 2 : online.has(p.room) ? 3 : g ? 4 : 5; };
+const crowdOrder = () => crowd().map(p => ({ p, rank: crowdRank(p), at: (goes.get(p.room) || {}).at || 0 })).sort((a, b) => a.rank - b.rank || a.at - b.at || (b.p.n || 0) - (a.p.n || 0));
+function drawCrowd() {
+  const h = hosting();
+  $('crowd-open').hidden = !h || !atHome;
+  if (!h) return;
+  const list = crowdOrder(), due = list.filter(o => o.rank === 0).length, all = list.length;
+  $('crowd-open').textContent = due ? `${due} waiting for your go` : all ? `${all} ${all === 1 ? 'person' : 'people'} playing you` : 'Share your link';
+  $('crowd-open').classList.toggle('due', !!due);
+  if ($('crowd').hidden) return;
+  $('crowd-title').textContent = due ? `${due} waiting for your go` : all ? 'Nobody’s waiting for you' : 'Nobody’s joined yet';
+  $('crowd-text').textContent = `${all ? `${all} ${all === 1 ? 'person has' : 'people have'} joined. ` : ''}${h.closed ? 'Your link isn’t letting anyone new in.' : 'Anyone who opens your link gets their own game with you.'}`;
+  $('crowd-next').hidden = !due; if (due) { $('crowd-next').textContent = `Play ${nameOf(list[0].p)}`; $('crowd-next').onclick = () => { location.href = boardLink(list[0].p); }; }
+  $('crowd-share').hidden = !!h.closed; $('crowd-share').classList.toggle('primary', !due);
+  $('crowd-stop').textContent = h.closed ? 'Let new people join' : 'Stop new people joining';
+  $('crowd-list').replaceChildren(...list.map(({ p, rank }) => {
+    const b = document.createElement('button'), i = document.createElement('i'), t = document.createElement('span'), name = document.createElement('b'), small = document.createElement('small');
+    b.className = 'row' + (rank < 3 ? ' due' : ''); i.style.background = glow(paint(p.colour) === null ? 1 : p.colour, online.has(p.room) ? 'here' : true);
+    name.textContent = nameOf(p); small.textContent = stateOf(p); t.append(name, small); b.append(i, t);
+    let timer = 0, held = false;
+    b.oncontextmenu = e => { e.preventDefault(); about({ p, text: nameOf(p) }); };
+    b.onpointerdown = () => { held = false; clearTimeout(timer); timer = setTimeout(() => { held = true; buzz(8); about({ p, text: nameOf(p) }); }, 550); };
+    b.onpointerup = b.onpointerleave = b.onpointercancel = () => clearTimeout(timer);
+    b.onclick = () => { if (!held) location.href = boardLink(p); };
+    return b;
+  }));
+}
+function openCrowd() { if (!hosting()) return; $('crowd').hidden = false; drawCrowd(); if (atHome && Date.now() - crowdAt > 5000) syncGoes(true); }
+$('crowd-open').onclick = openCrowd;
+$('crowd-done').onclick = () => { $('crowd').hidden = true; showHome(); };
+$('crowd-share').onclick = async () => {
+  const url = `${location.origin}/i/${hosting().short}`, copy = async () => { try { await navigator.clipboard.writeText(url); say('Link copied', 3); } catch (e) { ask('Your link', url, 'Done', false, null); } };
+  if (!navigator.share) return copy();
+  try { await navigator.share({ text: 'Come and play me at Seven. Playing is free.', url }); } catch (e) { if (e.name !== 'AbortError') copy(); }
+};
+$('crowd-stop').onclick = () => {
+  const h = hosting(), closed = !h.closed, go = async () => {
+    $('ask').hidden = true;
+    const a = await gifting('/open/set', { code: h.code, token: h.token, closed });
+    if (a.state !== 'ok') return say('That didn’t work. Try again in a moment.', 4);
+    store.set('ft-host', JSON.stringify({ ...hosting(), closed })); drawCrowd();
+  };
+  if (!closed) return go();
+  ask('Stop new people joining?', 'Your link stops letting anyone new in. Games you’ve already got carry on, and you can open it again.', 'Stop', false, go);
+};
 
 /* ---------- You: name, colour, lamp and plan ---------- */
 // From the profile straight to inviting someone
@@ -2978,6 +3137,7 @@ function mergeSame(a, b) {
   const folk = all('ft-people', 'room').filter(p => !gone.has(p.room)).slice(0, PLACES);
   o['ft-people'] = JSON.stringify(folk);
   o['ft-invites'] = JSON.stringify(all('ft-invites', 'code').filter(i => !folk.some(p => p.room === i.room)).slice(0, PLACES - folk.length));
+  if (!o['ft-host'] && b['ft-host']) o['ft-host'] = b['ft-host'];
   o['ft-given'] = JSON.stringify({ ...read(b['ft-given'] || '{}'), ...read(a['ft-given'] || '{}') });
   for (const k of ['ft-invited', 'ft-gone']) { const l = [...new Set([a, b].flatMap(x => read(x[k] || '[]') || []))]; if (l.length) o[k] = JSON.stringify(l.slice(-30)); }
   return o;
@@ -3097,7 +3257,7 @@ const INTRO = { meet: 1.7, glide: 2.1, there: 3, end: 3.5 };   // seconds since 
 const smooth = (a, b, t) => { const u = clamp((t - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 let intro = false;
 function playIntro() {
-  if (!atHome || !taken() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!atHome || !settled() || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   try { if (sessionStorage.getItem('ft-intro')) return; sessionStorage.setItem('ft-intro', '1'); } catch (e) { return; }
   intro = true; showInstall(); $('home').classList.add('intro'); c.classList.add('opening');
   const end = () => {
@@ -3236,7 +3396,7 @@ function homeFingers() {
 let checkedAt = Date.now();
 async function freshen() {
   const touching = [...comets.keys()].some(k => /^L\d/.test(k));   // real fingers, not the 7 on the opening screen
-  if (document.hidden || together || touching || intro || playing || drawing || feeling || lesson || seeking || asking || agDraft.length || !$('ask').hidden || !$('me').hidden || Date.now() - checkedAt < 5000) return;
+  if (document.hidden || together || touching || intro || playing || drawing || feeling || lesson || seeking || asking || agDraft.length || !$('ask').hidden || !$('me').hidden || !$('crowd').hidden || Date.now() - checkedAt < 5000) return;
   checkedAt = Date.now();
   try {
     const v = (await (await fetch('version', { cache: 'no-store' })).text()).trim();
@@ -3269,8 +3429,16 @@ const returning = (() => { try { const n = Number(store.get('ft-visits')) || 0; 
 let carriedUp = '', carryAt = 0;
 function carryPack(withKeep = true) {
   const all = Object.keys(localStorage).filter(k => k.startsWith('ft-') && !/^ft-(carr|lamp|visit|install|was-installed|tried|board-|nudge|keep-)/.test(k) && (withKeep || !/^ft-(keep|brought)$/.test(k))).sort().map(k => [k, store.get(k)]);
+  const h = hosting(), rooms = new Set(crowd().map(p => p.room));
+  if (h) for (let i = all.length - 1; i >= 0; i--) {
+    const [k] = all[i], at = /^ft-(?:tally|ended)-(.+)$/.exec(k);
+    if (at && rooms.has(at[1]) || k === 'ft-crowd-at') all.splice(i, 1);
+    else if (k === 'ft-host') all[i] = [k, JSON.stringify({ ...h, after: 0 })];
+    else if (k === 'ft-people') all[i] = [k, JSON.stringify(people.filter(p => !p.open))];
+    else if (k === 'ft-given' || k === 'ft-weeks') all[i] = [k, JSON.stringify(Object.fromEntries(Object.entries(load(k) || {}).filter(([r]) => !rooms.has(r))))];
+  }
   const most = JSON.stringify(all);
-  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|weeks|gomoku-wins|unlocked|invited|praise|found|outshine-seen3|keep|brought|gone)$/.test(k)));
+  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|weeks|gomoku-wins|unlocked|invited|praise|found|outshine-seen3|keep|brought|gone|host)$/.test(k)));
 }
 async function carryUp() {
   if (!carries || Date.now() < carryAt || !carryCode()) return;
@@ -3287,7 +3455,7 @@ if (navigator.getInstalledRelatedApps) navigator.getInstalledRelatedApps().then(
 setTimeout(() => { waited = true; showInstall(); }, 3500);
 function showInstall() {
   const lampFirst = people.length > 0 && !lamp && canNotify() && !recently('ft-lamp-no', 7);
-  const install = canInstall() && (taken() > 0 || returning);
+  const install = canInstall() && (settled() || returning);
   nudge = !atHome || intro ? '' : lampFirst ? 'lamp' : install ? 'install' : '';
   $('install').hidden = !nudge; document.body.classList.toggle('nudge', !!nudge);
   $('install-no').hidden = nudge === 'install';
@@ -3426,7 +3594,7 @@ function frame(now) {
   for (const id of moved) { const m = comets.get('L' + id); if (m) sendLive('move', id, m.tx, m.ty); }
   moved.clear();
   if (solo || invite) soloFingers();
-  else if (atHome && (intro || !taken())) { logoFingers(); if (!intro) cornerFinger(); }
+  else if (atHome && (intro || !settled())) { logoFingers(); if (!intro) cornerFinger(); }
   else if (atHome) homeFingers();
   if (carrying) carryKeep();
   if (playing) playTouch();
@@ -3490,6 +3658,9 @@ else if (bot) { $('leave').hidden = false; loadAg(); showReach(); }
 else if (invite) openInvite();
 else if (room) { store.set('ft-room', room); store.del('ft-left'); iconFor(room); showReach(); $('leave').hidden = false; connect(); if (FINISH_ON) loadPiece(); if (GAMES_ON) loadAg(); }
 else atHome = true;
+// From the stats page, to become a host. The key comes out of the address straight away
+{ const key = new URLSearchParams(location.hash.slice(1)).get('host'); if (key) { history.replaceState(null, '', location.pathname + location.search); if (atHome) setTimeout(() => becomeHost(key), 600); } }
+if (location.hash === '#new') { history.replaceState(null, '', location.pathname); if (atHome) setTimeout(addSomeone, 600); }
 if (params.has('invite')) {
   const busy = params.get('invite') === 'busy';
   history.replaceState(null, '', location.pathname);
