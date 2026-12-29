@@ -280,8 +280,9 @@
  "Opening…": "Abrindo…",
  "This invite has already been used": "Este convite já foi usado",
  "{0}’s invite no longer works": "O convite de {0} não funciona mais",
- "They’ve gone first, so it’s your go. Playing is free.": "A primeira jogada já foi feita, agora é sua vez. Jogar é grátis.",
- "Say yes, and you’ll stay connected. Playing is free.": "Diga sim e vocês ficam conectados. Jogar é grátis.",
+ "They’ve gone first, so it’s your go.": "A primeira jogada já foi feita, agora é sua vez.",
+ "Say yes, and you’ll stay connected.": "Diga sim e vocês ficam conectados.",
+ "Playing is free.": "Jogar é grátis.",
  "Take your go": "Faça sua jogada",
  "Yes": "Sim",
  "{0} didn’t join, so their place is free again": "{0} não entrou, então o lugar está livre de novo",
@@ -486,6 +487,5 @@
  "Your code for Seven is {0}": "Seu código do Seven é {0}",
  "Your code for Seven": "Seu código do Seven",
  "You’re invited to play": "Você recebeu um convite para jogar",
- "A game for two. Playing is free.": "Um jogo para dois. Jogar é grátis.",
  "Open Seven": "Abrir o Seven"
 }

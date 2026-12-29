@@ -4,6 +4,7 @@
 // Besides that: daily totals, and faults the app reports (see Stats, near the end). If what's kept changes, change privacy.html too.
 const http = require('http');
 const crypto = require('crypto');
+const { statsPage } = require('./stats-page');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
@@ -42,7 +43,7 @@ const wordsIn = lang => (k, ...gaps) => ((WORDS[lang] || {})[k] || k).replace(/\
 // Lets an app that's been left open notice there's a newer version
 const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 // The version people see is the page's own. /health gives the server's too, so a change that's only here can be checked
-const SERVER = crypto.createHash('sha256').update(['server.js', 'sw.js', 'privacy.html'].map(f => fs.readFileSync(path.join(__dirname, f))).join('')).digest('hex').slice(0, 12);
+const SERVER = crypto.createHash('sha256').update(['server.js', 'stats-page.js', 'sw.js', 'privacy.html'].map(f => fs.readFileSync(path.join(__dirname, f))).join('')).digest('hex').slice(0, 12);
 const VERSION = crypto.createHash('sha256').update(page + WORDS_V + (KEEP ? 'keep' : '')).digest('hex').slice(0, 12);
 const pageOut = page.replace('__VERSION__', VERSION).replace('__LANGS__', () => LANGS).replaceAll('__WORDS__', WORDS_V).replace('__OLD__', OLD).replace('__SITE__', SITE).replace('__KEEP__', KEEP ? 'on' : '');
 
@@ -166,7 +167,8 @@ function count(event, n = 1) {
 }
 // Things only the app can see, like a board being finished. It sends the kind of thing and nothing else
 const FROM_APP = ['board_started', 'go_played', 'board_finished', 'board_again', 'board_given_up', 'board_ran_out', 'dance_started', 'star_started', 'star_finished', 'nudge_sent', 'next_asked', 'next_yes', 'keep_asked', 'recap_shown', 'pay_shown', 'pay_yes',
-  'invite_opened', 'colour_tapped', 'colour_invited', 'week_1', 'week_2', 'week_3', 'week_4', 'week_5'];   // someone's first go of their nth week with one person
+  'invite_opened', 'colour_tapped', 'colour_invited', 'week_1', 'week_2', 'week_3', 'week_4', 'week_5',
+  'open_opened', 'open_go', 'open_back', 'open_invited', 'open_friend'];   // the open_ ones are each once per person who came from an open link, except open_friend, which is once per friend they bring. week_ is someone's first go of their nth week with one person
 function addOne(req, res) {
   readJson(req, res, async (d, answer) => {
     if (d && FROM_APP.includes(d.what) && !tooMany(req, 'count', 3000)) count(d.what);
@@ -463,9 +465,9 @@ function boxes(req, res) {
 // the known ones aren't given it
 const PREVIEWS = /facebookexternalhit|facebot|twitterbot|whatsapp\/|slackbot|slack-img|discordbot|telegrambot|linkedinbot|skypeuripreview|googlebot|bingbot|applebot|redditbot|embedly|iframely|vkshare|line-poker|kakaotalk-scrap/i;
 function inviteCard(payload, preview) {
-  let name = '', played = false, lang = 'en';   // an open link's boards start with the host's first lights down, so it counts as played too
-  try { const p = JSON.parse(Buffer.from(payload, 'base64url').toString()); name = String(p[1] || '').trim().slice(0, 24); played = !!(p[10] || p[11]); lang = langOf(p[12]); } catch (e) {}
-  const tr = wordsIn(lang), title = name ? tr('{0} wants to play', name) : tr('You’re invited to play'), text = played ? tr('They’ve gone first, so it’s your go. Playing is free.') : tr('A game for two. Playing is free.'), to = /^[\w-]+$/.test(payload) ? '/#i=' + payload : '/?invite=gone';
+  let name = '', played = false, open = false, lang = 'en';   // an open link's boards start with the host's first lights down, so it counts as played too
+  try { const p = JSON.parse(Buffer.from(payload, 'base64url').toString()); name = String(p[1] || '').trim().slice(0, 24); open = !!p[11]; played = !!(p[10] || open); lang = langOf(p[12]); } catch (e) {}
+  const tr = wordsIn(lang), title = name ? tr('{0} wants to play', name) : tr('You’re invited to play'), text = tr(played ? 'They’ve gone first, so it’s your go.' : 'A game for two.') + ' ' + tr('Playing is free.'), to = /^[\w-]+$/.test(payload) ? '/#i=' + payload : '/?invite=gone';
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000">
 <title>${safe(title)}</title><meta name="description" content="${safe(text)}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Seven"><meta property="og:title" content="${safe(title)}"><meta property="og:description" content="${safe(text)}">
@@ -473,7 +475,8 @@ function inviteCard(payload, preview) {
 <meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/favicon-32.png?v=5" type="image/png">
 <style>body{margin:0;background:#000;color:#c9a184;font:17px sans-serif;text-align:center;padding-top:40vh}a{color:inherit}</style></head><body>${preview ? `<a href="${to}">${tr('Open Seven')}</a>` : `<script>
 try { fetch('/count', { method: 'POST', body: '{"what":"invite_opened"}', keepalive: true }).catch(function () {}); } catch (e) {}
-location.replace('${to}');
+${open ? `try { if (!localStorage.getItem('ft-open-seen') && !localStorage.getItem('ft-host')) { localStorage.setItem('ft-open-seen', '1'); fetch('/count', { method: 'POST', body: '{"what":"open_opened"}', keepalive: true }).catch(function () {}); } } catch (e) {}
+` : ''}location.replace('${to}');
 </script><noscript><a href="${to}">${tr('Open Seven')}</a></noscript>`}</body></html>`;
 }
 async function openInvite(req, res, raw) {
@@ -665,19 +668,7 @@ setInterval(() => {
 /* ---------- Stats ----------
    Daily totals, for learning how Seven is used and what to improve. Open /stats?key=... once
    STATS_KEY is set in Render. Without the key, or without a database, the page isn't there at all.
-   Add &format=json for the raw numbers. */
-const STAT_EVENTS = ['visit', ...FROM_APP, 'phone_joined', 'room_paired', 'room_full', 'live_touch_started', 'touch_left',
-  'touch_notified', 'reach_sent', 'reach_off', 'reach_wait', 'reach_failed', 'invite_made',
-  'invite_accepted', 'invite_closed', 'open_joined', 'open_full', 'gift_made', 'gift_redeemed', 'kept_safe'];
-const STAT_LABELS = { visit: 'Opened', board_started: 'Boards started', go_played: 'Goes played', board_finished: 'Boards finished', board_again: 'Play again',
-  board_given_up: 'Boards given up', board_ran_out: 'Boards ran out', dance_started: 'Dances', star_started: 'Practice games started', star_finished: 'Practice games finished', nudge_sent: 'Nudges', phone_joined: 'Phones in a room', room_paired: 'Rooms with two',
-  room_full: 'Turned away, room full', live_touch_started: 'Live touches started', touch_left: 'Drawings left',
-  touch_notified: 'Drawing notifications', reach_sent: 'Notifications sent', reach_off: 'Notifications, phone off',
-  reach_wait: 'Notifications held back', reach_failed: 'Notifications failed', invite_made: 'Invites made',
-  invite_opened: 'Invite links opened', invite_accepted: 'Invites accepted', invite_closed: 'Invites closed', open_joined: 'Joined from your open link', open_full: 'Turned away, open link full',
-  gift_made: 'Gifts made', gift_redeemed: 'Gifts opened', kept_safe: 'Kept safe with an email', keep_asked: 'Asked to keep it safe', recap_shown: 'Week recaps shown', pay_shown: 'Asked to pay', pay_yes: 'Tapped pay (pretend)',
-  colour_tapped: 'Tapped unlock a colour', colour_invited: 'Colours earned by inviting',
-  week_1: 'Playing, 1st week', week_2: '2nd week', week_3: '3rd week', week_4: '4th week', week_5: '5th week on' };
+   Add &format=json for the raw numbers. What it looks like is in stats-page.js. */
 const safe = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 async function stats(req, res) {
   const url = new URL(req.url, 'http://localhost');
@@ -688,34 +679,17 @@ async function stats(req, res) {
   try {
     const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
     const { rows } = await query('SELECT day::text AS day, event, n FROM daily_stats WHERE day >= $1', [since]);
-    const weeks = Object.fromEntries((await query("SELECT event, sum(n)::int AS n FROM daily_stats WHERE event LIKE 'week\\_%' GROUP BY event")).rows.map(r => [r.event, r.n]));
+    const ever = Object.fromEntries((await query("SELECT event, sum(n)::int AS n FROM daily_stats WHERE event LIKE 'week\\_%' OR event LIKE 'open\\_%' GROUP BY event")).rows.map(r => [r.event, r.n]));
     const faults = (await query('SELECT what, phone, max(day)::text AS last, string_agg(DISTINCT version, \', \') AS versions, sum(n)::int AS n FROM problems WHERE day >= $1 GROUP BY what, phone ORDER BY max(day) DESC, sum(n) DESC LIMIT 50', [since])).rows;
     const byDay = {};
     for (const r of rows) (byDay[r.day] ||= {})[r.event] = r.n;
-    const days = Object.keys(byDay).sort().reverse();
+    const only = p => Object.fromEntries(Object.entries(ever).filter(([e]) => e.startsWith(p)));
     if (url.searchParams.get('format') === 'json') {
       res.writeHead(200, { ...headers, 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ days: byDay, weeks, problems: faults }));
+      return res.end(JSON.stringify({ days: byDay, weeks: only('week_'), open: only('open_'), problems: faults }));
     }
-    const sum = ev => days.reduce((s, d) => s + (byDay[d][ev] || 0), 0);
-    const head = STAT_EVENTS.map(e => `<th title="${e}">${STAT_LABELS[e]}</th>`).join('');
-    const totals = `<tr class="total"><th>Last 30 days</th>${STAT_EVENTS.map(e => `<td>${sum(e)}</td>`).join('')}</tr>`;
-    const body = days.map(d => `<tr><td>${d}</td>${STAT_EVENTS.map(e => `<td>${byDay[d][e] || 0}</td>`).join('')}</tr>`).join('');
     res.writeHead(200, { ...headers, 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex">
-<title>Seven stats</title>
-<style>body{font:14px system-ui,sans-serif;color:#392c23;background:#fff;margin:24px}h1{font-size:20px;color:#143a33}h2{font-size:16px;color:#143a33;margin-top:28px}.faults td:last-child{white-space:normal;min-width:260px;text-align:left}p{color:#555;max-width:60ch}.wrap{overflow-x:auto}table{border-collapse:collapse;font-size:13px}th,td{border-bottom:1px solid #eadfd5;padding:6px 10px;text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:#e47b12;font-weight:600}.total th,.total td{font-weight:700;border-bottom:2px solid #392c23}</style>
-<h1>Seven, daily totals</h1>
-<p>Counts only. No names, rooms or touch positions. Saved about once a minute, so today can run a minute behind.</p>
-<h2>Play lots of people</h2>
-<p><a href="/#host=${hostKey()}">Get one link that anyone can use to play you</a>. Open this on the phone you’ll play from. It’s only for you, so don’t share this page. Share the link Seven gives you.</p>
-<h2>Do people come back?</h2>
-<p>Each person counts once a week for each friend they play. If 10 played in a 1st week and 6 in a 2nd, about 6 in 10 came back, once those 10 have had time to.</p>
-<div class="wrap"><table><tr>${[1, 2, 3, 4, 5].map(n => `<th>${['1st week', '2nd', '3rd', '4th', '5th on'][n - 1]}</th>`).join('')}</tr><tr>${[1, 2, 3, 4, 5].map(n => `<td>${weeks['week_' + n] || 0}</td>`).join('')}</tr></table></div>
-<h2>Things that went wrong</h2>
-${faults.length ? `<div class="wrap"><table class="faults"><tr><th>Last seen</th><th>Times</th><th>Phone</th><th>Version</th><th>What</th></tr>${faults.map(f => `<tr><td>${f.last}</td><td>${f.n}</td><td>${safe(f.phone)}</td><td>${safe(f.versions)}</td><td>${safe(f.what)}</td></tr>`).join('')}</table></div>` : '<p>Nothing reported in the last 30 days.</p>'}
-<h2>Every day</h2>
-<div class="wrap"><table><tr><th>Day</th>${head}</tr>${totals}${body}</table></div>`);
+    res.end(statsPage({ days: byDay, ever, faults, today: today(), host: hostKey() }));
   } catch (e) {
     console.log('Stats problem:', e.message);
     res.writeHead(500, { ...headers, 'Content-Type': 'text/plain' });
