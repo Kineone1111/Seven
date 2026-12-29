@@ -1402,7 +1402,8 @@ function carryKeep() {
    set off the next. The middle row has to be filled before anywhere else, so the two of you meet there
    and not along an edge, where pairs can never be turned. Seven bright squares, in new places on every board but never in the middle row, are worth three. Whoever goes second starts two ahead,
    because going first is an advantage. When the board is full, the higher score wins; the points add up to 65, so nobody draws. You lay out the whole go, see what it turns, then confirm it once.
-   If they aren't here, you can then draw them a light. A board lasts seven days. */
+   If they aren't here, you can then draw them a light. A board lasts seven days,
+   except against the computer, where nobody's waiting, so it has no clock and stays until it's played. */
 var GAMES_ON = true;
 var ag = null;          // { g: 'outshine', began, starter, turn, phase: 'place'|'done', stones: [{ x, y, c, who, t }], last: ['x,y'], bright: ['x,y'], head: points whoever goes second starts with, tally: { who: games won }, before: how the last board ended, middle: true if the middle row comes first, shape: { c, p, at } | null, winner, lastAt }
 var agGone = [];        // lights just taken back, shrinking away
@@ -1851,7 +1852,7 @@ function drawAg() {
     }
     (ag.bright || []).forEach((k, i) => { const [x, y] = k.split(',').map(Number); agDrawBright(agCentre(g, x, y), g.cell, i, agSeen.has(k)); });
     // A clock above the board: seven segments, one per day, going dark as each day passes
-    if (lesson) { fadeMul = 1; return; }
+    if (lesson || bot) { fadeMul = 1; return; }
     const beside = wordsBeside(), r = beside ? 20 : 17, cx = beside ? g.left - 48 - r : w / 2, cy = beside ? g.top + g.cell * AG_N / 2 - 88 : agClockY();
     const remaining = Math.min(7, Math.max(0, (ag.began + AG_MS - Date.now()) / 864e5));
     for (let d = 0; d < 7; d++) {
@@ -1916,19 +1917,19 @@ function agPrompt() {
   else small = !mine ? bot ? `${who} is thinking…` : !ag.stones.length ? `${who} goes first this time` : `Waiting for ${who}’s go` : 'Your go';
   const yourGo = mine && ag.phase !== 'done';   // the headline says whose move it is, in large type
   const goLine = yourGo && left ? `${left} ${left === 1 ? 'light' : 'lights'} to place${agDraft.length ? ' left' : ''}` : '';
-  const days = Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5));
+  const days = Math.max(1, Math.ceil((ag.began + AG_MS - Date.now()) / 864e5)), time = bot ? '' : `${days} ${days === 1 ? 'day' : 'days'} left`;   // no clock against the computer
   const won = bot ? null : agTally(), games = won && (won[me] || won[agOther()]) ? `Games won · You ${won[me]} · ${who} ${won[agOther()] || 0}` : '';
   // While you're setting up an invite there's no score yet, so it says where these lights are going instead
   const setUp = !bot && ag.phase !== 'done' && inviteSetUp(), to = setUp && invitedName().length <= 12 ? invitedName() : '';   // a long name wouldn't fit a small phone
   if (setUp) small = !mine ? 'Ready to send' : !left ? 'Happy with that?' : agDraft.length ? `${left} more ${left === 1 ? 'light' : 'lights'}` : `Place your first ${left} lights`;
   const lines = setUp ? [mine && left ? `They’ll be sent ${to ? `to ${to} ` : ''}with your invite` : `${mine ? 'Tap ✓, then send' : 'Now send'} ${to ? `${to} ` : ''}your invite`]
-    : ag.phase === 'done' ? endLines(score, games) : !ag.stones.length && games ? [goLine, games] : [goLine || (yourGo ? 'Happy with that?' : ''), `${score} · ${days} ${days === 1 ? 'day' : 'days'} left`];
+    : ag.phase === 'done' ? endLines(score, games) : !ag.stones.length && games ? [goLine, games] : [goLine || (yourGo ? 'Happy with that?' : ''), [score, time].filter(Boolean).join(' · ')];
   const beside = wordsBeside();
   if (!beside && h <= 700 && yourGo && !setUp && ag.stones.length) lines.splice(0, 2, `${goLine || 'Happy with that?'} · ${score}`);   // a short phone has room for one line above the board
   if (agLastEnd && ag.phase !== 'done' && !setUp) lines.push(agLastEnd);
   el.classList.toggle('mine', yourGo && !setUp); el.classList.toggle('over', ag.phase === 'done');
   if (beside) return agBeside(el, small, setUp ? lines : ag.phase === 'done' ? lines.filter(l => l !== score && l !== games) : [goLine || (yourGo ? 'Happy with that?' : ''), agLastEnd],
-    setUp ? null : { mine: p.mine, theirs: p.theirs, who, under: [ag.phase === 'done' ? '' : `${days} ${days === 1 ? 'day' : 'days'} left`, games] });
+    setUp ? null : { mine: p.mine, theirs: p.theirs, who, under: [ag.phase === 'done' ? '' : time, games] });
   if (!el.querySelector('.words') && el.textContent === small + lines.join('')) return;   // checked every second, so only touch it when something changed
   el.textContent = small;
   for (const words of lines.filter(Boolean)) {
@@ -2075,8 +2076,8 @@ function onGame(m) {
   if (m.act === 'again') { agGo('play'); say(`${shownName()} wants another. You go first.`, 5); }
   loadAg();
 }
-// Boards end after seven days, whether or not anyone has moved
-setInterval(() => { if (ag && Date.now() >= ag.began + AG_MS) { ag = null; if (room && !agHome) agVanished(); showReach(); } }, 60000);
+// Boards with someone else end after seven days, whether or not anyone has moved
+setInterval(() => { if (ag && !bot && Date.now() >= ag.began + AG_MS) { ag = null; if (room && !agHome) agVanished(); showReach(); } }, 60000);
 /* How to play, shown on a real board rather than told. Each step plays itself on a loop with a finger placing the lights, using
    the game's own rules, and near the end you take a star yourself. It draws a pretend board, so nothing here touches a real game.
    A step's plays are [seconds in, who, x, y]. */
@@ -2090,7 +2091,7 @@ const LESSON = [
   { title: 'Stars are worth three', text: 'Every other square is worth one. Take their star and the points come to you, but they can take it back.', stars: true, from: [[0, 5, 4], [1, 4, 4]],
     plays: [[1.1, 1, 2, 2], [3, 1, 5, 5]] },
   { title: 'Now you try', text: 'They have a star, and you’ve one light beside it. Tap a square next to theirs to take it.', stars: true, from: [[0, 5, 4], [1, 4, 4]], plays: [], taps: true },
-  { title: 'The most points wins', text: 'It ends when the board is full. Whoever goes second starts two ahead, to keep it fair. You have seven days, so take your time.', stars: true, full: true, plays: [] },
+  { title: 'The most points wins', text: `It ends when the board is full. Whoever goes second starts two ahead, to keep it fair. ${bot ? 'There’s no clock' : 'You have seven days'}, so take your time.`, stars: true, full: true, plays: [] },
 ];
 // The first time, just enough to have a go. The ? on the board has the rest
 const LESSON_FIRST = [LESSON[0], LESSON[1], { ...LESSON[3], text: 'Every other square is worth one, and the most points wins. Tap ? on the board for the finer points.' }];
@@ -2395,7 +2396,7 @@ function loadBot() {
   agLoaded = true;
   const d = read(store.get('ft-bot') || '');
   // A board from before the middle row rule gives way to a new one, unless it's already finished
-  if (!d || !Array.isArray(d.stones) || d.began + AG_MS <= Date.now() || (!d.middle && d.phase !== 'done')) return startBoard();
+  if (!d || !Array.isArray(d.stones) || (!d.middle && d.phase !== 'done')) return startBoard();
   meetBot(d.name); ag = d;
   agShowAll();
   if (!agPlayOut()) botGo();
