@@ -218,6 +218,7 @@
   #reachbar { position: fixed; bottom: calc(22px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 2; text-align: center; pointer-events: none; transition: opacity .6s; }
   #reachbar button { pointer-events: auto; font: inherit; border: 0; border-radius: 999px; }
   #light { font-size: 18px; padding: 16px 32px; }
+  #reachbar.ready { transition-duration: .15s; }
   .quiet #reachbar { opacity: 0; } .quiet #reachbar button { pointer-events: none; }
   #home { position: fixed; inset: 0; z-index: 3; pointer-events: none; transition: opacity .6s; }
   #c { transition: opacity .35s; } #c.opening { opacity: 0; }
@@ -2197,6 +2198,7 @@ function agShowAll() {
   $('retire').hidden = idle || !on || ag.phase === 'done';
   $('share-result').hidden = !over || !!bot || ag.gaveUp === me;
   $('confirm').hidden = !(on && agMyTurn() && (ag.phase === 'place' && agDraft.length && agDraft.length === agDue()));
+  $('reachbar').classList.toggle('ready', !$('confirm').hidden);
   // Dance is offered whenever you're both on the board. It steps aside while a go is waiting to be confirmed
   // and whenever they have Seven open somewhere else, to ask them over
   $('dance').hidden = !(together ? agPlaying && !agHome : canAsk()) || !$('confirm').hidden || inviteSetUp();
@@ -4049,6 +4051,7 @@ function frame(now) {
 
   // Buttons get out of the way while you're touching
   if (heads(0).length && !comets.has('Llogo')) quietUntil = T + 1.5;
+  if (!$('confirm').hidden) quietUntil = 0;   // your lights are all down, so the tick comes at once
   document.body.classList.toggle('quiet', T < quietUntil);
 }
 
