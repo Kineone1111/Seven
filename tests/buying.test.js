@@ -35,6 +35,10 @@ const D = JSON.stringify({ c: 4, s: [[0, Array.from({ length: 40 }, (_, i) => 'A
   await p.click('#draw'); await ink(p); s = await see(p); ok('sending does too', s.board && !s.home && !s.draw && s.say === 'Your light drawing is waiting for Libby', s); const first = await p.touch(); ok('and it’s waiting for them', !!first);
   await go(p); await until(p, () => atHome); s = await see(p); ok('the go after it doesn’t ask for another, which would replace it', s.home && !s.sky && await p.touch() === first, s);
 
+  // The smallest phones, where the flag is on the same line
+  for (const lang of ['en', 'de', 'pt']) { const q = await make({ mine: false, name: 'Christopher', view: { width: 320, height: 568 }, seed: { 'ft-lang': lang } }); await q.board(); await until(q, () => boardOn() && !$('draw').hidden);
+    const gap = await q.evaluate(() => $('retire').getBoundingClientRect().left - $('draw').getBoundingClientRect().right); ok(`drawing is clear of the flag on a small phone (${lang})`, gap >= 0, gap); await q.context().close(); }
+
   // After the week, with today's gone
   const spent = { 'ft-recap-shown': '1' }, use = p => p.evaluate(() => countUse('draw'));
   p = await make({ daysIn: 9, drawn: true, seed: spent }); await use(p); await p.board(); await until(p, () => playing && playing.hold); s = await see(p); ok('after the week you still see theirs, and the line is dimmed', s.draw === 'Draw one back' && s.spent, s); await until(p, () => boardOn()); await shot(p, 'back-spent');

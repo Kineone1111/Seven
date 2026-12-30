@@ -352,6 +352,7 @@
     #retire.sym, #help.sym { top: auto; bottom: calc(49px + env(safe-area-inset-bottom)); }
     #share-result.sym { right: 52px; bottom: calc(49px + env(safe-area-inset-bottom)); width: 28px !important; height: 28px; } #share-result svg { width: 16px; height: 16px; }
   }
+  @media (max-height: 600px) and (max-width: 359px) { #draw.sym { padding: 0 4px !important; } }   /* clear of the flag beside it */
   @media (max-height: 500px) { #install { display: none; } }   /* it would cover someone. It's in the profile too */
   #gate #what { margin: -22px 0 28px; }
   .step { text-align: center; color: var(--cream); width: min(320px, 84vw); }
@@ -1160,7 +1161,7 @@ function onCard(c) {
   const fresh = { name: String(c.name || '').slice(0, 24), room: roomKey, who: c.who, sub: c.sub, key: c.key, colour: paint(c.colour) };
   const keep = () => {
     const i = people.findIndex(p => p.room === roomKey);
-    if (i >= 0) for (const k of ['called', 'open', 'host']) if (people[i][k]) fresh[k] = people[i][k];
+    if (i >= 0) for (const k of ['called', 'open', 'host', 'n', 'left']) if (people[i][k]) fresh[k] = people[i][k];
     if (i >= 0) people[i] = fresh; else people.push(fresh);
     person = fresh; save(); showReach();
   };
@@ -2317,7 +2318,7 @@ function agShowAll() {
   $('stars').textContent = over ? tr('Play again') : tr('Play'); $('stars').classList.toggle('again', over || together);
   $('nudge').hidden = !canNudge();
   $('draw').hidden = !canDraw(); $('draw').classList.toggle('spent', !canUse('draw')); $('draw').classList.toggle('up', !$('stars').hidden);
-  $('draw').textContent = drewMe === roomKey ? tr('Draw one back') : shownName().length > 12 ? tr('Draw something') : tr`Draw for ${shownName()}`;
+  $('draw').textContent = drewMe === roomKey ? tr('Draw one back') : shownName().length > 12 || w < 360 && h <= 600 ? tr('Draw something') : tr`Draw for ${shownName()}`;
   $('dance').classList.toggle('spent', !canUse('dance'));
   $('help').hidden = idle || agHome || !on;
   $('skip').hidden = !drawing || (!!drawing.start && !drawing.preview); $('skip').classList.toggle('low', !!drawing && drawing.preview);
@@ -2656,7 +2657,7 @@ function agAloud() {
   if (is === agTold) return;
   agTold = is;
   if (!last.length || ag.gaveUp || ag.phase === 'done' && ag.turn === me) return;   // nobody's gone yet, or the last go was yours
-  const put = last.map(agWhere), lost = ag.stones.filter(s => s.t && s.t < 4 && s.who !== me && !last.some(q => q.x === s.x && q.y === s.y)).map(agWhere);
+  const put = last.map(agWhere), lost = ag.stones.filter(s => s.t && (s.t < 4 || ag.phase !== 'done') && s.who !== me && !last.some(q => q.x === s.x && q.y === s.y)).map(agWhere);
   aloud([put.length === 1 ? tr`${shownName()} placed a light at ${put[0]}.` : tr`${shownName()} placed lights at ${listed(put)}.`,
     lost.length === 1 ? tr`Your light at ${lost[0]} is theirs now.` : lost.length ? tr`Your lights at ${listed(lost)} are theirs now.` : ''].filter(Boolean).join(' '));
 }
@@ -4345,8 +4346,10 @@ const returning = (() => { try { const n = Number(store.get('ft-visits')) || 0; 
 // Keep the waiting copy up to date while you're in Safari (see the top of the page). Notifications belong to one app, so they stay behind
 let carriedUp = '', carryAt = 0;
 function carryPack(withKeep = true) {
-  const old = Date.now() - 21 * 864e5, all = Object.keys(localStorage).filter(k => k.startsWith('ft-') && !/^ft-(carr|lamp|visit|install|was-installed|tried|board-|keep-|pay-)/.test(k) && (withKeep || !/^ft-(keep|brought)$/.test(k))
-    && !(k.startsWith('ft-won-') && Number(k.slice(7)) < old)).sort().map(k => [k, store.get(k)]);   // a win only needs remembering while its board could still come up again
+  // A win only needs remembering while its board could still come up again: for three weeks, or for as long as it's the last one you finished with someone
+  const old = Date.now() - 21 * 864e5, crowded = new Set(withKeep ? crowd().map(p => 'ft-ended-' + p.room) : []), ends = new Set(Object.keys(localStorage).filter(k => k.startsWith('ft-ended-') && !crowded.has(k)).map(k => store.get(k)));
+  const all = Object.keys(localStorage).filter(k => k.startsWith('ft-') && !/^ft-(carr|lamp|visit|install|was-installed|tried|board-|keep-|pay-)/.test(k) && (withKeep || !/^ft-(keep|brought)$/.test(k))
+    && !(k.startsWith('ft-won-') && Number(k.slice(7)) < old && !ends.has(k.slice(7)))).sort().map(k => [k, store.get(k)]);
   const h = hosting(), rooms = new Set(crowd().map(p => p.room));
   if (h) for (let i = all.length - 1; i >= 0; i--) {
     const [k] = all[i], at = /^ft-(?:tally|ended|nudge)-(.+)$/.exec(k);

@@ -40,7 +40,9 @@ const { launch, U } = require('./lib'), SHOTS = process.env.SHOTS, fs = require(
   ok('both arrive', await until(tom, () => crowd().length === 2, 25000)); ok('on top of his six', await tom.evaluate(() => taken() === 5 && !!document.querySelector('.orb.add')));
   ok('and Ana is waiting', await until(tom, () => /1 waiting/.test($('crowd-open').textContent), 25000), await tom.evaluate(() => $('crowd-open').textContent));
   ok('no colours handed out for a crowd', await tom.evaluate(() => earned.length === 1));
-  await tom.click('#crowd-next'); ok('Play opens her board', await until(tom, () => boardOn() && agMyTurn() && person && person.name === 'Ana')); await go(tom);
+  await tom.click('#crowd-next'); ok('Play opens her board', await until(tom, () => boardOn() && agMyTurn() && person && person.name === 'Ana'));
+  ok('her details arriving while they’re both there keep her place on his list, and a drawing still waiting for her', await tom.evaluate(() => { const n = person.n, was = [here, person.left]; person.left = 5; here = person.who; onCard({ who: person.who, name: 'Ana', colour: 1, sub: { endpoint: 'https://fcm.googleapis.com/x', p256dh: 'p', auth: 'a' }, key: 'k' }); const good = n > 0 && person.n === n && person.left === 5 && !!person.open; [here, person.left] = was; delete person.sub; save(); return good; }));
+  await go(tom);
   ok('after a go he is back with everyone, with no drawing to do', await until(tom, () => atHome && !drawing && !$('crowd').hidden && /Nobody’s waiting/.test($('crowd-title').textContent)), await tom.evaluate(() => $('crowd-title').textContent));
   await ana.goto(U + '/?room=' + await ana.evaluate(() => people[0].room)); ok('Ana gets his go', await until(ana, () => boardOn() && agMyTurn() && ag.stones.length === 8));
 
