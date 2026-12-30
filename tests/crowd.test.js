@@ -25,7 +25,7 @@ const { launch, U } = require('./lib'), SHOTS = process.env.SHOTS, fs = require(
   const ana = await join('Ana'), ben = await join('Ben'); ok('each on their own board', await ana.evaluate(() => room) !== await ben.evaluate(() => room));
   await go(ana); await until(ana, () => !!drawing); await ana.evaluate(() => skipDraw());
   ok('Ana sees a reason to play someone else', await until(ana, () => atHome && [...document.querySelectorAll('.orb.add small')].some(e => e.textContent === 'Play while you wait')));
-  await ana.evaluate(() => { store.set('ft-lamp-asked', '1'); store.del('ft-asked-at'); $('ask').hidden = true; }); ok('and is asked, once', await until(ana, () => !$('ask').hidden && /Play a friend while you wait/.test($('ask-title').textContent))); await shot(ana, '4-friend');
+  await ana.evaluate(() => { store.set('ft-lamp-asked', '1'); store.set('ft-told-back', '1'); store.del('ft-asked-at'); $('ask').hidden = true; }); ok('and is asked, once', await until(ana, () => !$('ask').hidden && /Play a friend while you wait/.test($('ask-title').textContent))); await shot(ana, '4-friend');
   ok('with her own six places', await ana.evaluate(() => /5 places left/.test($('ask-text').textContent)));
   // How far she got is counted, once each
   const steps = []; ana.on('request', r => { if (r.url().endsWith('/count')) { const w = JSON.parse(r.postData()).what; if (w.startsWith('open_')) steps.push(w); } });

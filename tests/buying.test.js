@@ -40,12 +40,15 @@ const D = JSON.stringify({ c: 4, s: [[0, Array.from({ length: 40 }, (_, i) => 'A
     const gap = await q.evaluate(() => $('retire').getBoundingClientRect().left - $('draw').getBoundingClientRect().right); ok(`drawing is clear of the flag on a small phone (${lang})`, gap >= 0, gap); await q.context().close(); }
 
   // After the week, with today's gone
-  const spent = { 'ft-recap-shown': '1' }, use = p => p.evaluate(() => countUse('draw'));
+  const spent = { 'ft-recap-shown': '1', 'ft-pay-try': 'x' }, use = p => p.evaluate(() => countUse('draw'));
   p = await make({ daysIn: 9, drawn: true, seed: spent }); await use(p); await p.board(); await until(p, () => playing && playing.hold); s = await see(p); ok('after the week you still see theirs, and the line is dimmed', s.draw === 'Draw one back' && s.spent, s); await until(p, () => boardOn()); await shot(p, 'back-spent');
   await p.click('#draw'); s = await see(p); ok('tapping it shows the offer, as a gift for two', /^Draw for Libby\? \| .*\$7 for you and Libby, once\. You both get unlimited light drawing/s.test(s.ask), s); await shot(p, 'offer');
   await p.click('#ask-no'); s = await see(p); ok('closing it goes back to the board', s.board && !s.ask && s.draw, s); await p.waitForTimeout(2500); ok('and it stays closed', !(await see(p)).ask);
   await go(p); await p.waitForTimeout(2500); s = await see(p); ok('a go with none left asks nothing', !s.ask && !s.sky && s.board && s.draw === 'Draw one back' && s.spent, s); await shot(p, 'after-go');
-  await p.click('#draw'); await p.click('#ask-yes'); await until(p, () => /You have Seven/.test($('ask-title').textContent)); await p.click('#ask-no'); s = await see(p); ok('paying opens the sky', s.sky && !s.ask, s);
+  // Before paying is switched on there's no price, and a gift code still works
+  await p.evaluate(() => { store.del('ft-pay-try'); agShowAll(); }); await p.click('#draw'); s = await see(p); ok('with paying off it only says when the next one is', /^Draw for Libby\? \| You’ve had today’s free light drawing, and there’s another tomorrow\.$/.test(s.ask) && await p.evaluate(() => $('ask-yes').textContent === 'Wait until tomorrow' && $('ask-no').hidden), s); await shot(p, 'off');
+  await p.click('#ask-yes'); s = await see(p); ok('and closes', s.board && !s.ask && !await p.evaluate(() => isPaid()), s);
+  const { code } = await (await fetch(U + '/gift', { method: 'POST', body: '{}' })).json(); await p.click('#draw'); await p.click('#ask-alt'); await p.fill('#ask-name', code); await p.click('#ask-yes'); await until(p, () => $('ask-title').textContent === 'It’s yours'); await p.click('#ask-yes'); s = await see(p); ok('a gift code opens the sky', s.sky && !s.ask, s);
   p = await make({ daysIn: 9, seed: { ...spent } }); await p.evaluate(() => { countUse('draw'); countUse('asked'); }); await p.board(); await until(p, () => boardOn()); await go(p); ok('later goes that day end at home, as before', await until(p, () => atHome) && !(await see(p)).ask);
   p = await make({ daysIn: 9, seed: spent }); await p.board(); await until(p, () => boardOn()); await go(p); await p.waitForTimeout(800); ok('with one left, the sky still opens after a go', (await see(p)).sky);
 
@@ -55,10 +58,11 @@ const D = JSON.stringify({ c: 4, s: [[0, Array.from({ length: 40 }, (_, i) => 'A
   p = await make({ mine: false, name: 'Bartholomew Longname' }); await p.board(); await until(p, () => boardOn()); s = await see(p); ok('a long name fits', s.draw === 'Draw something', s);
 
   // The last day
-  p = await make({ daysIn: 6.5, seed: { 'ft-lamp-no': String(Date.now()) } }); await p.waitForTimeout(2500); ok('nothing pops up before the week ends', !(await see(p)).ask); await p.board(); await until(p, () => boardOn()); await go(p); await until(p, () => !!drawing); await ink(p); await p.waitForTimeout(500); s = await see(p);
+  p = await make({ daysIn: 6.5, seed: { 'ft-pay-try': 'x', 'ft-lamp-no': String(Date.now()) } }); await p.waitForTimeout(2500); ok('nothing pops up before the week ends', !(await see(p)).ask); await p.board(); await until(p, () => boardOn()); await go(p); await until(p, () => !!drawing); await ink(p); await p.waitForTimeout(500); s = await see(p);
   ok('one line on the last day', /^Your light drawing is waiting for Libby\nYour free week ends (today|tomorrow)\. Seven for two is \$7, once\.$/.test(s.say) && s.home && !s.ask, s); await shot(p, 'last-day'); await p.waitForTimeout(3000);
   await p.evaluate(d => { store.set('ft-week', String(Date.now() - d)); store.set('ft-recap', '{"games":[1],"draws":2,"dances":0}'); }, 8 * DAY); await p.goto(U + '/'); await p.waitForTimeout(3500); s = { ...await see(p), shown: await p.evaluate(() => store.get('ft-recap-shown')) }; ok('and never again', s.shown === '1' && !/free week/i.test(s.ask + s.say), s);
   p = await make({ daysIn: 8, seed: { 'ft-recap': '{"games":[1],"draws":2,"dances":0}' } }); await p.waitForTimeout(3000); s = await see(p); ok('anyone who missed the line hears once, after', /Your week with Libby \| .*Your free week has ended\./s.test(s.ask), s); await shot(p, 'recap');
+  p = await make({ daysIn: 6.5 }); ok('no price on it while paying is off', await p.evaluate(() => /^\nYour free week ends (today|tomorrow)\.$/.test(lastDay())));
   p = await make({ daysIn: 6.5, seed: { 'ft-paid': 'gift' } }); ok('nobody who has Seven hears it', await p.evaluate(() => lastDay() === ''));
 
   // Other sizes: clear of the board and the other buttons

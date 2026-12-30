@@ -81,12 +81,9 @@
  " ${0}, once.": " {0} $, einmalig.",
  "${0} for you and {1}, once. You both get unlimited light drawing, for good. {2}’s comes as a gift code, and you can give it to anyone you like.": "{0} $ für dich und {1}, einmalig. Ihr könnt beide unbegrenzt mit Licht zeichnen, für immer. Für {2} gibt es einen Geschenkcode, den du schenken kannst, wem du möchtest.",
  "${0} for two, once. You and someone you choose both get unlimited light drawing, for good. Theirs comes as a gift code.": "{0} $ für zwei, einmalig. Du und eine Person deiner Wahl könnt unbegrenzt mit Licht zeichnen, für immer. Für sie gibt es einen Geschenkcode.",
- "(This is a test, so nothing is charged.)": "(Das ist ein Test, es wird nichts abgebucht.)",
  "Pay ${0}": "{0} $ bezahlen",
  "One moment…": "Einen Moment…",
- "That didn’t work, and nothing was charged. Try again in a moment.": "Das hat nicht geklappt, und es wurde nichts abgebucht. Versuch es gleich noch einmal.",
  "You have Seven, for good": "Seven gehört dir, für immer",
- "Your gift for someone else couldn’t be made just now. You’ll find it in your profile.": "Dein Geschenk für jemand anderen konnte gerade nicht erstellt werden. Du findest es in deinem Profil.",
  "And here’s a gift for someone else:\n\n{0}\n\nThe code works once, and it’s in your profile until you need it.": "Und hier ist ein Geschenk für jemand anderen:\n\n{0}\n\nDer Code gilt einmal und wartet in deinem Profil.",
  "Send it to someone": "An jemanden senden",
  "Copy it": "Kopieren",
@@ -544,5 +541,7 @@
  "Expert. {0} will play its very best": "Experte. {0} spielt jetzt so gut es geht",
  "Back to the easier game": "Zurück zum leichteren Spiel",
  "Easier game": "Leichteres Spiel",
- "Expert game": "Expertenspiel"
+ "Expert game": "Expertenspiel",
+ "Come back any time": "Komm jederzeit zurück",
+ "To see if {0}’s played, open their link again or go to {1} in this browser. Your game will be here.": "Um zu sehen, ob {0} gespielt hat, öffne den Link noch einmal oder geh in diesem Browser auf {1}. Dein Spiel wartet hier."
 }

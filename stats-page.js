@@ -28,8 +28,8 @@ const dated = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { day:
    faults: [{ what, phone, last, versions, n }]. today: '2026-12-29'. host: the key that makes an open link.
    codes: purchases and free codes, from report() in pay.js */
 const spaced = c => c.slice(0, 5) + '-' + c.slice(5);
-const PAYING = { '': 'Paying is still pretend, so nobody’s charged.', test: 'Paying is in test mode on phones that open the link below. For everyone else it’s still pretend.',
-  try: 'Paying takes real money on phones that open the link below. For everyone else it’s still pretend.', on: 'Paying is real, for everyone.' };
+const PAYING = { '': 'Paying is off. Nobody sees a price, and gift codes still work.', test: 'Paying is in test mode on phones that open the link below. Nobody else sees a price.',
+  try: 'Paying takes real money on phones that open the link below. Nobody else sees a price.', on: 'Paying is real, for everyone.' };
 function payPart({ mode, pay, key, sold, refunded, old, batches }) {
   const one = b => { const n = s => b.codes.filter(c => c.state === s).length, left = n('ready');
     return `<details><summary>${safe(b.label)}<small>${num(n('used'))} of ${num(b.codes.length)} used${n('cancelled') ? `, ${num(n('cancelled'))} cancelled` : ''}. Made ${dated(b.day)}</small></summary>

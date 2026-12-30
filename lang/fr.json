@@ -81,12 +81,9 @@
  " ${0}, once.": " {0} $, une seule fois.",
  "${0} for you and {1}, once. You both get unlimited light drawing, for good. {2}’s comes as a gift code, and you can give it to anyone you like.": "{0} $ pour toi et {1}, une seule fois. Le dessin de lumière sans limite pour vous deux, pour toujours. La part de {2} arrive sous forme de code cadeau, à offrir à la personne de ton choix.",
  "${0} for two, once. You and someone you choose both get unlimited light drawing, for good. Theirs comes as a gift code.": "{0} $ pour deux, une seule fois. Le dessin de lumière sans limite pour toi et la personne de ton choix, pour toujours. Sa part arrive sous forme de code cadeau.",
- "(This is a test, so nothing is charged.)": "(C’est un essai, rien n’est débité.)",
  "Pay ${0}": "Payer {0} $",
  "One moment…": "Un instant…",
- "That didn’t work, and nothing was charged. Try again in a moment.": "Ça n’a pas marché, et rien n’a été débité. Réessaie dans un instant.",
  "You have Seven, for good": "Seven est à toi, pour toujours",
- "Your gift for someone else couldn’t be made just now. You’ll find it in your profile.": "Ton cadeau pour quelqu’un d’autre n’a pas pu être créé tout de suite. Tu le trouveras dans ton profil.",
  "And here’s a gift for someone else:\n\n{0}\n\nThe code works once, and it’s in your profile until you need it.": "Et voici un cadeau pour quelqu’un d’autre :\n\n{0}\n\nLe code marche une fois, et il t’attend dans ton profil.",
  "Send it to someone": "L’envoyer à quelqu’un",
  "Copy it": "Copier",
@@ -544,5 +541,7 @@
  "Expert. {0} will play its very best": "Expert. {0} va jouer de son mieux",
  "Back to the easier game": "Retour à la partie plus facile",
  "Easier game": "Partie plus facile",
- "Expert game": "Partie expert"
+ "Expert game": "Partie expert",
+ "Come back any time": "Reviens quand tu veux",
+ "To see if {0}’s played, open their link again or go to {1} in this browser. Your game will be here.": "Pour voir si {0} a joué, rouvre son lien ou va sur {1} dans ce navigateur. Ta partie sera là."
 }
