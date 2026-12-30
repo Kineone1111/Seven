@@ -8,7 +8,7 @@ const who = ['Christine', 'Lib', 'Phil', 'Emily', 'Jo', 'Sam'].map((name, i) => 
     await p.goto(U + '/privacy'); await p.evaluate(([l, more]) => { sessionStorage.setItem('ft-intro', '1'); const s = { 'ft-name': 'Tom', 'ft-lang': 'en', 'ft-people': JSON.stringify(l), ...more }; for (const k in s) localStorage.setItem(k, s[k]); }, [people, more]);
     await p.goto(U + '/'); await w(1500); return p; };
   const look = p => p.evaluate(() => { const e = $('seven'), box = e.getBoundingClientRect(), low = Math.max(...[...document.querySelectorAll('#orbs span')].flatMap(s => [...s.children]).filter(s => s.textContent).map(s => s.getBoundingClientRect().bottom));
-    return { shown: !e.hidden, says: $('seven-text').textContent, bare: e.classList.contains('bare'), lit: document.querySelectorAll('#seven-row i:not(.free)').length, free: document.querySelectorAll('#seven-row i.free').length, fresh: document.querySelectorAll('#seven-row i.new').length, whole: e.classList.contains('whole'),
+    return { shown: !e.hidden, says: $('seven-text').textContent, tall: $('seven-text').offsetHeight, bare: e.classList.contains('bare'), lit: document.querySelectorAll('#seven-row i:not(.free)').length, free: document.querySelectorAll('#seven-row i.free').length, fresh: document.querySelectorAll('#seven-row i.new').length, whole: e.classList.contains('whole'),
       clear: e.hidden || box.top >= low && box.bottom <= innerHeight && ($('install').hidden || box.bottom <= $('install').getBoundingClientRect().top), add: (document.querySelector('.orb.add small') || {}).textContent }; });
   const is = (o, x) => Object.keys(x).every(k => o[k] === x[k]);
   let p = await open(who.slice(0, 2)), r = await look(p);
@@ -25,5 +25,5 @@ const who = ['Christine', 'Lib', 'Phil', 'Emily', 'Jo', 'Sam'].map((name, i) => 
   for (const size of [[320, 460], [375, 553], [360, 640], [393, 852], [412, 867], [844, 390], [1366, 768], [1920, 912]]) for (const n of [1, 2, 5, 6]) {
     p = await open(long.slice(0, n), { size, more: { 'ft-lamp-no': String(Date.now()) } }); r = await look(p); const bar = await p.evaluate(() => { $('install').hidden = false; document.body.classList.add('nudge'); drawSeven(); return $('install-text').textContent; }), r2 = await look(p);
     if (size[1] > 700 && n < 6 || n === 6 && size[1] > 800) ok(`${size.join('x')} with ${n}: there, with its words`, r.shown && !r.bare, JSON.stringify(r));
-    ok(`${size.join('x')} with ${n}: clear of everyone (${!r.shown ? 'left out' : r.bare ? 'no words' : 'all of it'})`, r.clear && r2.clear && (r.shown && !r.bare || n === 6 || /left/.test(r.add)), JSON.stringify([r, r2, bar])); await p.context().close(); }
+    ok(`${size.join('x')} with ${n}: clear of everyone (${!r.shown ? 'left out' : r.bare ? 'no words' : 'all of it'})`, r.clear && r2.clear && (r.bare || r.tall < 27) && (r.shown && !r.bare || n === 6 || /left/.test(r.add)), JSON.stringify([r, r2, bar])); await p.context().close(); }
   ok('no page errors', !errs.length, errs.join()); await b.close(); process.exit(bad ? 1 : 0); })();

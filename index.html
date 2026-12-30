@@ -3515,11 +3515,11 @@ function drawSeven() {
     el.classList.toggle('whole', mine.length === PLACES && mine.some(p => fresh({ id: p.who || p.room })));
   }
   if (!intro) sevenLit = new Set(all.map(o => o.id));   // whoever joined during the opening still gets their moment after it
-  // Under your people, never over them. A long list of names gives way first, then the words, then all of it
+  // Under your people, never over them. Names that don’t fit on one line give way first, as they’re by the lights already, then the words, then all of it
   const text = $('seven-text'), small = busyHost() ? null : document.querySelector('.orb.add small');
   const lowest = () => Math.max(...[...document.querySelectorAll('#orbs span')].flatMap(e => [...e.children]).filter(e => e.textContent).map(e => e.getBoundingClientRect().bottom));
   text.textContent = free ? listed([...names, more]) : tr('This is your seven.');
-  if (free && text.offsetHeight > 44) text.textContent = more.replace(/^./, c => c.toUpperCase());
+  if (free && text.offsetHeight > 26) text.textContent = more.replace(/^./, c => c.toUpperCase());
   const places = on => { if (small) small.textContent = on ? placesLeft() : ''; };   // said under "Someone new" when it isn't said here
   el.hidden = !['', 'low', 'low bare'].some(c => {
     el.classList.remove('low', 'bare'); if (c) el.classList.add(...c.split(' '));
