@@ -502,17 +502,20 @@ function boxes(req, res) {
     if (put.length) await query('DELETE FROM box WHERE expires_at < now()');
     for (const p of put) {
       // A piece expires at a fixed time, the end of its seventh day from its first line, so re-saving never extends it
-      const piece = p.k.startsWith('piece:') || p.k.startsWith('game:'), until = piece ? Number(p.until) : 0;
+      const piece = p.k.startsWith('piece:'), until = piece ? Number(p.until) : 0;
       if (piece && !(until > Date.now() && until <= Date.now() + 8 * 864e5)) continue;
       // Everyone with an open link knows its code, so where the host's notifications go needs the host's token too
       if (p.k.startsWith('lamp:') && longCode(p.k.slice(5))) { const { rows } = await query('SELECT token FROM hosts WHERE id = $1', [idOf(p.k.slice(5))]); if (rows.length && !(okToken(p.token) && idOf(p.token) === rows[0].token)) continue; }
-      const days = p.k.startsWith('carry:') ? 30 : p.k.startsWith('touch:') ? 7 : p.once ? 9 : 90;
+      const days = p.k.startsWith('game:') ? 365 : p.k.startsWith('carry:') ? 30 : p.k.startsWith('touch:') ? 7 : p.once ? 9 : 90;
       const when = piece ? `$3::timestamptz` : `now() + $3 * interval '1 day'`;
       const q = await query(`INSERT INTO box (id, sealed, expires_at) VALUES ($1, $2, ${when}) ON CONFLICT (id) DO ${p.once ? 'NOTHING' : 'UPDATE SET sealed = excluded.sealed, expires_at = excluded.expires_at'}`, [idOf(p.k), seal(p.k, p.v), piece ? new Date(until) : days]);
       if (q.rowCount) { kept.push(p.k); if (p.k.startsWith('touch:')) count('touch_left'); if (p.k.startsWith('join:') && p.v !== 'cancelled') count('invite_accepted'); }
     }
     if (get.length) {
       const { rows } = await query('SELECT id, sealed FROM box WHERE id = ANY($1) AND expires_at > now()', [get.map(idOf)]);
+      // A game has no time limit. It's only cleared away once neither of them has opened Seven for a year, so looking at one keeps it
+      const games = get.filter(k => k.startsWith('game:')).map(idOf);
+      if (games.length) await query("UPDATE box SET expires_at = now() + interval '365 days' WHERE id = ANY($1) AND expires_at > now() AND expires_at < now() + interval '335 days'", [games]);
       for (const k of get) { const row = rows.find(x => x.id === idOf(k)); if (row) got[k] = d.brief === true ? inBrief(k, unseal(k, row.sealed)) : unseal(k, row.sealed); }
     }
     // A touch that was left is handed over once, and deleted in the same moment

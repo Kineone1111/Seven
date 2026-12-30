@@ -1,4 +1,4 @@
-// Against the computer there's no clock: nothing counts down, and a board waits as long as you like. With a person it still lasts seven days
+// There's no clock, against the computer or a person: nothing counts down, and a board waits as long as you like
 const { launch, U } = require('./lib');
 const ROOM = 'ABCDEF0123456789ABCDEF0123', WHO = 'abcd1234abcd1234', DAY = 864e5;
 (async () => {
@@ -33,8 +33,8 @@ const ROOM = 'ABCDEF0123456789ABCDEF0123', WHO = 'abcd1234abcd1234', DAY = 864e5
     }
     await p.context().close();
     const q = await open(size, '/?go&room=' + ROOM), e = await look(q);
-    ok(`${name}: still there with a person`, e.arcs > 0 && (name === 'short phone' || /7 days left/.test(e.words)), e.words);
-    if (name === 'computer') ok('and their lesson says seven days', await q.evaluate(() => LESSON.some(s => /seven days/.test(s.text))));
+    ok(`${name}: nor with a person`, e.arcs === 0 && !/days? left/.test(e.words) && /lights to place/.test(e.words) && /You/.test(e.words), e.words);
+    if (name === 'computer') ok('and their lesson says there’s no clock', await q.evaluate(() => LESSON.some(s => /no clock/.test(s.text)) && !LESSON.some(s => /seven days/.test(s.text))));
     if (process.env.SHOTS) await q.screenshot({ path: `${process.env.SHOTS}/person-${name.replace(' ', '-')}.png` });
     await q.context().close();
   }

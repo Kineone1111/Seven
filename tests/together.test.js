@@ -1,5 +1,5 @@
 // Things that only went wrong when features met: a second game, a crowd that keeps changing, two invites at once, and what someone holding an open link can reach
-const { launch, U } = require('./lib'), net = require('net');
+const { launch, U } = require('./lib'), net = require('net'), crypto = require('crypto'), { Pool } = require('pg');
 (async () => {
   const b = await launch(); let bad = 0; const ok = (n, v, x) => { console.log(v ? 'PASS' : 'FAIL', n, v || x === undefined ? '' : JSON.stringify(x)); if (!v) bad++; };
   const make = async (seed = {}) => { const c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' }), p = await c.newPage(); p.on('pageerror', e => ok('page error ' + e.message, false));
@@ -7,7 +7,19 @@ const { launch, U } = require('./lib'), net = require('net');
   const until = async (p, f, ms = 12000, x) => { for (let i = 0; i < ms / 200; i++) { try { if (await p.evaluate(f, x)) return true; } catch (e) {} await p.waitForTimeout(200); } return false; };
   const hex = (n, c = 16) => Array.from({ length: n }, () => Math.floor(Math.random() * c).toString(16)).join(''), roomy = () => hex(26).toUpperCase();
   const post = async (where, body, ip) => { const r = await fetch(U + where, { method: 'POST', body: JSON.stringify(body), headers: ip ? { 'x-forwarded-for': ip } : {} }); return { status: r.status, ...(await r.json()) }; };
-  const board = (room, o) => post('/box', { put: [{ k: ('game:' + room + ':outshine').padEnd(26, '.'), until: Date.now() + 5 * 864e5, v: JSON.stringify({ g: 'outshine', lastAt: Date.now(), v: 1, bright: [], head: 2, middle: true, last: [], ...o }) }] });
+  const board = (room, o) => post('/box', { put: [{ k: ('game:' + room + ':outshine').padEnd(26, '.'), v: JSON.stringify({ g: 'outshine', lastAt: Date.now(), v: 1, bright: [], head: 2, middle: true, last: [], ...o }) }] });
+
+  // A game has no time limit. One from two months ago is still there, can be played, and is kept for as long as someone opens Seven
+  { const db = new Pool({ connectionString: process.env.TEST_DB }), room = roomy(), who = hex(32), mine = hex(32), id = crypto.createHash('sha256').update('seven-id ' + ('game:' + room + ':outshine').padEnd(26, '.')).digest('hex'), DAY = 864e5;
+    const lasts = async () => { const { rows } = await db.query('SELECT expires_at FROM box WHERE id = $1', [id]); return rows.length ? Math.round((rows[0].expires_at - Date.now()) / DAY) : 0; };
+    const old = { began: Date.now() - 60 * DAY, lastAt: Date.now() - 50 * DAY, starter: mine, turn: mine, phase: 'place', stones: [0, 1, 2, 3, 4].map(x => ({ x, y: 3, who: x > 1 ? who : mine, c: x > 1 ? 4 : 0 })) };
+    await board(room, old); ok('a game is kept for a year', await lasts() === 365, await lasts());
+    await db.query("UPDATE box SET expires_at = now() + interval '1 day' WHERE id = $1", [id]);   // one saved while boards still ran out
+    const p = await make({ 'ft-name': 'Ana', 'ft-me': mine, 'ft-people': JSON.stringify([{ name: 'Bo', room, who, colour: 4 }]) }); await p.goto(U + '/');
+    ok('two months on it’s still your go', await until(p, () => atHome && /Your go/.test($('orbs').innerText)) && !/last day/i.test(await p.evaluate(() => $('orbs').innerText))); ok('and opening Seven keeps it another year', await lasts() === 365, await lasts());
+    await p.goto(U + '/?go&room=' + room); ok('it opens where you left it', await until(p, () => boardOn() && ag.stones.length === 5) && await p.evaluate(b => ag.began === b, old.began));
+    await p.evaluate(() => { let d = []; for (let i = 0; i < agDue(); i++) { agDraft = d; const q = agOpen(agView())[0]; d = [...d, { x: q.x, y: q.y }]; } agDraft = d; confirmMove(); });
+    ok('and your go is saved', await until(p, async () => { const a = await boxed([], [agKey()]), d = read(a.got[agKey()]); return d.stones.length === 8 && d.turn !== me; })); await p.context().close(); await db.end(); }
 
   // The end of a second game. The first screen used to go on saying "See who won" for good, because the new board still says how the one before it ended
   { const room = roomy(), who = hex(32), mine = hex(32), first = Date.now() - 5e6, began = Date.now() - 1e6, stones = Array.from({ length: 49 }, (_, i) => ({ x: i % 7, y: Math.floor(i / 7), who: i < 25 ? mine : who, c: i < 25 ? 0 : 4 }));
