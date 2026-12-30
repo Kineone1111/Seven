@@ -157,8 +157,9 @@
   #share-result.sym { left: auto; right: calc(16px + env(safe-area-inset-right)); bottom: calc(31px + env(safe-area-inset-bottom)); transform: none; width: 48px !important; height: 48px; line-height: 0; }
   @media (min-width: 1000px) { #share-result.sym { left: calc(50% + 84px); right: auto; } }
   /* Against the computer, bottom left: a crown for expert, and a feather to go back to the easier game */
-  #expert.sym { left: calc(16px + env(safe-area-inset-left)); bottom: calc(31px + env(safe-area-inset-bottom)); transform: none; width: 48px !important; height: 48px; line-height: 0; }
-  #expert svg { width: 24px; height: 24px; vertical-align: middle; } #expert .up { color: #e47b12; } #expert .down, #expert.on .up { display: none; } #expert.on .down { display: inline; }
+  #expert.sym { left: calc(16px + env(safe-area-inset-left)); bottom: calc(37px + env(safe-area-inset-bottom)); transform: none; width: 36px !important; height: 36px; line-height: 0; }
+  #expert::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; }   /* smaller to look at, but no harder to tap */
+  #expert svg { width: 18px; height: 18px; vertical-align: middle; } #expert .up { color: #e47b12; } #expert .down, #expert.on .up { display: none; } #expert.on .down { display: inline; }
   .player.crowned span::before { content: ''; display: inline-block; width: 1em; height: .85em; margin-right: .3em; vertical-align: -.05em; background: no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 3 20 18' fill='%23e47b12' stroke='%23e47b12' stroke-width='1.4' stroke-linejoin='round'%3E%3Cpath d='M4.6 16.2 3.2 7.6 8 11l4-6.6L16 11l4.8-3.4-1.4 8.6zM5 19.4h14'/%3E%3C/svg%3E"); }
   #share-result svg { width: 22px; height: 22px; vertical-align: middle; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
