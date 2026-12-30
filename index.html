@@ -9,8 +9,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Seven">
 <meta name="theme-color" content="#000000">
-<meta name="description" content="Two lights, one shore. A game for two.">
-<meta property="og:title" content="Two lights, one shore">
+<meta name="description" content="Two lights, one sky. A game for two.">
+<meta property="og:title" content="Two lights, one sky">
 <meta property="og:description" content="Take turns, fill the board, win the stars.">
 <meta property="og:image" content="__SITE__/share.jpg?v=2">
 <meta property="og:image:type" content="image/jpeg">
@@ -463,7 +463,7 @@
   <button id="gate-lang" class="corner"></button>
   <div id="step-start" class="step">
     <h1>Seven</h1>
-    <p class="lead" id="lead">Two lights, one shore.</p>
+    <p class="lead" id="lead">Two lights, one sky.</p>
     <p class="small" id="what">A game for two.</p>
     <button class="btn primary" id="invite-first">Invite someone</button>
     <button class="btn text" id="go-solo">Practise first</button>
@@ -1684,7 +1684,7 @@ const goWords = r => {
   return g.is === 'mine' ? tr('Your go') : tr('Their go');
 };
 // A nudge is offered a day after your go, and once a day at most
-const nudgeDue = (r, at) => Date.now() - (at || Date.now()) > 864e5 && Date.now() - Number(store.get('ft-nudge-' + r) || 0) > 864e5;
+const nudgeLeft = (r, at) => Math.max(at || Date.now(), Number(store.get('ft-nudge-' + r) || 0)) + 864e5 - Date.now(), nudgeDue = (r, at) => nudgeLeft(r, at) < 0;
 async function syncGoes(all) {
   const asked = Date.now(), wide = atHome && !!crowd().length && (all === true || asked - crowdAt > (crowd().length > 50 ? 55000 : 15000));
   const list = people.filter(p => p.room && p.who && (!p.open || wide));
@@ -2230,15 +2230,16 @@ function agPrompt() {
   // Both players, each beside their own light. Whoever's go it is glows, and at the end it's whoever won
   const players = setUp ? null : [{ name: tr('You'), n: p.mine, on: ag.phase === 'done' ? ag.winner === me : mine, ramp: RAMPS[agColour()] },
     { name: who, n: p.theirs, on: ag.phase === 'done' ? ag.winner !== me : !mine, ramp: RAMPS[agTheirs((ag.stones.find(s => s.who !== me) || {}).c)] }];
-  const next = goLine || (yourGo ? tr('Happy with that?') : '');
+  const next = goLine || (yourGo ? tr('Happy with that?') : nudgeWhen());
   el.classList.toggle('mine', yourGo && !setUp); el.classList.toggle('over', ag.phase === 'done');
   if (beside) return agWords(el, small, setUp ? lines : ag.phase === 'done' ? [] : [next, agLastEnd], players, ag.phase === 'done' ? endLines(games) : [games]);
   if (setUp) return agWords(el, small, lines);
   if (ag.phase === 'done') return agWords(el, small, [], players, endLines(games));
   // Above the board there may only be room for one line and the players. How the last one ended gives way once you've begun
   const space = agGeom().top - inset - (h <= 600 ? 56 : 112), last = agLastEnd && !agDraft.length ? agLastEnd : '';
-  if (space < 145) return agWords(el, small, [last || next], players);
+  if (space < 145) return agWords(el, small, [last || next], players), nudgeFit(el);
   agWords(el, small, [next], players, [agLastEnd || (ag.stones.length ? '' : games)]);
+  nudgeFit(el);
 }
 // Whose go it is and what's left to do, then the two players. On a computer the players get their own column on the other side of the board
 function agWords(el, head, lines, players, under = []) {
@@ -2291,6 +2292,19 @@ function agSettle() {
 }
 // If they've gone quiet, you can let them know you're waiting. It's offered a day after your go, and once a day at most
 const canNudge = () => boardOn() && !bot && !together && ag.phase === 'place' && !agMyTurn() && !!person && !!person.sub && !online.has(roomKey) && nudgeDue(room, ag.lastAt);
+// Until then the board says how long, so you know there'll be something you can do. Nothing if a nudge couldn't reach them, or they're here
+function nudgeWhen() {
+  if (bot || together || ag.phase !== 'place' || agMyTurn() || !ag.lastAt || !person || !person.sub || online.has(roomKey) || inviteSetUp() || nudgeTight === nudgeSize()) return '';
+  const left = nudgeLeft(room, ag.lastAt), n = Math.round(left / 36e5);
+  return left < 0 ? '' : left < 36e5 ? tr('Nudge in less than an hour') : n === 1 ? tr('Nudge in 1 hour') : tr`Nudge in ${n} hours`;
+}
+// On a very short phone there's no room for it above the board, so it's left out there
+let nudgeTight = '';
+const nudgeSize = () => `${w} ${h} ${shownName()}`;
+function nudgeFit(el) {
+  const last = !agMyTurn() && nudgeWhen() && el.querySelector('.players');
+  if (last && last.getBoundingClientRect().bottom > agGeom().top + 2) { nudgeTight = nudgeSize(); agPrompt(); }
+}
 async function sendNudge() {
   if (!canNudge()) return;
   store.set('ft-nudge-' + room, String(Date.now())); agShowAll(); buzz(12);
@@ -4241,7 +4255,7 @@ const heartbeat = t => t < 0 || t > 1.05 ? 0 : Math.exp(-(((t - 0.07) / 0.06) **
 function lead(text) { const e = $('lead'); if (e.dataset.t === text) return; e.dataset.t = text; e.style.opacity = 0; setTimeout(() => { e.textContent = text; e.style.opacity = 1; }, 700); }
 function kinFinger(C) {
   const mine = [...comets].find(([k, m]) => /^L\d/.test(k) && !m.up);
-  if (!mine || !$('ask').hidden) { if (kin) { release('Rkin'); kin = null; if (hinted) lead(tr('Two lights, one shore.')); } return; }
+  if (!mine || !$('ask').hidden) { if (kin) { release('Rkin'); kin = null; if (hinted) lead(tr('Two lights, one sky.')); } return; }
   const f = mine[1];
   if (!kin) { kin = { x: C[0], y: C[1], close: false }; touch('Rkin', C[0], C[1], 1); comets.get('Rkin').size = 0.9; kinSince = T; hinted = true; }
   // It drifts over, then keeps close, circling slowly
@@ -4250,7 +4264,7 @@ function kinFinger(C) {
   const m = comets.get('Rkin'); if (m) { m.tx = kin.x; m.ty = kin.y; }
   kin.d = Math.hypot(kin.x - f.x, kin.y - f.y); kin.mx = (kin.x + f.x) / 2; kin.my = (kin.y + f.y) / 2;
   if (kin.d < 70) {
-    if (!kin.close) { kin.close = true; lead(tr('Two lights, one shore.')); bloom(kin.mx, kin.my, 18, 110); }
+    if (!kin.close) { kin.close = true; lead(tr('Two lights, one sky.')); bloom(kin.mx, kin.my, 18, 110); }
     if (T - kinBeat > 1.05) { kinBeat = T; buzz([16, 210, 10]); }
   }
 }

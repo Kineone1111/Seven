@@ -58,7 +58,7 @@ const privacyOut = fs.readFileSync(path.join(__dirname, 'privacy.html'), 'utf8')
    This page replaces that copy, and brings their things along to the new address. They travel
    after the # in the link, which browsers never send to a server. */
 const moving = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="referrer" content="strict-origin">
-<title>Seven</title><meta property="og:title" content="Two lights, one shore"><meta property="og:image" content="${SITE}/icon-512.png?v=3">
+<title>Seven</title><meta property="og:title" content="Two lights, one sky"><meta property="og:image" content="${SITE}/icon-512.png?v=3">
 <style>body{background:#000;color:#c9a184;font:17px sans-serif;text-align:center;padding-top:40vh}a{color:inherit}</style>
 <p><a href="${SITE}/">Seven now lives at feelseven.com</a>
 <script>(async () => {
