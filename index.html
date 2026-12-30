@@ -1404,10 +1404,10 @@ const helloKey = r => `touch:${r}:hello`;
 const strokes = d => d && Array.isArray(d.s) ? d.s.filter(q => Array.isArray(q) && q[0] >= 0 && q[0] <= 141 && /^([\w-]{4}){1,141}$/.test(q[1])).slice(0, 8) : [];
 const keepHello = (r, v) => { if (strokes(read(v || '')).length) store.set('ft-hello-' + r, v); };
 // The one that came with your invite plays as you arrive, before the lesson and the board, whether or not they're here
-let hello = null;   // it, until it's played
+let hello = null, helloAt = 0;   // it, until it's played, and when it finished
 function playHello() {
   if (paint(hello.c) !== null) theirColour = hello.c;
-  playing = { ...playable(strokes(hello), 0.9), then: () => { hello = null; store.set('ft-hello-' + room, 'seen'); say(''); } };
+  playing = { ...playable(strokes(hello), 0.9), then: () => { hello = null; helloAt = Date.now(); store.set('ft-hello-' + room, 'seen'); say(''); } };
   say(tr`${shownName()} drew you something`); buzz([10, 60, 10]); showReach();
 }
 // Done with the invite's drawing, sent or skipped: on to sending the link
@@ -2424,7 +2424,8 @@ function lessonBegin() {
 }
 const lessonLay = (mine, x, y) => { const q = lessonLight([mine, x, y]); lesson.ag.stones = agLay(lesson.ag.stones.map(({ t, ...o }) => o), q, q.who, q.c); };
 function endLesson() {
-  lesson = null; store.set('ft-outshine-seen3', '1');
+  if (Date.now() - helloAt < 600) return;   // it comes straight after their drawing, so a tap meant for that doesn't skip it
+  lesson = null; store.set('ft-outshine-seen3', '1'); if (store.get('ft-teach') === room) store.del('ft-teach');
   $('lesson').hidden = true; document.body.classList.remove('learning');
   agSeen = new Map(); agShowAll();
 }
@@ -2467,9 +2468,10 @@ $('lesson').addEventListener('click', e => {
   lesson.tapped = q; lessonLay(1, q.x, q.y); buzz([10, 60, 10]);
   lessonWords(tr('You took it'), tr('That’s three points to you. A light you turn can help turn the next one too, so one good go can spread.'));
 });
-// It shows itself once on each phone, when you're about to play for the first time
+// It shows itself once on each phone, when you're about to play for the first time. Anyone who joins through an open link gets it before
+// their first go with the host, even if this phone has shown it before, because someone else may have played on it or skipped it long ago
 function agFirstHelp() {
-  if (lesson || store.get('ft-outshine-seen3') || !$('ask').hidden || !boardOn() || ag.phase === 'done' || ag.stones.some(o => o.who === me)) return;
+  if (lesson || store.get('ft-outshine-seen3') && store.get('ft-teach') !== room || !$('ask').hidden || !boardOn() || ag.phase === 'done' || ag.stones.some(o => o.who === me)) return;
   startLesson(true);
 }
 /* Two things worth asking, once each, and only ever on your first screen, so they never cover a board: who you'd play next, after your
@@ -3273,7 +3275,7 @@ function openInvite() {
     }
     if (a.state !== 'in') return ask(tr('That didn’t go through'), a.trouble === 429 ? tr('Lots of people are joining from where you are. Give it a few minutes, then try again.') : tr('Check you’re online, then try again.'), tr('Try again'), false, () => location.reload());
     const got = await boxed([], [`lamp:${code}`]), l = got && read(got.got[`lamp:${code}`]), card = l && goodSub(l.sub) && l.key ? { sub: l.sub, key: l.key } : {};
-    keepHello(a.room, a.hello);
+    keepHello(a.room, a.hello); store.set('ft-teach', a.room);
     people.push({ name, room: a.room, who, colour: paint(tint), host: 1, ...card }); if (lamp) given[a.room] = who;
     if (!load('ft-launch')) store.set('ft-launch', JSON.stringify({ at: Date.now() }));
     const opened = load('ft-used'); store.set('ft-used', JSON.stringify([...(Array.isArray(opened) ? opened : []), code])); save();
