@@ -1,6 +1,6 @@
 // The stats page, as a picture of how Seven's doing for someone who doesn't write code. It only draws: server.js looks everything up
 const LABELS = { visit: 'Seven opened', board_started: 'Boards started', go_played: 'Goes played', board_finished: 'Boards finished', board_again: 'Play again tapped',
-  board_given_up: 'Boards given up', board_ran_out: 'Boards ran out', dance_started: 'Dances', star_started: 'Practice games started', star_finished: 'Practice games finished', nudge_sent: 'Nudges', phone_joined: 'Phones in a room', room_paired: 'Rooms with two',
+  board_given_up: 'Boards given up', board_ran_out: 'Boards ran out', dance_started: 'Dances', star_started: 'Practice games started', star_finished: 'Practice games finished', nudge_sent: 'Nudges', link_sent: 'Links sent to a waiting game', link_opened: 'Those links opened', phone_joined: 'Phones in a room', room_paired: 'Rooms with two',
   room_full: 'Turned away, room full', live_touch_started: 'Live touches started', touch_left: 'Light drawings left',
   touch_notified: 'Light drawing notifications', reach_sent: 'Notifications sent', reach_off: 'Notifications, phone off',
   reach_wait: 'Notifications held back', reach_failed: 'Notifications failed', invite_made: 'Invites made',
@@ -10,7 +10,7 @@ const LABELS = { visit: 'Seven opened', board_started: 'Boards started', go_play
   colour_tapped: 'Tapped unlock a colour', colour_invited: 'Colours earned by inviting',
   week_1: 'Playing, 1st week', week_2: '2nd week', week_3: '3rd week', week_4: '4th week', week_5: '5th week on' };
 const GROUPS = [
-  ['Playing', ['visit', 'board_started', 'go_played', 'board_finished', 'board_again', 'board_given_up', 'board_ran_out', 'nudge_sent']],
+  ['Playing', ['visit', 'board_started', 'go_played', 'board_finished', 'board_again', 'board_given_up', 'board_ran_out', 'nudge_sent', 'link_sent', 'link_opened']],
   ['Your open link', ['open_opened', 'open_joined', 'open_go', 'open_back', 'open_invited', 'open_friend', 'open_full']],
   ['Inviting', ['invite_made', 'invite_opened', 'invite_accepted', 'invite_closed', 'next_asked', 'next_yes', 'colour_tapped', 'colour_invited']],
   ['Drawing together', ['touch_left', 'dance_started', 'live_touch_started', 'phone_joined', 'room_paired', 'room_full']],

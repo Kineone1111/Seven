@@ -170,7 +170,7 @@ function count(event, n = 1) {
   tally.set(k, (tally.get(k) || 0) + n);
 }
 // Things only the app can see, like a board being finished. It sends the kind of thing and nothing else
-const FROM_APP = ['board_started', 'go_played', 'board_finished', 'board_again', 'board_given_up', 'board_ran_out', 'dance_started', 'star_started', 'star_finished', 'nudge_sent', 'next_asked', 'next_yes', 'keep_asked', 'recap_shown', 'pay_shown', 'pay_yes',
+const FROM_APP = ['board_started', 'go_played', 'board_finished', 'board_again', 'board_given_up', 'board_ran_out', 'dance_started', 'star_started', 'star_finished', 'nudge_sent', 'link_sent', 'link_opened', 'next_asked', 'next_yes', 'keep_asked', 'recap_shown', 'pay_shown', 'pay_yes',
   'invite_opened', 'colour_tapped', 'colour_invited', 'week_1', 'week_2', 'week_3', 'week_4', 'week_5',
   'open_opened', 'open_go', 'open_back', 'open_invited', 'open_friend'];   // the open_ ones are each once per person who came from an open link, except open_friend, which is once per friend they bring. week_ is someone's first go of their nth week with one person
 function addOne(req, res) {
@@ -252,6 +252,7 @@ function readJson(req, res, then, most = 4000) {
     try { await then(JSON.parse(body), answer); } catch (e) { console.log('Request problem:', e.message); answer(500, {}); }
   });
 }
+const kindOf = payload => { try { return JSON.parse(Buffer.from(payload, 'base64url').toString())[0]; } catch (e) { return 0; } };
 function newInvite(req, res) {
   readJson(req, res, async (d, answer) => {
     if (!pool) return answer(501, {});
@@ -260,7 +261,7 @@ function newInvite(req, res) {
     const code = newCode();
     await query('DELETE FROM invites WHERE expires_at < now()');
     await query("INSERT INTO invites (id, sealed, expires_at) VALUES ($1, $2, now() + interval '7 days')", [idOf(code), seal(code, d.payload)]);
-    count('invite_made');
+    if (kindOf(d.payload) !== 2) count('invite_made');   // a link to a game that's already going isn't an invite
     answer(200, { code });
   });
 }
@@ -531,16 +532,16 @@ function boxes(req, res) {
 // the known ones aren't given it
 const PREVIEWS = /facebookexternalhit|facebot|twitterbot|whatsapp\/|slackbot|slack-img|discordbot|telegrambot|linkedinbot|skypeuripreview|googlebot|bingbot|applebot|redditbot|embedly|iframely|vkshare|line-poker|kakaotalk-scrap/i;
 function inviteCard(payload, preview) {
-  let name = '', played = false, open = false, lang = 'en';   // an open link's boards start with the host's first lights down, so it counts as played too
-  try { const p = JSON.parse(Buffer.from(payload, 'base64url').toString()); name = String(p[1] || '').trim().slice(0, 24); open = !!p[11]; played = !!(p[10] || open); lang = langOf(p[12]); } catch (e) {}
-  const tr = wordsIn(lang), title = name ? tr('{0} wants to play', name) : tr('You’re invited to play'), text = tr(played ? 'They’ve gone first, so it’s your go.' : 'A game for two.') + ' ' + tr('Playing is free.'), to = /^[\w-]+$/.test(payload) ? '/#i=' + payload : '/?invite=gone';
+  let name = '', played = false, open = false, going = false, lang = 'en';   // an open link's boards start with the host's first lights down, so it counts as played too
+  try { const p = JSON.parse(Buffer.from(payload, 'base64url').toString()); name = String(p[1] || '').trim().slice(0, 24); going = p[0] === 2; if (going) lang = langOf(p[10]); else { open = !!p[11]; played = !!(p[10] || open); lang = langOf(p[12]); } } catch (e) {}
+  const tr = wordsIn(lang), title = going ? name ? tr('{0} is waiting for your go', name) : tr('It’s your go in Seven.') : name ? tr('{0} wants to play', name) : tr('You’re invited to play'), text = going ? tr('Tap to carry on your game.') : tr(played ? 'They’ve gone first, so it’s your go.' : 'A game for two.') + ' ' + tr('Playing is free.'), to = /^[\w-]+$/.test(payload) ? '/#i=' + payload : '/?invite=gone';
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000">
 <title>${safe(title)}</title><meta name="description" content="${safe(text)}">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Seven"><meta property="og:title" content="${safe(title)}"><meta property="og:description" content="${safe(text)}">
 <meta property="og:image" content="${SITE}/share.jpg?v=2"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The word Seven above a row of seven lights, four amber and three green, on black">
 <meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/favicon-32.png?v=5" type="image/png">
 <style>body{margin:0;background:#000;color:#c9a184;font:17px sans-serif;text-align:center;padding-top:40vh}a{color:inherit}</style></head><body>${preview ? `<a href="${to}">${tr('Open Seven')}</a>` : `<script>
-try { fetch('/count', { method: 'POST', body: '{"what":"invite_opened"}', keepalive: true }).catch(function () {}); } catch (e) {}
+try { fetch('/count', { method: 'POST', body: '{"what":"${going ? 'link_opened' : 'invite_opened'}"}', keepalive: true }).catch(function () {}); } catch (e) {}
 ${open ? `try { if (!localStorage.getItem('ft-open-seen') && !localStorage.getItem('ft-host')) { localStorage.setItem('ft-open-seen', '1'); fetch('/count', { method: 'POST', body: '{"what":"open_opened"}', keepalive: true }).catch(function () {}); } } catch (e) {}
 ` : ''}location.replace('${to}');
 </script><noscript><a href="${to}">${tr('Open Seven')}</a></noscript>`}</body></html>`;

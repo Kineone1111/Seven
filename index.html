@@ -123,7 +123,7 @@
   #aloud { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   [role=dialog]:focus { outline: 0; }
   .sym { position: fixed !important; left: 50%; transform: translateX(-50%); bottom: calc(34px + env(safe-area-inset-bottom)); width: 58px !important; height: 58px; border-radius: 50% !important; padding: 0 !important; font-size: 24px; line-height: 58px; text-align: center; z-index: 2; }
-  #stars.sym, #dance.sym, #send.sym, #again.sym, #skip.sym, #nudge.sym, #draw.sym { width: auto !important; min-width: 96px; height: 42px; line-height: 42px; padding: 0 24px !important; border-radius: 999px !important; font-size: 16px; letter-spacing: .02em; left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
+  #stars.sym, #dance.sym, #send.sym, #again.sym, #skip.sym, #nudge.sym, #draw.sym, #link.sym { width: auto !important; min-width: 96px; height: 42px; line-height: 42px; padding: 0 24px !important; border-radius: 999px !important; font-size: 16px; letter-spacing: .02em; left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
   #trail-note { position: fixed; top: calc(112px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 18px; letter-spacing: .04em; color: var(--cream); opacity: .85; pointer-events: none; }
   .plus { position: fixed; z-index: 1; width: 60px; margin: -14px 0 0 -30px; text-align: center; font-size: 24px; font-weight: 500; line-height: 28px; text-shadow: 0 0 6px #000, 0 0 12px #000; pointer-events: none; animation: plus 1.5s ease-out both; }
   @keyframes plus { 0% { opacity: 0; transform: translateY(-8px) scale(.6); } 18% { opacity: 1; transform: translateY(-26px) scale(1.1); } 60% { opacity: 1; transform: translateY(-34px); } 100% { opacity: 0; transform: translateY(-46px); } }
@@ -210,8 +210,10 @@
   #bot::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: radial-gradient(circle, rgba(255,196,96,.5) 0, rgba(228,123,18,.32) 28%, rgba(150,58,10,.16) 50%, rgba(57,44,35,0) 71%); animation: breathe 2.4s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { #bot::before { animation: none; } }
   #home.intro ~ #bot { opacity: var(--rest, 0); pointer-events: none; transition: none; }
-  #stars.again, #dance.sym, #send.sym, #again.sym, #skip.sym, #nudge.sym, #draw.sym { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
+  #stars.again, #dance.sym, #send.sym, #again.sym, #skip.sym, #nudge.sym, #draw.sym, #link.sym { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
   /* On a finished board, Play again keeps the middle and Dance stays in its corner */
+  /* Send a link sits beside Draw or Nudge, the two of them centred together (see sideBySide) */
+  #reachbar.two :is(#draw, #nudge, #link) { transform: translateX(calc(-50% + var(--aside, 0px))); white-space: nowrap; } #reachbar.two #nudge { background: none; color: var(--cream); } #reachbar.two.snug :is(#draw, #nudge, #link) { padding: 0 12px !important; min-width: 0; font-size: 14px; } #reachbar.two.snug :is(#draw, #nudge) { padding: 0 4px !important; }
   #reachbar.pair #stars { transform: translateX(-50%); } #again.sym { transform: translateX(6px); }
   /* Dance is two small stars waltzing in the bottom-left corner, one in your colour and one in theirs. No words, so it's still a surprise.
      It can't be pressed until it shows, and turns into words while you're asking them */
@@ -404,6 +406,7 @@
   <button id="skip" class="btn primary sym" hidden>Skip</button>
   <button id="nudge" class="btn primary sym" hidden>Nudge</button>
   <button id="draw" class="btn primary sym" hidden></button>
+  <button id="link" class="btn primary sym" hidden>Send a link</button>
   <button id="expert" class="btn primary sym" hidden><svg class="up" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4.6 16.2 3.2 7.6 8 11l4-6.6L16 11l4.8-3.4-1.4 8.6zM5 19.4h14"/></svg><svg class="down" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 12.2a6 6 0 0 0-8.5-8.5L5 10.5V19h8.5zM16 8 2.5 21.5M17.5 15H9"/></svg></button>
   <button id="help" class="btn primary sym" hidden aria-label="How to play">?</button>
   <button id="retire" class="btn primary sym" hidden aria-label="Give up this board">⚑</button>
@@ -1097,10 +1100,17 @@ const params = new URLSearchParams(location.search);
 const solo = params.has('solo');
 const bot = params.has('bot');   // a board against the computer. It never leaves this phone
 const unpack = t => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0))));
+// A link to a game that's already going (see Sending a link). Where that game's known, or it's your own link, it opens straight away
+function goLink(d) {
+  if (!/^[\w-]{4,40}$/.test(d[7]) || !/^[0-9a-f]{32}$/.test(d[2]) || !/^[0-9a-f]{32}$/.test(d[5])) return null;
+  if (store.get('ft-me') !== d[2] && !JSON.parse(store.get('ft-people') || '[]').some(p => p.room === d[7])) return d;
+  params.delete('i'); params.set('room', d[7]); history.replaceState(null, '', location.pathname + '?' + params);
+  return null;
+}
 // An invite that hasn't been used yet comes first, then a room, then your people
 const invite = (() => {
   const t = new URLSearchParams(location.hash.slice(1)).get('i') || params.get('i');
-  try { const d = unpack(t); const used = JSON.parse(store.get('ft-used') || '[]'); return d[0] === 1 && !(Array.isArray(used) && used.includes(d[3])) ? d : null; } catch (e) { return null; }
+  try { const d = unpack(t); const used = JSON.parse(store.get('ft-used') || '[]'); return d[0] === 2 ? goLink(d) : d[0] === 1 && !(Array.isArray(used) && used.includes(d[3])) ? d : null; } catch (e) { return null; }
 })();
 const known = (() => { try { return JSON.parse(store.get('ft-people') || '[]').length > 0; } catch (e) { return false; } })()
   || (() => { try { return Object.keys(localStorage).some(k => k.startsWith('ft-person:')); } catch (e) { return false; } })();
@@ -1681,10 +1691,11 @@ const goWords = r => {
   const g = goes.get(r), p = people.find(q => q.room === r);
   if (!g) return '';
   if (g.is === 'over') return tr('See who won');
-  if (g.is === 'theirs' && p && p.sub && !online.has(r) && nudgeDue(r, g.at)) return tr('Their go · Nudge');
+  if (g.is === 'theirs' && p && lit(p) && !online.has(r) && nudgeDue(r, g.at)) return tr('Their go · Nudge');
   return g.is === 'mine' ? tr('Your go') : tr('Their go');
 };
 // A nudge is offered a day after your go, and once a day at most
+const lit = p => !!p.sub && !p.off;   // a notification can reach them, as far as this phone knows
 const nudgeLeft = (r, at) => Math.max(at || Date.now(), Number(store.get('ft-nudge-' + r) || 0)) + 864e5 - Date.now(), nudgeDue = (r, at) => nudgeLeft(r, at) < 0;
 async function syncGoes(all) {
   const asked = Date.now(), wide = atHome && !!crowd().length && (all === true || asked - crowdAt > (crowd().length > 50 ? 55000 : 15000));
@@ -2292,10 +2303,12 @@ function agSettle() {
   agPlaying = !!ag && !agHome && (ag.phase !== 'done' || Date.now() - (ag.lastAt || 0) < 864e5);
 }
 // If they've gone quiet, you can let them know you're waiting. It's offered a day after your go, and once a day at most
-const canNudge = () => boardOn() && !bot && !together && ag.phase === 'place' && !agMyTurn() && !!person && !!person.sub && !online.has(roomKey) && nudgeDue(room, ag.lastAt);
+const canNudge = () => boardOn() && !bot && !together && ag.phase === 'place' && !agMyTurn() && !!person && lit(person) && !online.has(roomKey) && nudgeDue(room, ag.lastAt);
 // Until then the board says how long, so you know there'll be something you can do. Nothing if a nudge couldn't reach them, or they're here
 function nudgeWhen() {
-  if (bot || together || ag.phase !== 'place' || agMyTurn() || !ag.lastAt || !person || !person.sub || online.has(roomKey) || inviteSetUp() || nudgeTight === nudgeSize()) return '';
+  if (bot || together || ag.phase !== 'place' || agMyTurn() || !ag.lastAt || !person || online.has(roomKey) || inviteSetUp() || nudgeTight === nudgeSize()) return '';
+  if (!lit(person)) return canLink() ? tr('Their notifications are off') : '';
+  if (nudgedInVain()) { const days = Math.max(1, Math.round((new Date().setHours(0, 0, 0, 0) - new Date(nudgedAt()).setHours(0, 0, 0, 0)) / 864e5)); return days === 1 ? tr`You nudged ${shownName()} yesterday` : tr`You nudged ${shownName()} ${days} days ago`; }
   const left = nudgeLeft(room, ag.lastAt), n = Math.round(left / 36e5);
   return left < 0 ? '' : left < 36e5 ? tr('Nudge in less than an hour') : n === 1 ? tr('Nudge in 1 hour') : tr`Nudge in ${n} hours`;
 }
@@ -2316,6 +2329,77 @@ async function sendNudge() {
   if (state === 'off') return say(tr`${shownName()}’s notifications are off just now`, 5);
   store.del('ft-nudge-' + room); agShowAll(); say(tr('That didn’t go through. Try again in a moment.'), 5);
 }
+/* ---------- Sending a link ----------
+   When a nudge can't reach them, or a day after one that did nothing, you can send them a link yourself, however you normally talk.
+   It opens this same game. Where they usually play it's straight to their go. A browser that doesn't know them asks if they're
+   the person the link is for, then plays as them there too. One new browser per link, and it lasts seven days, like an invite. */
+const nudgedAt = () => Number(store.get('ft-nudge-' + room) || 0);
+const nudgedInVain = () => canNudge() && nudgedAt() > ag.lastAt;
+const canLink = () => boardOn() && !bot && !solo && !together && ag.phase === 'place' && !agMyTurn() && !!person && /^[0-9a-f]{32}$/.test(person.who || '') && !online.has(roomKey) && !inviteSetUp() && (!lit(person) || nudgedInVain());
+let linking = false;
+async function sendLink() {
+  if (linking || !canLink()) return;
+  linking = true; $('link').disabled = true;
+  try {
+    // Their own name for themselves, never yours for them
+    const payload = pack([2, myName(), me, freshCode(), Date.now(), person.who, person.name || '', roomKey, myColour, theirColour, LANG, person.open ? 1 : 0, ag.stones.some(s => s.who === person.who) ? 1 : 0]);
+    await passOn(await shortLink(payload, 3500) || location.origin + location.pathname + '#i=' + payload);
+  } finally { linking = false; $('link').disabled = false; }
+}
+async function shortLink(payload, wait) {
+  try {
+    const stop = new AbortController(); setTimeout(() => stop.abort(), wait);
+    const a = await fetch('invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ payload }), signal: stop.signal });
+    return a.ok ? location.origin + '/i/' + (await a.json()).code : '';
+  } catch (e) { return ''; }
+}
+// Some phones only open the share menu straight after a tap. If making the link took too long, one more tap does it
+async function passOn(url, again) {
+  try {
+    if (navigator.share) await navigator.share({ text: tr('It’s your go in Seven.'), url });
+    else { await navigator.clipboard.writeText(url); say(tr('Link copied'), 3); }
+    $('ask').hidden = true; tick('link_sent');
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    if (again) return ask(tr('Your link'), url, tr('Done'), false, null);
+    ask(tr`Ready to send to ${shownName()}`, tr('The link opens your game, on their go. It’s just for them.'), navigator.share ? tr('Send it') : tr('Copy the link'), false, () => passOn(url, true));
+  }
+}
+// Opened somewhere that doesn't know this game: another browser, or the one inside a chat app
+function openGo() {
+  const [, name, who, code, at, mine, called, there, tint, colour, , open, played] = invite;
+  theirColour = paint(tint) === null ? 1 : tint;
+  const away = (title, text) => ask(title, text, 'OK', false, () => { location.href = location.pathname; });
+  if (Date.now() - at > WEEK) return away(tr('This link has run out'), tr`Ask ${name} to send you another link.`);
+  // Someone else's Seven, or theirs with other people in it, is never written over
+  if (settled() || keeping().token) return away(tr`${name} is waiting for your go`, tr`This browser already has a Seven of its own. Open the link in the one where you play ${name}.`);
+  ask(tr`${name} is waiting for your go`, called ? tr`Are you ${called}? Your game hasn’t been opened in this browser before.` : tr('Is this link for you? Your game hasn’t been opened in this browser before.'), called ? tr`Yes, I’m ${called}` : tr('Yes, it’s me'), false, async () => {
+    $('ask-yes').disabled = true; $('ask-yes').textContent = tr('Opening…');
+    const k = `moved:${code}`, a = await boxed([{ k, v: device, once: true }], [k]);
+    if (!a || !a.got[k]) return ask(tr('That didn’t go through'), tr('Check you’re online, then try again.'), tr('Try again'), false, () => location.reload());
+    if (a.got[k] !== device) return away(tr('This link has already been used'), tr`Ask ${name} to send you another link.`);
+    store.set('ft-me', mine); if (called) store.set('ft-name', called);
+    if (paint(colour) !== null) { store.set('ft-colour', String(colour)); store.set('ft-unlocked', JSON.stringify([...new Set([...earned, colour])])); }
+    if (played) store.set('ft-outshine-seen3', '1');
+    store.set('ft-brought', '1');   // so notifications they have on elsewhere stay on (see syncCards)
+    people.push({ name, room: there, who, colour: paint(tint), ...(open ? { host: 1 } : {}) }); save(); store.del('ft-left');
+    location.replace(location.pathname + '?room=' + encodeURIComponent(there));
+  });
+  $('ask-no').textContent = tr('I’m someone else'); $('ask').classList.add('soft');
+}
+// On a short phone the flag and ? are down here too, so the two of them sit to the left of those. Where even that's too tight, the link is the one that stays
+function sideBySide() {
+  const bar = $('reachbar'), link = $('link'), other = ['draw', 'nudge'].map(i => $(i)).find(b => !b.hidden);
+  bar.classList.remove('two', 'snug');
+  if (link.hidden || !other) return;
+  bar.classList.add('two');
+  const gap = 6, low = ['help', 'retire'].map(i => $(i)).filter(b => !b.hidden).map(b => b.getBoundingClientRect()).filter(r => r.bottom > link.getBoundingClientRect().top);
+  const end = Math.min(w - 12, ...low.map(r => r.left - 8)), wide = () => other.offsetWidth + gap + link.offsetWidth;
+  if (wide() > end - 12) bar.classList.add('snug');
+  if (wide() > end - 12) { other.hidden = true; return bar.classList.remove('two', 'snug'); }
+  const from = Math.min((w - wide()) / 2, end - wide());
+  other.style.setProperty('--aside', from + other.offsetWidth / 2 - w / 2 + 'px'); link.style.setProperty('--aside', from + wide() - link.offsetWidth / 2 - w / 2 + 'px');
+}
 function agShowAll() {
   if (!$('stars')) return;
   const held = document.activeElement;
@@ -2324,7 +2408,7 @@ function agShowAll() {
   const on = boardOn(), over = on && ag.phase === 'done';   // a finished board always offers another
   $('stars').hidden = !agLoaded || idle || agHome || !!drawing || !!playing || !!seeking || waiting() || (over ? false : together ? agPlaying : !!ag && ag.phase !== 'done');
   $('stars').textContent = over ? tr('Play again') : tr('Play'); $('stars').classList.toggle('again', over || together);
-  $('nudge').hidden = !canNudge();
+  $('nudge').hidden = !canNudge(); $('nudge').textContent = nudgedInVain() ? tr('Nudge again') : tr('Nudge'); $('link').hidden = !canLink();
   $('draw').hidden = !canDraw(); $('draw').classList.toggle('spent', !canUse('draw')); $('draw').classList.toggle('up', !$('stars').hidden);
   $('draw').textContent = drewMe === roomKey ? tr('Draw one back') : shownName().length > 12 || w < 360 && h <= 600 ? tr('Draw something') : tr`Draw for ${shownName()}`;
   $('dance').classList.toggle('spent', !canUse('dance'));
@@ -2332,6 +2416,7 @@ function agShowAll() {
   $('skip').hidden = !drawing || (!!drawing.start && !drawing.preview); $('skip').classList.toggle('low', !!drawing && drawing.preview);
   $('send').hidden = $('again').hidden = !drawing || !drawing.preview;
   $('retire').hidden = idle || !on || ag.phase === 'done';
+  sideBySide();
   $('expert').hidden = !bot || !on; $('expert').classList.toggle('on', expertOn()); $('expert').ariaLabel = expertOn() ? tr('Easier game') : tr('Expert game');
   $('share-result').hidden = !over || !!bot || ag.gaveUp === me;
   $('confirm').hidden = !(on && agMyTurn() && (ag.phase === 'place' && agDraft.length && agDraft.length === agDue()));
@@ -2751,6 +2836,7 @@ $('stars').onclick = () => {
 };
 setInterval(() => { if (GAMES_ON && (room || bot) && !solo) agShowAll(); }, 1000);
 $('nudge').onclick = sendNudge;
+$('link').onclick = sendLink;
 $('draw').onclick = drawNow;
 $('dance').onclick = () => { store.set('ft-dance-taps', String(danceTaps() + 1)); startDance(); };
 $('skip').onclick = skipDraw;
@@ -4690,7 +4776,7 @@ if (gl) {
 } else { problem('No WebGL2, so nothing can be drawn'); say(tr('This phone’s browser is too old to show the trails. Try updating it.')); }
 if (solo) { $('solo').hidden = $('leave').hidden = false; $('leave').textContent = tr('Back'); }
 else if (bot) { $('leave').hidden = false; loadAg(); showReach(); }
-else if (invite) openInvite();
+else if (invite) invite[0] === 2 ? openGo() : openInvite();
 else if (room) { store.set('ft-room', room); store.del('ft-left'); iconFor(room); showReach(); $('leave').hidden = false; hello = read(store.get('ft-hello-' + room) || ''); if (!strokes(hello).length) hello = null; offerTouch(); connect(); if (FINISH_ON) loadPiece(); if (GAMES_ON) loadAg(); }
 else atHome = true;
 // From the stats page, to become a host. The key comes out of the address straight away
