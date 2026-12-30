@@ -145,7 +145,11 @@
   @media (max-height: 500px) and (min-aspect-ratio: 3/2) and (pointer: coarse) { #upright { display: flex; } }
   @keyframes yourgo { 50% { text-shadow: 0 0 16px rgba(255,196,96,.55); } }
   @media (prefers-reduced-motion: reduce) { #trail-note.mine, #trail-note.over { animation: none; } }
-  #retire.sym, #share-result.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
+  #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
+  /* Beside Play again, across from Dance */
+  #share-result.sym { left: auto; right: calc(16px + env(safe-area-inset-right)); bottom: calc(31px + env(safe-area-inset-bottom)); transform: none; width: 48px !important; height: 48px; line-height: 0; }
+  @media (min-width: 1000px) { #share-result.sym { left: calc(50% + 84px); right: auto; } }
+  #share-result svg { width: 22px; height: 22px; vertical-align: middle; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
   /* On a computer there's room beside the board: whose go it is on the left, the score on the right, and nothing squeezed in above it.
@@ -302,7 +306,8 @@
   /* Very short screens, like a small iPhone in Safari: the words go up, and the flag and ? go down beside the tick */
   @media (max-height: 600px) {
     #trail-note { top: calc(56px + env(safe-area-inset-top)); } #label.low { top: calc(58px + env(safe-area-inset-top)); }
-    #retire.sym, #share-result.sym, #help.sym { top: auto; bottom: calc(49px + env(safe-area-inset-bottom)); }
+    #retire.sym, #help.sym { top: auto; bottom: calc(49px + env(safe-area-inset-bottom)); }
+    #share-result.sym { right: 52px; bottom: calc(49px + env(safe-area-inset-bottom)); width: 28px !important; height: 28px; } #share-result svg { width: 16px; height: 16px; }
   }
   @media (max-height: 500px) { #install { display: none; } }   /* it would cover someone. It's in the profile too */
   #gate #what { margin: -22px 0 28px; }
@@ -351,7 +356,7 @@
   <button id="nudge" class="btn primary sym" hidden>Nudge</button>
   <button id="help" class="btn primary sym" hidden aria-label="How to play">?</button>
   <button id="retire" class="btn primary sym" hidden aria-label="Give up this board">⚑</button>
-  <button id="share-result" class="btn primary sym" hidden aria-label="Share the result">↗</button>
+  <button id="share-result" class="btn primary sym" hidden aria-label="Share the result"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14.5V3.5M8 7l4-4 4 4M7.5 10.5H6A1.5 1.5 0 0 0 4.5 12v7A1.5 1.5 0 0 0 6 20.5h12a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5h-1.5"/></svg></button>
 </div>
 <div id="home" hidden>
   <div id="orbs"></div>
@@ -1799,45 +1804,80 @@ function agFinish(stones, who, colour) {
   return best.map(s => { const was = agAt(stones, s.x, s.y); return was && was.who === s.who ? was : { ...s, t: (s.t || 0) + 4 }; });
 }
 const agWinner = stones => { const p = agScore(stones); return p.mine > p.theirs ? me : agOther() || 'them'; };
-// A finished board as a picture: the grid, the score and the colours. No names, and nothing that was drawn freehand
-function resultCard() {
-  const S = 1080, cv = document.createElement('canvas'), x = cv.getContext('2d'), p = agScore(ag.stones), won = ag.winner === me;
-  const rgb = (a, alpha = 1) => `rgba(${a.map(Math.round).join(',')},${alpha})`;
-  cv.width = cv.height = S;
-  const bg = x.createRadialGradient(S / 2, S * 0.42, 60, S / 2, S / 2, S * 0.72);
-  bg.addColorStop(0, '#2a1d16'); bg.addColorStop(1, '#120c09');
-  x.fillStyle = bg; x.fillRect(0, 0, S, S);
-  x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillStyle = rgb(CREAM); x.font = '500 96px Jost, sans-serif';
-  x.fillText(won && ag.gaveUp ? tr('You won') : won ? tr`Won ${p.mine} – ${p.theirs}` : tr`Lost ${p.mine} – ${p.theirs}`, S / 2, 112);
-  const side = 760, cell = side / AG_N, left = (S - side) / 2, top = 200;
-  for (let j = 0; j < AG_N; j++) for (let i = 0; i < AG_N; i++) {
-    const cx = left + (i + 0.5) * cell, cy = top + (j + 0.5) * cell, s = agAt(ag.stones, i, j);
-    if ((ag.bright || []).includes(i + ',' + j)) { x.strokeStyle = rgb(CREAM, 0.7); x.lineWidth = 5; x.beginPath(); x.arc(cx, cy, cell * 0.42, 0, TAU); x.stroke(); }
-    if (!s) { x.fillStyle = rgb(CREAM, 0.1); x.beginPath(); x.arc(cx, cy, cell * 0.06, 0, TAU); x.fill(); continue; }
-    const colour = s.who === me ? agColour() : agTheirs(s.c), lit = rampAt(RAMPS[colour], 0.5);
-    const glow = x.createRadialGradient(cx, cy, 0, cx, cy, cell * 0.55);
-    glow.addColorStop(0, rgb(rampAt(RAMPS[colour], 0.2), 0.9)); glow.addColorStop(1, rgb(lit, 0));
-    x.fillStyle = glow; x.beginPath(); x.arc(cx, cy, cell * 0.55, 0, TAU); x.fill();
-    x.beginPath(); x.arc(cx, cy, cell * 0.2, 0, TAU);
-    if (s.who === me) { x.fillStyle = rgb(rampAt(RAMPS[colour], 0.1)); x.fill(); } else { x.strokeStyle = rgb(rampAt(RAMPS[colour], 0.1)); x.lineWidth = 9; x.stroke(); }
+// Draws lights with the game's own graphics into a picture W by H, away from the screen. Null if the graphics aren't there just now
+function offScreen(W, H, draw) {
+  const was = [w, h, T, fadeMul], tex = gl.createTexture(), to = gl.createFramebuffer(), dots = new Uint8ClampedArray(W * H * 4);
+  gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  const works = !gl.isContextLost() && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  try {
+    if (works) {
+      w = W; h = H; T = 1; fadeMul = 1; vn = 0; draw();
+      gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD);
+      drawLights(); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(dots.buffer));
+    }
+  } finally {
+    [w, h, T, fadeMul] = was; vn = 0;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(to); gl.deleteTexture(tex); gl.viewport(0, 0, c.width, c.height);
   }
-  x.fillStyle = rgb(CREAM, 0.75); x.font = '500 46px Jost, sans-serif';
-  x.fillText(tr('Two lights, one shore'), S / 2, 1010);
-  x.fillStyle = rgb(CREAM, 0.5); x.font = '400 36px Jost, sans-serif';
-  x.fillText('feelseven.com', S / 2, 1055);
+  if (!works) return null;
+  // It comes back upside down, and see-through where the lights are soft
+  const cv = document.createElement('canvas'), out = new ImageData(W, H), row = W * 4;
+  for (let y = 0; y < H; y++) out.data.set(dots.subarray((H - 1 - y) * row, (H - y) * row), y * row);
+  for (let i = 3; i < out.data.length; i += 4) out.data[i] = 255;
+  cv.width = W; cv.height = H; cv.getContext('2d').putImageData(out, 0, 0); return cv;
+}
+// A finished board as a picture, lit the way it is in the game, with the score. No names, and nothing that was drawn freehand.
+// It's in the sender's own words, because they're the one sending it
+async function resultCard() {
+  try { await Promise.all(['300 100px Jost', '400 100px Jost'].map(f => document.fonts.load(f))); } catch (e) {}
+  const W = 1080, H = 1350, p = agScore(ag.stones), won = ag.winner === me, scored = !ag.gaveUp, theirs = (ag.stones.find(s => s.who !== me) || {}).c;
+  const yours = agColour(), other = agTheirs(theirs), size = 124, left = (W - size * AG_N) / 2, top = 316, line = 238, apart = 236;
+  const cv = offScreen(W, H, () => {
+    for (let i = 0; i < 70; i++) {
+      const at = k => Math.abs(Math.sin(i * k) * 43758.5453) % 1;
+      stamp(CREAM, at(12.9898) * W, at(78.233) * H, 2 + 2.5 * at(39.425), 0.12 + 0.3 * at(93.989), 1);
+    }
+    for (let i = 0; i <= AG_N; i++) for (let j = 0; j <= AG_N; j++) stamp(CREAM, left + i * size, top + j * size, size * 0.05, 0.5, 1);
+    const on = new Map(ag.stones.map(s => [s.x + ',' + s.y, s])), seen = agSeen, bright = ag.bright || [];
+    const centre = k => { const [x, y] = k.split(',').map(Number); return { x: left + (x + 0.5) * size, y: top + (y + 0.5) * size }; };
+    agSeen = new Map([...on].map(([k, s]) => [k, { who: s.who, at: -9, c: centre(k), colour: s.who === me ? yours : agTheirs(s.c) }]));
+    try {
+      agLinks(on, size);
+      for (const [k, s] of agSeen) agDrawStone(s.c, size, s.colour, s.who === me, 0, bright.includes(k));
+    } finally { agSeen = seen; }
+    bright.forEach((k, i) => agDrawBright(centre(k), size, i, on.has(k)));
+    if (scored) { agDrawStone({ x: W / 2 - apart, y: line }, 128, yours, true, 0); agDrawStone({ x: W / 2 + apart, y: line }, 128, other, false, 0); }
+  });
+  if (!cv) return null;
+  const x = cv.getContext('2d'), rgb = (a, alpha = 1) => `rgba(${a.map(Math.round).join(',')},${alpha})`;
+  const write = (words, at, y, font, ink) => { x.font = font + ' Jost, sans-serif'; x.fillStyle = ink; x.fillText(words, at, y); };
+  x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+  write(won ? tr('I won') : tr('I lost'), W / 2, scored ? 146 : 208, '300 116px', '#fff5e8');
+  if (scored) {
+    write(p.mine, W / 2 - 112, line + 32, '400 92px', rgb(RAMPS[yours][won ? 0 : 1], won ? 1 : 0.8));
+    write('–', W / 2, line + 26, '300 72px', rgb(CREAM, 0.45));
+    write(p.theirs, W / 2 + 112, line + 32, '400 92px', rgb(RAMPS[other][won ? 1 : 0], won ? 0.8 : 1));
+  }
+  write('Seven', W / 2, 1268, '400 64px', '#fff5e8');
+  write(`${tr('A game for two')} · feelseven.com`, W / 2, 1316, '400 34px', '#c3a184');
   return cv;
 }
-// Opens the system share sheet with the picture, or saves it where sharing isn't offered
-function shareResult() {
-  if (!ag || ag.phase !== 'done' || bot) return;
-  resultCard().toBlob(async blob => {
+// Opens the system share sheet with the picture and a link, or saves the picture where sharing isn't offered
+let sharing = false;
+async function shareResult() {
+  if (!ag || ag.phase !== 'done' || bot || sharing) return;
+  sharing = true;
+  try {
+    const card = await resultCard(), blob = card && await new Promise(ok => card.toBlob(ok, 'image/png'));
+    if (!blob) return say(tr('That didn’t work. Try again in a moment.'), 4);
     const file = new File([blob], 'seven-result.png', { type: 'image/png' });
-    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: tr('A game for two') }); return; } }
+    // The link goes in the words, because many apps drop a separate one when there's a picture
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: `${tr('A game for two.')} ${location.origin}` }); return; } }
     catch (e) { if (e.name === 'AbortError') return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000); say(tr('Saved the picture'), 3);
-  }, 'image/png');
+  } finally { sharing = false; }
 }
 $('share-result').onclick = shareResult;
 function agPickBright() {
