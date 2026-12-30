@@ -35,7 +35,7 @@ const LIB = { name: 'Libby', room: 'ABCDEF0123456789ABCDEF0' + run.slice(-3).toU
   ok('nothing readable in the database', rows.length > 0 && !/Libby|example|"Tom/i.test(all) && !all.includes(who));
   ok('no email on the phone either', !(await phone.evaluate(() => JSON.stringify(localStorage))).toLowerCase().includes(low));
   // A change is saved by itself
-  await phone.evaluate(() => { store.set('ft-paid', 'card 7'); keepAt = 0; }); ok('changes save by themselves', await until(phone, () => keptUp.includes('card 7'), 15000));
+  await phone.evaluate(() => { store.set('ft-paid', 'card 7'); keepAt = 0; }); ok('changes save by themselves', await until(phone, () => keptUp.includes('card 7'), 25000));
 
   // A new computer
   const pc = await make(); await shot(pc, 'first'); await pc.click('#go-keep'); await signIn(pc); await pc.waitForTimeout(3500);

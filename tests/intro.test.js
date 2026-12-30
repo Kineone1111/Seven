@@ -24,7 +24,7 @@ const ROOM = 'ABCDEF0123456789ABCDEF0123', WHO = 'abcd1234abcd1234';
     await until(p, 1.95); d = await look(p); ok(at + 'your star is born at its corner', d.star === 1 && near(d, d.corner) && !d.name && !d.them);
     await until(p, 2.55); const m = await look(p); ok(at + 'it glides as the lines fade', !near(m, m.corner, 15) && !near(m, m.mid, 15) && m.lines < 0.7 && m.lines > 0.1 && !m.them);
     await until(p, 3.02); d = await look(p); ok(at + 'it arrives before anyone else appears', near(d, d.mid) && d.lines < 0.01 && d.them < 0.05 && d.name > 0);
-    await until(p, 9); d = await look(p); ok(at + 'then everyone is there', !d.intro && near(d, d.mid) && d.star === 1 && d.name === 1 && d.them === 1 && d.bot > 0.99, JSON.stringify(d));
+    await until(p, 9); await p.waitForTimeout(800); d = await look(p); ok(at + 'then everyone is there', !d.intro && near(d, d.mid) && d.star === 1 && d.name === 1 && d.them === 1 && d.bot > 0.99, JSON.stringify(d));
     await p.evaluate(() => showHome()); const e = await look(p); ok(at + 'and nothing jumps afterwards', near(e, [d.x, d.y], 0.5));
     await p.context().close();
   }

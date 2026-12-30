@@ -126,16 +126,30 @@
   #trail-note.mine .days { opacity: .85; font-size: 16px; }
   /* How it ended. It stays bright, because this is what you'll both remember */
   #trail-note.over { font-size: 36px; font-weight: 300; line-height: 1.1; letter-spacing: .01em; color: #fff5e8; opacity: 1; animation: ending .9s ease-out; }
-  #trail-note.over .days { font-size: 16px; line-height: 1.2; opacity: 1; color: var(--soft); } #trail-note.over .days:nth-of-type(1) { font-size: 20px; color: var(--cream); margin-top: 8px; }
+  #trail-note.over .days { font-size: 16px; line-height: 1.2; opacity: 1; color: var(--soft); }
   @keyframes ending { 0% { opacity: 0; transform: scale(.86); } }
-  @media (max-height: 700px) { #trail-note.over { font-size: 24px; } #trail-note.over .days:nth-of-type(1) { font-size: 16px; margin-top: 3px; } }
+  @media (max-height: 700px) { #trail-note.over { font-size: 24px; } }
   @media (max-height: 700px) { #trail-note.mine { font-size: 19px; } #trail-note.mine .days { font-size: 14px; margin-top: 3px; } }
+  /* The two players, each beside their own light as it looks on the board: yours solid, theirs a ring. The one whose go it is glows */
+  .players { display: flex; justify-content: center; gap: 30px; margin-top: 12px; padding: 0 20px; font-size: 19px; line-height: 26px; letter-spacing: .02em; text-shadow: none; }
+  .player { display: flex; align-items: center; gap: 9px; min-width: 0; flex: none; color: rgb(var(--p1)); opacity: .72; transition: opacity .4s; }
+  .player.theirs { flex: 0 1 auto; } .player.on { opacity: 1; color: rgb(var(--p0)); text-shadow: 0 0 14px rgba(var(--p1),.7); }
+  .player b { font-size: 25px; font-weight: 400; font-variant-numeric: tabular-nums; } .player span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .player i { flex: none; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle, #fffaf0 0 18%, rgb(var(--p1)) 62%); }
+  .player.theirs i { border: 2px solid rgb(var(--p0)); background: rgba(var(--p2),.55); }
+  .player.on i { box-shadow: 0 0 10px 2px rgba(var(--p1),.75), 0 0 26px 8px rgba(var(--p2),.55); animation: breathe 2.4s ease-in-out infinite; }
+  @media (max-height: 700px) { #trail-note { line-height: 1.15; } .players { gap: 22px; margin-top: 3px; font-size: 16px; line-height: 19px; } .player { gap: 7px; } .player b { font-size: 18px; } .player i { width: 14px; height: 14px; } }
+  @media (prefers-reduced-motion: reduce) { .player.on i { animation: none; } }
   /* The board needs a tall screen. The keyboard makes a screen short too, but never this wide */
   #upright { display: none; position: fixed; inset: 0; z-index: 20; background: #000; color: var(--cream); font-size: 20px; font-weight: 300; align-items: center; justify-content: center; text-align: center; }
   @media (max-height: 500px) and (min-aspect-ratio: 3/2) and (pointer: coarse) { #upright { display: flex; } }
   @keyframes yourgo { 50% { text-shadow: 0 0 16px rgba(255,196,96,.55); } }
   @media (prefers-reduced-motion: reduce) { #trail-note.mine, #trail-note.over { animation: none; } }
-  #retire.sym, #share-result.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
+  #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
+  /* Beside Play again, across from Dance */
+  #share-result.sym { left: auto; right: calc(16px + env(safe-area-inset-right)); bottom: calc(31px + env(safe-area-inset-bottom)); transform: none; width: 48px !important; height: 48px; line-height: 0; }
+  @media (min-width: 1000px) { #share-result.sym { left: calc(50% + 84px); right: auto; } }
+  #share-result svg { width: 22px; height: 22px; vertical-align: middle; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
   /* On a computer there's room beside the board: whose go it is on the left, the score on the right, and nothing squeezed in above it.
@@ -145,8 +159,11 @@
   body.beside #trail-note .words { right: calc(100% - var(--edge) + 48px); padding-left: 24px; text-align: right; }
   body.beside #trail-note .tally { left: calc(100% - var(--edge) + 48px); padding-right: 24px; text-align: left; text-shadow: none; }
   body.beside #trail-note .days { padding: 0; font-size: 18px; line-height: 1.35; margin-top: 8px; }
-  body.beside #trail-note .points { display: flex; align-items: baseline; gap: 14px; font-size: 20px; line-height: 1.2; }
-  body.beside #trail-note .points b { min-width: 1.15em; font-size: 34px; font-weight: 400; font-variant-numeric: tabular-nums; }
+  body.beside #trail-note .players { display: block; margin: 0; padding: 0; font-size: 20px; line-height: 1.2; }
+  body.beside #trail-note .player { align-items: baseline; gap: 14px; } body.beside #trail-note .player + .player { margin-top: 4px; }
+  body.beside #trail-note .player b { min-width: 1.15em; font-size: 34px; } body.beside #trail-note .player span { white-space: normal; overflow-wrap: anywhere; }
+  body.beside #trail-note .player i { width: 22px; height: 22px; align-self: flex-start; margin-top: 10px; }
+  @media (max-width: 1200px) { body.beside #trail-note .players { font-size: 17px; } body.beside #trail-note .player { gap: 9px; } }
   body.beside #trail-note .tally .days { color: var(--soft); font-size: 16px; opacity: 1; }
   body.beside #label.low { top: calc(var(--mid) - 46px); left: auto; right: calc(100% - var(--edge) + 48px); box-sizing: border-box; width: calc(var(--edge) - 48px); max-width: 370px; padding-left: 24px; font-size: 18px; text-align: right; }
   body.beside #label.low.on ~ #trail-note { opacity: .85; } body.beside #label.low.on ~ #trail-note .words { opacity: 0; }
@@ -194,6 +211,7 @@
   #reachbar { position: fixed; bottom: calc(22px + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 2; text-align: center; pointer-events: none; transition: opacity .6s; }
   #reachbar button { pointer-events: auto; font: inherit; border: 0; border-radius: 999px; }
   #light { font-size: 18px; padding: 16px 32px; }
+  #reachbar.ready { transition-duration: .15s; }
   .quiet #reachbar { opacity: 0; } .quiet #reachbar button { pointer-events: none; }
   #home { position: fixed; inset: 0; z-index: 3; pointer-events: none; transition: opacity .6s; }
   #c { transition: opacity .35s; } #c.opening { opacity: 0; }
@@ -289,7 +307,8 @@
   /* Very short screens, like a small iPhone in Safari: the words go up, and the flag and ? go down beside the tick */
   @media (max-height: 600px) {
     #trail-note { top: calc(56px + env(safe-area-inset-top)); } #label.low { top: calc(58px + env(safe-area-inset-top)); }
-    #retire.sym, #share-result.sym, #help.sym { top: auto; bottom: calc(49px + env(safe-area-inset-bottom)); }
+    #retire.sym, #help.sym { top: auto; bottom: calc(49px + env(safe-area-inset-bottom)); }
+    #share-result.sym { right: 52px; bottom: calc(49px + env(safe-area-inset-bottom)); width: 28px !important; height: 28px; } #share-result svg { width: 16px; height: 16px; }
   }
   @media (max-height: 500px) { #install { display: none; } }   /* it would cover someone. It's in the profile too */
   #gate #what { margin: -22px 0 28px; }
@@ -338,7 +357,7 @@
   <button id="nudge" class="btn primary sym" hidden>Nudge</button>
   <button id="help" class="btn primary sym" hidden aria-label="How to play">?</button>
   <button id="retire" class="btn primary sym" hidden aria-label="Give up this board">⚑</button>
-  <button id="share-result" class="btn primary sym" hidden aria-label="Share the result">↗</button>
+  <button id="share-result" class="btn primary sym" hidden aria-label="Share the result"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14.5V3.5M8 7l4-4 4 4M7.5 10.5H6A1.5 1.5 0 0 0 4.5 12v7A1.5 1.5 0 0 0 6 20.5h12a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5h-1.5"/></svg></button>
 </div>
 <div id="home" hidden>
   <div id="orbs"></div>
@@ -1649,10 +1668,10 @@ function agTally() {
 // If they started another board before you saw how the last one ended, you're told, and a win still counts
 var agLastEnd = '';   // stays under the score until your next go is sent
 function agMissed() {
-  const last = ag && ag.before;
-  if (ag && ag.phase === 'done') store.set('ft-ended-' + room, String(ag.began));
-  if (!last || !last.began || store.get('ft-ended-' + room) === String(last.began)) return;
-  store.set('ft-ended-' + room, String(last.began));
+  const last = ag && ag.before, seen = store.get('ft-ended-' + room), over = ag && ag.phase === 'done';
+  if (over) store.set('ft-ended-' + room, String(ag.began));   // a finished board still says how the one before it ended, and this one is the newer
+  if (!last || !last.began || seen === String(last.began) || over && seen === String(ag.began)) return;
+  if (!over) store.set('ft-ended-' + room, String(last.began));
   const won = last.winner === me, p = last.points || {}, high = Math.max(p[0] || 0, p[1] || 0), low = Math.min(p[0] || 0, p[1] || 0);
   agLastEnd = last.gaveUp ? won ? tr`${shownName()} gave up the last one` : tr('You gave up the last one') : won ? tr`You won the last one, ${high}–${low}` : tr`${shownName()} won the last one, ${high}–${low}`;
   if (won) agWon(last.began);
@@ -1723,7 +1742,7 @@ function agGeom() {
   // With the words beside it, the board can have nearly the full height
   if (roomBeside()) return at(Math.min(92, (h - 168) / AG_N, (w - 540) / AG_N), 56, h - 168);
   // Short screens: start below the words, and stop above the tick
-  const from = (h <= 600 ? 112 : h <= 700 ? 168 : 212) + inset;
+  const from = (h <= 600 ? 118 : h <= 700 ? 174 : 220) + inset;
   if (g.top >= from && g.top + AG_N * cell <= h - 112) return g;
   const end = h - 112;
   return at(Math.min(cell, (end - from) / AG_N), from, end - from);
@@ -1786,45 +1805,80 @@ function agFinish(stones, who, colour) {
   return best.map(s => { const was = agAt(stones, s.x, s.y); return was && was.who === s.who ? was : { ...s, t: (s.t || 0) + 4 }; });
 }
 const agWinner = stones => { const p = agScore(stones); return p.mine > p.theirs ? me : agOther() || 'them'; };
-// A finished board as a picture: the grid, the score and the colours. No names, and nothing that was drawn freehand
-function resultCard() {
-  const S = 1080, cv = document.createElement('canvas'), x = cv.getContext('2d'), p = agScore(ag.stones), won = p.mine > p.theirs;
-  const rgb = (a, alpha = 1) => `rgba(${a.map(Math.round).join(',')},${alpha})`;
-  cv.width = cv.height = S;
-  const bg = x.createRadialGradient(S / 2, S * 0.42, 60, S / 2, S / 2, S * 0.72);
-  bg.addColorStop(0, '#2a1d16'); bg.addColorStop(1, '#120c09');
-  x.fillStyle = bg; x.fillRect(0, 0, S, S);
-  x.textAlign = 'center'; x.textBaseline = 'middle';
-  x.fillStyle = rgb(CREAM); x.font = '500 96px Jost, sans-serif';
-  x.fillText(won ? tr`Won ${p.mine} – ${p.theirs}` : tr`Lost ${p.mine} – ${p.theirs}`, S / 2, 112);
-  const side = 760, cell = side / AG_N, left = (S - side) / 2, top = 200;
-  for (let j = 0; j < AG_N; j++) for (let i = 0; i < AG_N; i++) {
-    const cx = left + (i + 0.5) * cell, cy = top + (j + 0.5) * cell, s = agAt(ag.stones, i, j);
-    if ((ag.bright || []).includes(i + ',' + j)) { x.strokeStyle = rgb(CREAM, 0.7); x.lineWidth = 5; x.beginPath(); x.arc(cx, cy, cell * 0.42, 0, TAU); x.stroke(); }
-    if (!s) { x.fillStyle = rgb(CREAM, 0.1); x.beginPath(); x.arc(cx, cy, cell * 0.06, 0, TAU); x.fill(); continue; }
-    const colour = s.who === me ? agColour() : agTheirs(s.c), lit = rampAt(RAMPS[colour], 0.5);
-    const glow = x.createRadialGradient(cx, cy, 0, cx, cy, cell * 0.55);
-    glow.addColorStop(0, rgb(rampAt(RAMPS[colour], 0.2), 0.9)); glow.addColorStop(1, rgb(lit, 0));
-    x.fillStyle = glow; x.beginPath(); x.arc(cx, cy, cell * 0.55, 0, TAU); x.fill();
-    x.beginPath(); x.arc(cx, cy, cell * 0.2, 0, TAU);
-    if (s.who === me) { x.fillStyle = rgb(rampAt(RAMPS[colour], 0.1)); x.fill(); } else { x.strokeStyle = rgb(rampAt(RAMPS[colour], 0.1)); x.lineWidth = 9; x.stroke(); }
+// Draws lights with the game's own graphics into a picture W by H, away from the screen. Null if the graphics aren't there just now
+function offScreen(W, H, draw) {
+  const was = [w, h, T, fadeMul], tex = gl.createTexture(), to = gl.createFramebuffer(), dots = new Uint8ClampedArray(W * H * 4);
+  gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  const works = !gl.isContextLost() && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  try {
+    if (works) {
+      w = W; h = H; T = 1; fadeMul = 1; vn = 0; draw();
+      gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD);
+      drawLights(); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(dots.buffer));
+    }
+  } finally {
+    [w, h, T, fadeMul] = was; vn = 0;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(to); gl.deleteTexture(tex); gl.viewport(0, 0, c.width, c.height);
   }
-  x.fillStyle = rgb(CREAM, 0.75); x.font = '500 46px Jost, sans-serif';
-  x.fillText(tr('Two lights, one shore'), S / 2, 1010);
-  x.fillStyle = rgb(CREAM, 0.5); x.font = '400 36px Jost, sans-serif';
-  x.fillText('feelseven.com', S / 2, 1055);
+  if (!works) return null;
+  // It comes back upside down, and see-through where the lights are soft
+  const cv = document.createElement('canvas'), out = new ImageData(W, H), row = W * 4;
+  for (let y = 0; y < H; y++) out.data.set(dots.subarray((H - 1 - y) * row, (H - y) * row), y * row);
+  for (let i = 3; i < out.data.length; i += 4) out.data[i] = 255;
+  cv.width = W; cv.height = H; cv.getContext('2d').putImageData(out, 0, 0); return cv;
+}
+// A finished board as a picture, lit the way it is in the game, with the score. No names, and nothing that was drawn freehand.
+// It's in the sender's own words, because they're the one sending it
+async function resultCard() {
+  try { await Promise.all(['300 100px Jost', '400 100px Jost'].map(f => document.fonts.load(f))); } catch (e) {}
+  const W = 1080, H = 1350, p = agScore(ag.stones), won = ag.winner === me, scored = !ag.gaveUp, theirs = (ag.stones.find(s => s.who !== me) || {}).c;
+  const yours = agColour(), other = agTheirs(theirs), size = 124, left = (W - size * AG_N) / 2, top = 316, line = 238, apart = 236;
+  const cv = offScreen(W, H, () => {
+    for (let i = 0; i < 70; i++) {
+      const at = k => Math.abs(Math.sin(i * k) * 43758.5453) % 1;
+      stamp(CREAM, at(12.9898) * W, at(78.233) * H, 2 + 2.5 * at(39.425), 0.12 + 0.3 * at(93.989), 1);
+    }
+    for (let i = 0; i <= AG_N; i++) for (let j = 0; j <= AG_N; j++) stamp(CREAM, left + i * size, top + j * size, size * 0.05, 0.5, 1);
+    const on = new Map(ag.stones.map(s => [s.x + ',' + s.y, s])), seen = agSeen, bright = ag.bright || [];
+    const centre = k => { const [x, y] = k.split(',').map(Number); return { x: left + (x + 0.5) * size, y: top + (y + 0.5) * size }; };
+    agSeen = new Map([...on].map(([k, s]) => [k, { who: s.who, at: -9, c: centre(k), colour: s.who === me ? yours : agTheirs(s.c) }]));
+    try {
+      agLinks(on, size);
+      for (const [k, s] of agSeen) agDrawStone(s.c, size, s.colour, s.who === me, 0, bright.includes(k));
+    } finally { agSeen = seen; }
+    bright.forEach((k, i) => agDrawBright(centre(k), size, i, on.has(k)));
+    if (scored) { agDrawStone({ x: W / 2 - apart, y: line }, 128, yours, true, 0); agDrawStone({ x: W / 2 + apart, y: line }, 128, other, false, 0); }
+  });
+  if (!cv) return null;
+  const x = cv.getContext('2d'), rgb = (a, alpha = 1) => `rgba(${a.map(Math.round).join(',')},${alpha})`;
+  const write = (words, at, y, font, ink) => { x.font = font + ' Jost, sans-serif'; x.fillStyle = ink; x.fillText(words, at, y); };
+  x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+  write(won ? tr('I won') : tr('I lost'), W / 2, scored ? 146 : 208, '300 116px', '#fff5e8');
+  if (scored) {
+    write(p.mine, W / 2 - 112, line + 32, '400 92px', rgb(RAMPS[yours][won ? 0 : 1], won ? 1 : 0.8));
+    write('–', W / 2, line + 26, '300 72px', rgb(CREAM, 0.45));
+    write(p.theirs, W / 2 + 112, line + 32, '400 92px', rgb(RAMPS[other][won ? 1 : 0], won ? 0.8 : 1));
+  }
+  write('Seven', W / 2, 1268, '400 64px', '#fff5e8');
+  write(`${tr('A game for two')} · feelseven.com`, W / 2, 1316, '400 34px', '#c3a184');
   return cv;
 }
-// Opens the system share sheet with the picture, or saves it where sharing isn't offered
-function shareResult() {
-  if (!ag || ag.phase !== 'done' || bot) return;
-  resultCard().toBlob(async blob => {
+// Opens the system share sheet with the picture and a link, or saves the picture where sharing isn't offered
+let sharing = false;
+async function shareResult() {
+  if (!ag || ag.phase !== 'done' || bot || sharing) return;
+  sharing = true;
+  try {
+    const card = await resultCard(), blob = card && await new Promise(ok => card.toBlob(ok, 'image/png'));
+    if (!blob) return say(tr('That didn’t work. Try again in a moment.'), 4);
     const file = new File([blob], 'seven-result.png', { type: 'image/png' });
-    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: tr('A game for two') }); return; } }
+    // The link goes in the words, because many apps drop a separate one when there's a picture
+    try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text: `${tr('A game for two.')} ${location.origin}` }); return; } }
     catch (e) { if (e.name === 'AbortError') return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 4000); say(tr('Saved the picture'), 3);
-  }, 'image/png');
+  } finally { sharing = false; }
 }
 $('share-result').onclick = shareResult;
 function agPickBright() {
@@ -2024,7 +2078,7 @@ function agPrompt() {
   if (el.hidden = !boardOn()) return;
   // Whose move it is, with the score and days left under it
   const who = shownName(), mine = agMyTurn();
-  const left = agDue() - agDraft.length, p = agScore(agView()), score = bot ? tr`You ${p.mine} – ${p.theirs} ${who}` : tr`You ${p.mine} · ${who} ${p.theirs}`;
+  const left = agDue() - agDraft.length, p = agScore(agView());
   let small;
   if (ag.phase === 'done') small = ag.gaveUp === me ? tr`You gave up. ${who} wins` : ag.gaveUp ? tr`${who} gave up. You win` : ag.winner === me ? tr('You won') : tr`${who} won`;
   else small = !mine ? bot ? tr`${who} is thinking…` : !ag.stones.length ? tr`${who} goes first this time` : tr`Waiting for ${who}’s go` : tr('Your go');
@@ -2037,43 +2091,51 @@ function agPrompt() {
   if (setUp) small = !mine ? tr('Ready to send') : !left ? tr('Happy with that?') : agDraft.length ? (left === 1 ? tr('1 more light') : tr`${left} more lights`) : tr`Place your first ${left} lights`;
   const lines = setUp ? [mine && left ? to ? tr`They’ll be sent to ${to} with your invite` : tr('They’ll be sent with your invite')
       : mine ? to ? tr`Tap ✓, then send ${to} your invite` : tr('Tap ✓, then send your invite') : to ? tr`Now send ${to} your invite` : tr('Now send your invite')]
-    : ag.phase === 'done' ? endLines(score, games) : !ag.stones.length && games ? [goLine, games] : [goLine || (yourGo ? tr('Happy with that?') : ''), [score, time].filter(Boolean).join(' · ')];
+    : [];
   const beside = wordsBeside();
-  if (!beside && h <= 700 && yourGo && !setUp && ag.stones.length) lines.splice(0, 2, `${goLine || tr('Happy with that?')} · ${score}`);   // a short phone has room for one line above the board
-  if (agLastEnd && ag.phase !== 'done' && !setUp) lines.push(agLastEnd);
+  // Both players, each beside their own light. Whoever's go it is glows, and at the end it's whoever won
+  const players = setUp ? null : [{ name: tr('You'), n: p.mine, on: ag.phase === 'done' ? ag.winner === me : mine, ramp: RAMPS[agColour()] },
+    { name: who, n: p.theirs, on: ag.phase === 'done' ? ag.winner !== me : !mine, ramp: RAMPS[agTheirs((ag.stones.find(s => s.who !== me) || {}).c)] }];
+  const next = goLine || (yourGo ? tr('Happy with that?') : '');
   el.classList.toggle('mine', yourGo && !setUp); el.classList.toggle('over', ag.phase === 'done');
-  if (beside) return agBeside(el, small, setUp ? lines : ag.phase === 'done' ? lines.filter(l => l !== score && l !== games) : [goLine || (yourGo ? tr('Happy with that?') : ''), agLastEnd],
-    setUp ? null : { mine: p.mine, theirs: p.theirs, who, under: [ag.phase === 'done' ? '' : time, games] });
-  if (!el.querySelector('.words') && el.textContent === small + lines.join('')) return;   // checked every second, so only touch it when something changed
-  el.textContent = small;
-  for (const words of lines.filter(Boolean)) {
-    const line = document.createElement('div');
-    line.className = 'days'; line.textContent = words;
-    el.append(line);
-  }
+  if (beside) return agWords(el, small, setUp ? lines : ag.phase === 'done' ? endLines('') : [next, agLastEnd], players, [ag.phase === 'done' ? '' : time, games]);
+  if (setUp) return agWords(el, small, lines);
+  if (ag.phase === 'done') return agWords(el, small, [], players, endLines(games));
+  // Above the board there may only be room for one line and the players. How the last one ended gives way once you've begun
+  const space = agGeom().top - inset - (h <= 600 ? 56 : 112), last = agLastEnd && !agDraft.length ? agLastEnd : '';
+  if (space < 145) return agWords(el, small, [last || (h <= 700 ? next : [next, time].filter(Boolean).join(' · '))], players);
+  agWords(el, small, [[next, time].filter(Boolean).join(' · ')], players, [agLastEnd || (ag.stones.length ? '' : games)]);
 }
-// The same words on a computer, in two columns: whose go it is, then the score
-function agBeside(el, head, lines, points) {
+// Whose go it is and what's left to do, then the two players. On a computer the players get their own column on the other side of the board
+function agWords(el, head, lines, players, under = []) {
   const add = (to, cls, words) => { const d = document.createElement('div'); d.className = cls; d.textContent = words; to.append(d); return d; };
-  const next = document.createElement('div'), words = add(next, 'words', head);
+  const beside = wordsBeside(), next = document.createElement('div'), words = beside ? add(next, 'words', head) : next;
+  if (!beside) next.textContent = head;
   for (const l of lines.filter(Boolean)) add(words, 'days', l);
-  if (points) {
-    const tally = add(next, 'tally', '');
-    for (const [n, name] of [[points.mine, tr('You')], [points.theirs, points.who]]) { const row = add(tally, 'points', ''), b = document.createElement('b'); b.textContent = n; row.append(b, ' ' + name); }
-    for (const l of points.under.filter(Boolean)) add(tally, 'days', l);
+  if (players) {
+    const tally = beside ? add(next, 'tally', '') : next, both = add(tally, 'players', '');
+    players.forEach(({ name, n, on, ramp }, i) => {
+      if (i) both.append(' ');   // so a screen reader doesn't run the two scores together
+      const one = add(both, 'player' + (i ? ' theirs' : '') + (on ? ' on' : ''), ''), light = document.createElement('i'), points = document.createElement('b'), called = document.createElement('span');
+      [0, 1, 2].forEach(k => one.style.setProperty('--p' + k, ramp[k].join()));
+      points.textContent = n; called.textContent = name;
+      one.append(...i && !beside ? [points, ' ', called, light] : beside ? [light, points, ' ', called] : [light, called, ' ', points]);
+    });
+    for (const l of under.filter(Boolean)) add(tally, 'days', l);
   }
-  if (el.innerHTML !== next.innerHTML) el.replaceChildren(...next.childNodes);
+  if (el.innerHTML !== next.innerHTML) el.replaceChildren(...next.childNodes);   // checked every second, so only touch it when something changed
 }
-// Under the result: the score, then a colour if you've just earned one, and the games so far where there's room
-function endLines(score, games) {
+// Under the result and the score: a colour if you've just earned one, and the games so far where there's room
+function endLines(games) {
   const prize = !bot && ag.winner === me ? agPrize(ag.began) : '';
-  return [score, ...[prize, games].filter(Boolean).slice(0, h <= 700 ? 0 : h <= 780 ? 1 : 2)];
+  return [prize, games].filter(Boolean).slice(0, wordsBeside() ? 2 : h <= 700 ? 0 : h <= 780 ? 1 : 2);
 }
 // A new contact's board has its first light down: go home and send their invite
 function firstLightDone() {
   const f = read(store.get('ft-opening') || '');
   if (!f || f.room !== room || !ag || !ag.stones.some(s => s.who === me)) return;
   store.del('ft-opening'); store.set('ft-offer', f.code);
+  const i = invites.find(i => i.code === f.code); if (i) { delete i.unlit; save(); }
   store.del('ft-room'); store.set('ft-left', '1');   // home, not back into this room
   startDraw({ hello: true });   // then a drawing for them, if you like. Leaving now still offers the link next time
 }
@@ -2115,8 +2177,9 @@ function agShowAll() {
   $('skip').hidden = !drawing || (!!drawing.start && !drawing.preview); $('skip').classList.toggle('low', !!drawing && drawing.preview);
   $('send').hidden = $('again').hidden = !drawing || !drawing.preview;
   $('retire').hidden = idle || !on || ag.phase === 'done';
-  $('share-result').hidden = !over || !!bot;
+  $('share-result').hidden = !over || !!bot || ag.gaveUp === me;
   $('confirm').hidden = !(on && agMyTurn() && (ag.phase === 'place' && agDraft.length && agDraft.length === agDue()));
+  $('reachbar').classList.toggle('ready', !$('confirm').hidden);
   // Dance is offered whenever you're both on the board. It steps aside while a go is waiting to be confirmed
   // and whenever they have Seven open somewhere else, to ask them over
   $('dance').hidden = !(together ? agPlaying && !agHome : canAsk()) || !$('confirm').hidden || inviteSetUp();
@@ -2179,6 +2242,7 @@ async function loadAg() {
   agHome = false;
   agSettle();
   agShowAll();
+  if (f0 && f0.room === room && ag && ag.stones.some(s => s.who === me)) return firstLightDone();   // they were saved, but Seven closed before it heard
   if (ag && ag.phase === 'shape' && ag.turn === me) return agAct({ phase: 'place', shape: null }, true);   // stopped at an earlier version's trail step
   if (agPlayOut()) return;
 }
@@ -2686,9 +2750,10 @@ async function syncCards() {
   const quiet = !lamp && (!!store.get('ft-brought') || !!keeping().token || !!keeping().moved), keys = list.filter(mayShare).map(p => `card:${p.room}:${me}`).concat(out.map(c => `lamp:${c}`));
   const old = quiet && keys.length ? await boxed([], keys) : null, stale = !recently('ft-visit-cards', 7);
   if (quiet && keys.length && !old) return;
-  const cards = !quiet ? keys.map(k => ({ k, v: mine })) : keys.map(k => {
+  const own = k => host && k === `lamp:${host.code}` ? { token: host.token } : {};   // only the host can change where an open link's notifications go
+  const cards = !quiet ? keys.map(k => ({ k, v: mine, ...own(k) })) : keys.map(k => {
     const c = read(old.got[k] || ''), good = c && goodSub(c.sub) && mark(c.sub) !== quitting;
-    return { k, v: JSON.stringify({ name: myName(), colour: myColour, sub: good ? c.sub : null, key: good ? c.key : null }) };
+    return { k, v: JSON.stringify({ name: myName(), colour: myColour, sub: good ? c.sub : null, key: good ? c.key : null }), ...own(k) };
   }).filter(p => stale || p.v !== old.got[p.k]);
   if (quiet && stale) store.set('ft-visit-cards', String(asked));   // they run out after 90 days
   const a = await boxed(cards, list.flatMap(p => [`card:${p.room}:${p.who}`, `dead:${p.room}:${me}`, `touch:${p.room}:${p.who}`, `touch:${p.room}:${me}`]));
@@ -2766,7 +2831,7 @@ async function makeInvite(name) {
   } catch (e) {}
   // Without the database a yes can only come back as a notification, so that has to be set up first
   if (!short && !lamp) return askLamp('', '', '', () => makeInvite(name), name);
-  invites.push({ code, at, link, name, short, room: roomCode }); save(); syncCards();
+  invites.push({ code, at, link, name, short, room: roomCode, unlit: 1 }); save(); syncCards();
   // The invite goes out only after you've placed your first light on its board
   store.set('ft-opening', JSON.stringify({ code, room: roomCode }));
   location.href = location.pathname + '?room=' + encodeURIComponent(roomCode);
@@ -2797,6 +2862,12 @@ function offer(inv) {
   $('ask-alt').textContent = tr('Cancel invite'); $('ask-alt').hidden = false; $('ask-alt').onclick = () => remove({ i: inv });
 }
 
+// Its first lights aren't down yet, so finish that before sending it. You can have left more than one like this
+function lightFirst(i) {
+  const f = read(store.get('ft-opening') || '');
+  if (!i.unlit && !(f && f.code === i.code)) return false;
+  store.set('ft-opening', JSON.stringify({ code: i.code, room: i.room })); location.href = location.pathname + '?room=' + encodeURIComponent(i.room); return true;
+}
 const endInvite = i => { if (i && i.short) fetch('invite/done', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: i.short }), keepalive: true }).catch(() => {}); };
 function openInvite() {
   const [, name, who, code, at, endpoint, p256dh, auth, key, tint, roomCode, open] = invite;
@@ -2922,6 +2993,11 @@ function glow(n, state) {
 }
 const stateOf = p => left.has(p.room) ? tr('Drew you something') : online.has(p.room) ? (canStart(p.room) ? tr('Here · start game') : goWords(p.room) ? tr`Here · ${goWords(p.room).replace(/^./, c => c.toLowerCase())}` : tr('Here now')) : goWords(p.room) || (canStart(p.room) ? tr('Start game') : '');
 const boardLink = p => location.pathname + (canStart(p.room) && !left.has(p.room) ? '?go=start' : '?go') + '&room=' + encodeURIComponent(p.room);
+// These lists are drawn again whenever anyone comes or goes. That waits while a finger's on one, or the tap would be lost
+let pressedAt = 0, drawAgain = false;
+const pressing = () => pressedAt && Date.now() - pressedAt < 1500 && (drawAgain = true);
+addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('#orbs, #crowd-list')) pressedAt = Date.now(); }, true);
+for (const up of ['pointerup', 'pointercancel']) addEventListener(up, () => { if (pressedAt) setTimeout(() => { pressedAt = 0; if (drawAgain) { drawAgain = false; showHome(); } }, 60); }, true);
 function showHome() {
   startWeek();
   $('home').hidden = !atHome || !settled(); $('gate').hidden = !atHome || settled(); $('bot').hidden = !atHome || !GAMES_ON;
@@ -2930,6 +3006,7 @@ function showHome() {
   if (!atHome) return;
   $('fs').style.display = settled() ? 'none' : '';
   drawCrowd();
+  if (pressing()) return;
   const list = [...people.filter(p => !p.open).map(p => ({ p, text: nameOf(p) || tr('Someone'), small: stateOf(p),
     cls: (online.has(p.room) ? 'here' : 'idle') + (left.has(p.room) ? ' left' : goes.has(p.room) && goes.get(p.room).is !== 'theirs' ? ' go' : '') })),
     ...invites.map(i => ({ i, text: i.name || tr('Invited'), small: inviteDays(i) > 2 ? tr('Not joined yet') : inviteDays(i) === 2 ? tr('2 days left to join') : tr('Last day to join'), cls: 'dim' }))];
@@ -2965,12 +3042,7 @@ function showHome() {
       if (held) { held = false; return; }
       if (o.me) return openMe();
       if (o.cls === 'add') return addSomeone();
-      if (o.i) {
-        // Its first lights aren't down yet, so finish that before sending it
-        const f = read(store.get('ft-opening') || '');
-        if (f && f.code === o.i.code) { location.href = location.pathname + '?room=' + encodeURIComponent(f.room); return; }
-        return offer(o.i);
-      }
+      if (o.i) return lightFirst(o.i) || offer(o.i);
       location.href = boardLink(o.p);
     };
     return b;
@@ -2981,7 +3053,7 @@ function showHome() {
 // Tapping someone's light opens your board. Holding it is for changing it, or letting go
 function about(o) {
   if (o.i) {
-    ask(o.i.name ? tr`Waiting for ${o.i.name}` : tr('Waiting for them'), inviteDays(o.i) > 1 ? tr`They haven’t joined yet. The link works for ${inviteDays(o.i)} more days, then their place opens up.` : tr('They haven’t joined yet. This is the link’s last day, then their place opens up.'), tr('Send it again'), false, () => offer(o.i));
+    ask(o.i.name ? tr`Waiting for ${o.i.name}` : tr('Waiting for them'), inviteDays(o.i) > 1 ? tr`They haven’t joined yet. The link works for ${inviteDays(o.i)} more days, then their place opens up.` : tr('They haven’t joined yet. This is the link’s last day, then their place opens up.'), tr('Send it again'), false, () => lightFirst(o.i) || offer(o.i));
   } else {
     ask(o.text, tr('What you call them. Only you see this.'), tr('Save'), true, () => {
       const v = $('ask-name').value.trim();
@@ -3083,7 +3155,8 @@ async function collectOpen() {
       const off = new Set(a.gone || []), out = crowd().filter(p => off.has(p.n));
       if (out.length) { people = people.filter(p => !out.includes(p)); for (const p of out) { delete given[p.room]; goes.delete(p.room); online.delete(p.room); } fewer = true; }
       if (!hosting() || hosting().code !== h.code) break;   // it changed while we were asking
-      h.closed = a.closed; store.set('ft-host', JSON.stringify({ ...hosting(), after: h.after, closed: h.closed }));
+      if (fresh.length) save();   // before noting how far it's got, or leaving now would lose them for good
+      store.set('ft-host', JSON.stringify({ ...hosting(), after: h.after, closed: a.closed }));   // read again, because the link may have changed while this was on its way
       more = a.more;
     }
   } finally { crowdBusy = false; }
@@ -3113,6 +3186,7 @@ function drawCrowd() {
   $('crowd-draw').hidden = !!h.closed; $('crowd-draw').textContent = h.hello ? tr('Change your light drawing') : tr('Add a light drawing');
   $('crowd-stop').textContent = h.closed ? tr('Let new people join') : tr('Stop new people joining');
   // Your goes come first, then anything new to see, then everyone else
+  if (pressing()) return;
   $('crowd-find').hidden = all < 8;
   const want = all < 8 ? '' : plain($('crowd-find').value), found = want ? list.filter(({ p }) => plain(p.name).includes(want) || plain(p.called).includes(want)) : list;
   $('crowd-none').hidden = !want || !!found.length;
@@ -3461,7 +3535,7 @@ function keepBest(a, b) {
 function gotIn(a, email, pay) {
   const saved = a.saved && read(a.saved), theirs = saved && listOf(saved), mine = listOf(read(keepPack()));
   const agreed = a.saved ? JSON.stringify({ rev: a.rev, v: a.saved }) : '';
-  const keep = JSON.stringify({ token: a.token, email }), has = people.length || invites.length || isPaid();
+  const keep = JSON.stringify({ token: a.token, email }), has = people.length || invites.length || isPaid() || !!hosting();
   const stay = async () => {
     $('ask-yes').disabled = true;
     if (theirs) { const o = keepBest(mine, theirs); for (const k of ['ft-paid', 'ft-gifts', 'ft-gifts-sent', 'ft-unlocked', 'ft-gift-owed']) if (o[k]) store.set(k, o[k]); earned = load('ft-unlocked') || earned; }
@@ -3489,7 +3563,7 @@ function gotIn(a, email, pay) {
   // The same person, so the two are blended and nobody added on either is lost. With nothing to say what changed since they last agreed, the saved one is newer
   if (theirs['ft-me'] === me) { const was = listOf(read((load('ft-keep-base') || {}).v || '')); return bring(was['ft-me'] === me ? blend(was, mine, theirs) : blend({}, theirs, mine)); }
   const here = namesIn(mine), there = namesIn(theirs);
-  ask(tr('Which one would you like?'), tr`Your saved Seven has ${spoken(there)}. This device has ${spoken(here)}.\n\nYou can only keep one, and the other goes for good. Anything you’ve bought or earned stays either way.`, tr('Use my saved Seven'), false, () => bring(keepBest(theirs, mine)));
+  ask(tr('Which one would you like?'), tr`Your saved Seven has ${spoken(there)}. This device has ${spoken(here)}.\n\nYou can only keep one, and the other goes for good. Anything you’ve bought or earned stays either way.` + (hosting() ? '\n\n' + tr('Your open link is on this device.') : theirs['ft-host'] ? '\n\n' + tr('Your open link is with your saved Seven.') : ''), tr('Use my saved Seven'), false, () => bring(keepBest(theirs, mine)));
   $('ask-alt').textContent = tr('Keep the one on this device'); $('ask-alt').hidden = false; $('ask-alt').onclick = stay; $('ask-no').textContent = tr('Not now');
 }
 function openKeep() {
@@ -4020,6 +4094,7 @@ function frame(now) {
 
   // Buttons get out of the way while you're touching
   if (heads(0).length && !comets.has('Llogo')) quietUntil = T + 1.5;
+  if (!$('confirm').hidden) quietUntil = 0;   // your lights are all down, so the tick comes at once
   document.body.classList.toggle('quiet', T < quietUntil);
 }
 

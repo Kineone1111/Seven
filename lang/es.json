@@ -144,9 +144,8 @@
  "That’s all seven.": "Ya tienes los siete.",
  "Use {0}": "Usar {0}",
  "Keep {0}": "Seguir con {0}",
- "Won {0} – {1}": "Victoria {0} – {1}",
- "Lost {0} – {1}": "Derrota {0} – {1}",
- "Two lights, one shore": "Dos luces, una orilla",
+ "I won": "He ganado",
+ "I lost": "He perdido",
  "A game for two": "Un juego para dos",
  "Saved the picture": "Imagen guardada",
  "They got there first. Your light wasn’t saved, so here’s the board as it is now.": "Se te han adelantado. Tu luz no se ha guardado, así que este es el tablero ahora.",
@@ -158,8 +157,6 @@
  "You have seven seconds, from when you touch": "Tienes siete segundos desde que toques",
  "Setting up a practice game…": "Preparando una partida de práctica…",
  "Played by Seven": "Juega Seven",
- "You {0} – {1} {2}": "Tú {0} – {1} {2}",
- "You {0} · {1} {2}": "Tú {0} · {1} {2}",
  "You gave up. {0} wins": "Has abandonado. Gana {0}",
  "{0} gave up. You win": "{0} ha abandonado. Ganas tú",
  "You won": "Has ganado",
@@ -518,5 +515,7 @@
  "Close Seven, open it again, then try the link once more.": "Cierra Seven, ábrelo de nuevo y prueba el enlace otra vez.",
  "Seven for two": "Seven para dos",
  "Two gift codes. Each gives one person unlimited light drawing, for good.": "Dos códigos de regalo. Cada uno da a una persona dibujos de luz sin límite, para siempre.",
- "Unlimited light drawing for you, for good, and a gift code for one other person.": "Dibujos de luz sin límite para ti, para siempre, y un código de regalo para otra persona."
+ "Unlimited light drawing for you, for good, and a gift code for one other person.": "Dibujos de luz sin límite para ti, para siempre, y un código de regalo para otra persona.",
+ "Your open link is on this device.": "Tu enlace abierto está en este dispositivo.",
+ "Your open link is with your saved Seven.": "Tu enlace abierto está con tu Seven guardado."
 }
