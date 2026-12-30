@@ -115,7 +115,7 @@
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; font-family: Jost, system-ui, sans-serif;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  /* Two fingers zoom, except while they're for drawing or dancing. See allowZoom */
+  /* Two fingers zoom, except where they're for playing with the light. See allowZoom */
   html.zoom, html.zoom body, html.zoom canvas, html.zoom #squares button { touch-action: pinch-zoom; }
   /* The board's squares again, unseen, for screen readers and keyboards. The board you see is drawn on the canvas */
   #squares { position: fixed; } #squares button { position: absolute; margin: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: transparent; touch-action: none; }
@@ -2678,9 +2678,13 @@ function agAloud() {
     lost.length === 1 ? tr`Your light at ${lost[0]} is theirs now.` : lost.length ? tr`Your lights at ${listed(lost)} are theirs now.` : ''].filter(Boolean).join(' '));
 }
 function allowZoom() {
-  const free = !!drawing || !!playing || solo || !atHome && !boardOn();   // two fingers mean something here
+  // Anywhere the sky is for playing with, two fingers are two lights: the first screen, a drawing, a Dance (and the minute after they leave one),
+  // and a board while you wait for their go. Zoom is for a board you're playing or looking back at, and for anything with words to read
+  const words = ['ask', 'me', 'crowd', 'lesson'].some(i => !$(i).hidden), danced = agMode === 'dance' && Date.now() - apartAt < 6e4;
+  const free = !words && (!!drawing || !!playing || solo || atHome || !boardOn() || danced || !bot && ag.phase !== 'done' && !agMyTurn());
   document.documentElement.classList.toggle('zoom', zoomed() || !free);   // once in, there's always a way back out
 }
+{ const eye = new MutationObserver(allowZoom); for (const i of ['ask', 'me', 'crowd', 'lesson']) eye.observe($(i), { attributeFilter: ['hidden'] }); }
 if (window.visualViewport) visualViewport.addEventListener('resize', () => { allowZoom(); if (!zoomed() && (w !== innerWidth || h !== innerHeight)) { resize(); agPrompt(); if (atHome) showHome(); } });
 // Sends the whole go and passes the turn, or ends the game. If they aren't here, you can then draw for them
 function agCommit() {
