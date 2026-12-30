@@ -36,9 +36,8 @@ function signed(raw, header) {
   return parts.some(p => p[0] === 'v1' && same(want, p[1]));
 }
 
-function routes({ query, readJson, tooMany, count, idOf, seal, unseal, lockOf, newCode, wordsIn, SITE }) {
+function routes({ query, readJson, tooMany, count, idOf, seal, unseal, lockOf, keepOf, newCode, wordsIn, SITE }) {
   const codesOf = p => JSON.parse(unseal(lockOf(p.keep), p.codes));
-  const ownerOf = async token => { if (!/^[0-9a-f]{64}$/.test(token)) return null; const { rows } = await query('SELECT id FROM keeps WHERE token = $1 OR next = $1', [idOf(token)]); return rows.length ? rows[0].id : null; };
 
   /* Looks a checkout up with Stripe and hands over what was bought. The phone coming back and Stripe's own message both end up
      here, often together, so the purchase and its codes change in one step that can only happen once.
@@ -84,7 +83,7 @@ function routes({ query, readJson, tooMany, count, idOf, seal, unseal, lockOf, n
     '/pay/start': (req, res) => readJson(req, res, async (d, answer) => {
       if (MODE !== 'on' && !same(keyFor('pay'), d.key)) return answer(403, {});
       if (tooMany(req, 'pay start', 30)) return answer(429, {});
-      const keep = await ownerOf(d.token), more = d.more === true;
+      const keep = await keepOf(d.token), more = d.more === true;
       if (!keep) return answer(200, { state: 'moved' });
       if (await settleAll(keep, true)) return answer(200, { state: 'slow' });
       if (!more && await owns(keep)) return answer(200, { state: 'have' });
@@ -108,7 +107,7 @@ function routes({ query, readJson, tooMany, count, idOf, seal, unseal, lockOf, n
     // What this person has bought, on whichever device they're using
     '/pay/mine': (req, res) => readJson(req, res, async (d, answer) => {
       if (tooMany(req, 'pay mine', 400)) return answer(429, {});
-      const keep = await ownerOf(d.token);
+      const keep = await keepOf(d.token);
       if (!keep) return answer(200, { state: 'moved' });
       let slow = false, late = false;
       try { slow = await settleAll(keep); } catch (e) { late = true; console.log('Payment not checked:', e.message); }
