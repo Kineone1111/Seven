@@ -21,7 +21,7 @@ const ROOM = 'ABCDEF0123456789ABCDEF0123', WHO = 'abcd1234abcd1234', SHOTS = pro
   await use('draw'); ok('a drawing uses it for both', await can() === 'false,false', await can());
   await use('dance'); ok('so does a Dance, but you can go back to that one', await can() === 'false,true', await can());
   await p.evaluate(() => store.set('ft-today', JSON.stringify({ day: reachDay(), dance: Date.now() - 11 * 6e4 }))); ok('until ten minutes have gone', await can() === 'false,false');
-  await p.evaluate(() => { $('me').hidden = true; person = people[0]; offerDance(); }); t = await p.evaluate(() => $('ask').innerText); ok('the pay screen says drawing', /unlimited light drawing/.test(t) && !/Dance/.test(t), t); await shot('pay');
+  await p.evaluate(() => { $('me').hidden = true; person = people[0]; store.set('ft-pay-try', 'x'); offerDance(); }); t = await p.evaluate(() => $('ask').innerText); ok('the pay screen says drawing', /unlimited light drawing/.test(t) && !/Dance/.test(t), t); await shot('pay');
   await p.evaluate(() => store.set('ft-paid', 'card 7')); ok('no limit once paid', await can() === 'true,true');
   await b.close(); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error('CRASH', e.message); process.exit(2); });

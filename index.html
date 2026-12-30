@@ -291,7 +291,7 @@
   #install #install-yes { padding: 11px 18px; background: #5a4637; } #install-no { background: none; color: #c9a27c; font-size: 22px; padding: 8px 12px; }
   .note { display: flex; align-items: center; gap: 12px; text-align: left; background: rgba(var(--umber),.6); border-radius: 22px; padding: 12px 14px; margin: 0 0 20px; }
   .note img { width: 38px; height: 38px; border-radius: 9px; } .note b { display: block; font-size: 16px; } .note span { font-size: 14px; color: #d8b797; }
-  #me { position: fixed; inset: 0; z-index: 5; animation: arrive .45s ease-out; background: #000; overflow-y: auto; display: flex; }
+  #me { position: fixed; inset: 0; z-index: 5; scroll-padding-bottom: 80px; animation: arrive .45s ease-out; background: #000; overflow-y: auto; display: flex; }
   #me .step { margin: auto; padding: 16px 0 calc(14px + env(safe-area-inset-bottom)); }
   #me-light { display: block; width: 90px; height: 90px; margin: 0 auto 4px; border-radius: 50%; animation: breathe 5s ease-in-out infinite; }
   #me .head { margin: 18px 0 8px; font-size: 15px; color: var(--soft); }
@@ -371,6 +371,8 @@
   #ask-list button[aria-pressed=true] { color: rgb(var(--g1)); } #ask-list { margin: 0 0 14px; }
   #gate-lang { left: 8px; }
   #me-lang { padding: 10px 2px; } #me-lang span { display: flex; justify-content: center; align-items: baseline; gap: 10px; } #me-lang small { margin: 0; }
+  /* Done is always in reach, with the rest scrolling behind it */
+  #me-foot { position: sticky; bottom: 0; z-index: 1; margin-top: -22px; padding-top: 22px; background: linear-gradient(rgba(0,0,0,0), #000 22px); pointer-events: none; } #me-foot button { pointer-events: auto; }
   #me .btn#me-done { width: auto; min-width: 128px; margin: 8px auto 6px; padding: 9px 28px; background: #e47b12; color: #000; } #me .btn#me-done:active { background: #c4670a; }
   #ask input::placeholder, #me-name::placeholder { color: #8f745e; }
 </style>
@@ -438,7 +440,7 @@
   <div id="me-gifts"><button id="me-give">Give it to someone</button><button id="me-gift">I have a gift code</button></div>
   <button class="row" id="me-keep" hidden><span><b></b><small></small></span></button>
   <button class="row" id="me-lang"><span><b>Language</b><small></small></span></button>
-  <button class="btn primary" id="me-done">Done</button>
+  <div id="me-foot"><button class="btn primary" id="me-done">Done</button></div>
   <p id="me-version"></p>
   <a class="quiet-link" href="/privacy">Privacy and contact</a>
 </div></div>
@@ -1191,7 +1193,7 @@ function showReach() {
    starting a Dance. It's unlimited for the first week, which starts when your first friend joins. After that it's one a day, whichever kind,
    or $7 once, for you and one other person. After the week nothing asks you to buy by itself: the drawing button and Dance go dim, and
    tapping one shows the offer. Paying goes through Stripe (see Paying, below). Until that's switched on in Render
-   it's pretend, and kept on this phone. Anyone who got Seven while it was pretend keeps it. */
+   nothing is for sale and no price is shown, though gift codes work. Anyone who got Seven while paying was pretend keeps it. */
 const PRICE = Number('__PRICE__'), DANCE_ON = 10 * 6e4;    // coming back to a dance within ten minutes is still the same one
 const reachDay = () => new Date(Date.now() - 5 * 36e5).toDateString();   // a new day starts at 5 in the morning
 const isPaid = () => !!store.get('ft-paid');
@@ -1203,27 +1205,18 @@ function countUse(what) { const u = usedToday(); if (what !== 'dance' || !u.danc
 // $7 covers two people. If you already have Seven, that's two gifts; otherwise it's yours, and one gift
 function buySeven(title, text, no, then, cancel) {
   const had = isPaid(), done = then || (() => {});
-  offered = ''; tick('pay_shown');
+  offered = '';
+  // Until Stripe is on there's nothing to buy, so it only says when the next one is. A gift code still works
+  if (!payOn()) {
+    ask(title, text, no === tr('Not now') ? tr('OK') : no, false, () => { offered = ''; $('ask').hidden = true; if (cancel) cancel(); });
+    $('ask-no').hidden = true;
+    if (!had) { $('ask-alt').textContent = tr('I have a gift code'); $('ask-alt').hidden = false; $('ask-alt').onclick = () => { offered = ''; openGift(done, cancel); }; }
+    return;
+  }
+  tick('pay_shown');
   // It's for two, so it names the other person when there's an obvious one. The gift can still go to anyone
   const one = person && nameOf(person) || (people.length === 1 && nameOf(people[0]));
-  ask(title, `${text}${had ? tr` $${PRICE}, once.` : '\n\n' + (one ? tr`$${PRICE} for you and ${one}, once. You both get unlimited light drawing, for good. ${one}’s comes as a gift code, and you can give it to anyone you like.` : tr`$${PRICE} for two, once. You and someone you choose both get unlimited light drawing, for good. Theirs comes as a gift code.`)}\n${!payOn() ? tr('(This is a test, so nothing is charged.)') : PAY === 'test' ? tr('(Test mode. The card is 4242 4242 4242 4242, with any date to come and any three numbers.)') : ''}`.trim(), tr`Pay $${PRICE}`, false, async () => {
-    offered = '';
-    if (payOn()) return startPay(had ? 'more' : 'two');
-    $('ask-yes').disabled = true; $('ask-yes').textContent = tr('One moment…');
-    const codes = [];
-    for (let i = had ? 2 : 1; i--;) { const { code } = await gifting('/gift', {}); if (code) codes.push(code); }
-    $('ask-yes').disabled = false;
-    if (had && !codes.length) { $('ask-yes').textContent = tr`Pay $${PRICE}`; $('ask-text').textContent = tr('That didn’t work, and nothing was charged. Try again in a moment.'); return; }
-    tick('pay_yes');
-    store.set('ft-gifts', JSON.stringify([...(load('ft-gifts') || []), ...codes]));
-    const owed = (had ? 2 : 1) - codes.length;
-    if (owed) store.set('ft-gift-owed', String((Number(store.get('ft-gift-owed')) || 0) + owed));
-    if (!had) store.set('ft-paid', `card ${PRICE}`);
-    if (!$('me').hidden) drawMe();
-    if (had) return give();
-    if (!codes.length) { ask(tr('You have Seven, for good'), tr('Your gift for someone else couldn’t be made just now. You’ll find it in your profile.'), tr('Done'), false, null); onYes = () => { $('ask').hidden = true; done(); }; return; }
-    tellBought(codes[0], done);
-  });
+  ask(title, `${text}${had ? tr` $${PRICE}, once.` : '\n\n' + (one ? tr`$${PRICE} for you and ${one}, once. You both get unlimited light drawing, for good. ${one}’s comes as a gift code, and you can give it to anyone you like.` : tr`$${PRICE} for two, once. You and someone you choose both get unlimited light drawing, for good. Theirs comes as a gift code.`)}\n${PAY === 'test' ? tr('(Test mode. The card is 4242 4242 4242 4242, with any date to come and any three numbers.)') : ''}`.trim(), tr`Pay $${PRICE}`, false, () => { offered = ''; return startPay(had ? 'more' : 'two'); });
   $('ask-no').textContent = no; $('ask-no').onclick = () => { offered = ''; $('ask').hidden = true; if (cancel) cancel(); };
   if (!had) { $('ask-alt').textContent = tr('I have a gift code'); $('ask-alt').hidden = false; $('ask-alt').onclick = () => { offered = ''; openGift(done, cancel); }; }
 }
@@ -1288,7 +1281,7 @@ const weekEnds = () => new Date(Date.now() + weekLeft()).toDateString() === new 
 function lastDay() {
   if (isPaid() || store.get('ft-recap-shown') || weekLeft() <= 0 || weekLeft() > 864e5) return '';
   setTimeout(() => { if (!$('ask').hidden || document.hidden || store.get('ft-recap-shown')) return; store.set('ft-recap-shown', '1'); tick('recap_shown'); }, 3000);   // only if it could be seen
-  return `\n${weekEnds()} ${tr`Seven for two is $${PRICE}, once.`}`;
+  return `\n${weekEnds()}${payOn() ? ' ' + tr`Seven for two is $${PRICE}, once.` : ''}`;
 }
 const recap = () => load('ft-recap') || { games: [], draws: 0, dances: 0 };
 function remember(what, began) {
@@ -1338,7 +1331,7 @@ async function post(data) {
 let onYes = null;
 function ask(title, text, yes, withName, action) {
   if (!$('ask').hidden && document.activeElement !== $('ask-name')) $('ask').focus({ preventScroll: true });   // one question straight after another, so a screen reader reads the new one
-  $('ask-alt').hidden = true; $('ask-note').hidden = true; $('ask-no').onclick = () => { $('ask').hidden = true; };
+  $('ask-alt').hidden = true; $('ask-note').hidden = true; $('ask-no').onclick = () => { if (invite) location.href = location.pathname; else $('ask').hidden = true; };   // there's nothing behind an invite, so no goes to the first screen
   $('ask-name').placeholder = tr('Your name'); $('ask-name').autocomplete = 'given-name';
   $('ask-title').textContent = title; $('ask-text').textContent = text; $('ask-yes').textContent = yes;
   $('ask-name').hidden = !withName; $('ask-no').hidden = !action; $('ask-no').textContent = tr('Not now'); $('ask-yes').disabled = false;
@@ -2516,11 +2509,20 @@ function gameOver() {
   const had = load('ft-finished') || [];
   if (!had.includes(ag.began)) store.set('ft-finished', JSON.stringify([...had, ag.began].slice(-20)));
 }
+// Someone from an open link whose phone won't tell them it's their go is told, once, how to come back to it. It waits for the notifications question
+function tellBack() {
+  const p = lamp || store.get('ft-told-back') ? null : people.find(p => p.host && goes.has(p.room) && goes.get(p.room).is === 'theirs');
+  if (!p || canNotify() && Notification.permission !== 'denied' && !store.get('ft-lamp-asked') && !recently('ft-lamp-no', 7)) return false;
+  store.set('ft-told-back', '1'); justAsked();
+  ask(tr('Come back any time'), tr`To see if ${nameOf(p)}’s played, open their link again or go to ${location.host} in this browser. Your game will be here.`, tr('OK'), false, null);
+  return true;
+}
 const justAsked = () => store.set('ft-asked-at', String(Date.now()));
 let homeSince = 0;
 function askLater() {
   if (!atHome || intro || lesson || document.hidden || drawing || playing || !$('ask').hidden || !$('me').hidden || !$('crowd').hidden) { homeSince = 0; return; }
   if (!homeSince) homeSince = Date.now();
+  if (Date.now() - homeSince > 1200 && tellBack()) return;
   if (Date.now() - homeSince < 2500 || Date.now() - (Number(store.get('ft-asked-at')) || 0) < 6e5 || (load('ft-praise') || []).length) return;
   const games = Math.max((load('ft-finished') || []).length, recap().games.length), alone = !taken();
   const host = busyHost();
@@ -3720,11 +3722,11 @@ function drawMe() {
   const paid = isPaid(), days = Math.ceil(weekLeft() / 864e5), [b, small] = $('me-plan').querySelectorAll('b, small');
   b.textContent = paid ? tr('Seven, for good') : days > 0 ? tr('A free week of light drawing') : tr('One free light drawing a day');
   small.textContent = paid ? tr('Draw as much as you like.') : (!store.get('ft-week') ? tr('Draw as much as you like for 7 days, from when your first friend joins.') : days > 0 ? days === 1 ? tr('Draw as much as you like for 1 more day.') : tr`Draw as much as you like for ${days} more days.`
-    : tr('Draw as much as you like with Seven for two.')) + ' ' + tr('Playing is always free.');
-  $('me-gift').hidden = $('go-gift').hidden = paid; $('me-give').hidden = !paid;
+    : payOn() ? tr('Draw as much as you like with Seven for two.') : '') + ' ' + tr('Playing is always free.');
+  $('me-gift').hidden = $('go-gift').hidden = paid; $('me-give').hidden = !paid || !payOn() && !(load('ft-gifts') || []).length && !store.get('ft-gift-owed');
   $('me-give').textContent = (load('ft-gifts') || []).length || store.get('ft-gift-owed') ? tr('Your gifts') : tr('Give it to someone');
   drawKeep();
-  $('me-pay').hidden = paid; $('me-pay').textContent = tr`Seven for two: $${PRICE}`;
+  $('me-pay').hidden = paid || !payOn(); $('me-pay').textContent = tr`Seven for two: $${PRICE}`;
 }
 $('me-name').onchange = () => { const v = $('me-name').value.trim(); if (!v) { $('me-name').value = myName(); return; } store.set('ft-name', v); if (lamp) { lamp.name = v; store.set('ft-lamp', JSON.stringify(lamp)); } lookOut(); showHome(); };
 $('me-name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
@@ -3747,9 +3749,9 @@ async function give() {
     if (owed > 1) store.set('ft-gift-owed', String(owed - 1)); else store.del('ft-gift-owed');
   }
   const mine = load('ft-gifts') || [], sent = load('ft-gifts-sent') || [], next = mine.find(c => !sent.includes(c));
-  if (!mine.length) return buyMore();
+  if (!mine.length) return payOn() ? buyMore() : drawMe();
   ask(mine.length > 1 ? tr('Your gifts') : tr('Your gift'), `${mine.map(c => spaced(c) + (sent.includes(c) ? ' ' + tr('(sent)') : '')).join('\n')}\n\n${tr('Each code gives one person Seven, for good.')}`, next ? navigator.share ? tr('Send one') : tr('Copy one') : tr('Send the last one again'), false, () => sendGift(next || mine[mine.length - 1]));
-  $('ask-alt').textContent = tr('Give more'); $('ask-alt').hidden = false; $('ask-alt').onclick = buyMore; $('ask-no').textContent = tr('Close');
+  $('ask-alt').textContent = tr('Give more'); $('ask-alt').hidden = !payOn(); $('ask-alt').onclick = buyMore; $('ask-no').textContent = tr('Close');
 }
 const buyMore = () => buySeven(tr('Seven for two more people'), tr('You’ll get two codes. Each one gives someone unlimited light drawing, for good.'), tr('Not now'));
 async function sendGift(code) {
@@ -4513,6 +4515,26 @@ addEventListener('contextmenu', e => e.preventDefault());
   };
   const eye = new MutationObserver(settle); for (const d of list) eye.observe(d, { attributeFilter: ['hidden'] });
   settle();
+}
+
+/* ---------- Android's back button ----------
+   Back, or Escape on a computer, closes whatever is open on top before it leaves Seven. Opening an invite is left alone, so back returns to
+   the chat it came from. CloseWatcher is how Chrome hands over the back button; anywhere without it, only Escape works */
+{
+  const open = () => invite ? null : ['ask', 'me', 'crowd'].map(i => $(i)).find(e => !e.hidden) || null;
+  const shut = () => {
+    const e = open(); if (!e) return;
+    const b = e.id === 'me' ? $('me-done') : e.id === 'crowd' ? $('crowd-done') : $('ask-no').hidden || $('ask-no').onclick === dropKeep ? $('ask-yes') : $('ask-no');   // the bottom button nearly always means no. Deleting a saved copy is the exception
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // a name being typed is kept
+    if (!b.disabled) b.click();
+  };
+  let watcher = null;
+  const watch = () => {
+    if (open() && !watcher) { watcher = new CloseWatcher(); watcher.onclose = () => { watcher = null; shut(); setTimeout(watch, 0); }; }
+    else if (!open() && watcher) { watcher.destroy(); watcher = null; }
+  };
+  if ('CloseWatcher' in window) { const eye = new MutationObserver(watch); for (const i of ['ask', 'me', 'crowd']) eye.observe($(i), { attributeFilter: ['hidden'] }); watch(); }
+  else addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing && open()) { e.preventDefault(); shut(); } });
 }
 
 /* ---------- Playing alone: a stand-in for the other person ---------- */

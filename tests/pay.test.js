@@ -20,7 +20,7 @@ const SHOTS = process.env.SHOTS, MAIL = process.env.MAIL, STRIPE = process.env.S
 
   // While only the owner can really pay, everyone else sees what they saw before
   const html = await (await fetch(U + '/stats?key=test-key')).text(), key = /#pay=([0-9a-f]{64})/.exec(html)[1], codesKey = /key: '([0-9a-f]{64})'/.exec(html)[1];
-  const other = await make(people); await other.evaluate(() => openMe()); await other.click('#me-pay'); ok('others still see a pretend payment', /nothing is charged/.test(await card(other)), await card(other));
+  const other = await make(people); await other.evaluate(() => openMe()); ok('others see nothing for sale', await other.evaluate(() => $('me-pay').hidden && !/\$/.test($('me').innerText) && !$('me-gift').hidden)); await other.evaluate(() => buyMore()); ok('or a way to pay', !/\$|Pay/.test(await card(other) + await other.evaluate(() => $('ask-yes').textContent)), await card(other)); await other.click('#ask-yes');
   ok('and can’t start a real one', (await post('/pay/start', { token: 'f'.repeat(64) })).status === 403 && (await post('/pay/start', { token: 'f'.repeat(64), key: codesKey })).status === 403);
 
   // The owner's phone: email, checkout, and back

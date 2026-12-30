@@ -81,12 +81,9 @@
  " ${0}, once.": " US$ {0}, uma vez só.",
  "${0} for you and {1}, once. You both get unlimited light drawing, for good. {2}’s comes as a gift code, and you can give it to anyone you like.": "US$ {0} para você e {1}, uma vez só. Desenho de luz sem limite para vocês dois, para sempre. A parte de {2} vem como código de presente, e você pode dar a quem quiser.",
  "${0} for two, once. You and someone you choose both get unlimited light drawing, for good. Theirs comes as a gift code.": "US$ {0} para dois, uma vez só. Desenho de luz sem limite para você e quem você escolher, para sempre. A outra parte vem como código de presente.",
- "(This is a test, so nothing is charged.)": "(Isto é um teste, nada será cobrado.)",
  "Pay ${0}": "Pagar US$ {0}",
  "One moment…": "Um momento…",
- "That didn’t work, and nothing was charged. Try again in a moment.": "Não deu certo, e nada foi cobrado. Tente de novo daqui a pouco.",
  "You have Seven, for good": "O Seven é seu, para sempre",
- "Your gift for someone else couldn’t be made just now. You’ll find it in your profile.": "Seu presente para outra pessoa não pôde ser criado agora. Você vai encontrá-lo no seu perfil.",
  "And here’s a gift for someone else:\n\n{0}\n\nThe code works once, and it’s in your profile until you need it.": "E aqui está um presente para outra pessoa:\n\n{0}\n\nO código vale uma vez e fica no seu perfil até você precisar.",
  "Send it to someone": "Enviar para alguém",
  "Copy it": "Copiar",
@@ -544,5 +541,7 @@
  "Expert. {0} will play its very best": "Especialista. {0} vai jogar o melhor que sabe",
  "Back to the easier game": "De volta ao jogo mais fácil",
  "Easier game": "Jogo mais fácil",
- "Expert game": "Jogo especialista"
+ "Expert game": "Jogo especialista",
+ "Come back any time": "Volte quando quiser",
+ "To see if {0}’s played, open their link again or go to {1} in this browser. Your game will be here.": "Para ver se {0} jogou, abra o link de novo ou acesse {1} neste navegador. Seu jogo vai estar aqui."
 }
