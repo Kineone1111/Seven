@@ -153,7 +153,7 @@ if (process.env.DATABASE_URL) {
   pool.on('error', e => console.log('Database connection dropped:', e.message));
 }
 async function query(sql, values) {
-  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS gifts (id text PRIMARY KEY, made_at timestamptz NOT NULL DEFAULT now(), used_by text, used_at timestamptz); CREATE TABLE IF NOT EXISTS keeps (id text PRIMARY KEY, sealed bytea, token text, next text, saved_at timestamptz NOT NULL DEFAULT now()); CREATE TABLE IF NOT EXISTS keep_codes (id text PRIMARY KEY, code text NOT NULL, tries integer NOT NULL DEFAULT 0, sent integer NOT NULL DEFAULT 1, since timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS hosts (id text PRIMARY KEY, short text NOT NULL, token text NOT NULL, closed boolean NOT NULL DEFAULT false, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS joins (n serial PRIMARY KEY, host text NOT NULL REFERENCES hosts(id) ON DELETE CASCADE, device text NOT NULL, sealed bytea NOT NULL, gone boolean NOT NULL DEFAULT false, UNIQUE (host, device)); ALTER TABLE hosts ADD COLUMN IF NOT EXISTS hello bytea; CREATE TABLE IF NOT EXISTS daily_stats (day date NOT NULL, event text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, event)); CREATE TABLE IF NOT EXISTS problems (day date NOT NULL, what text NOT NULL, phone text NOT NULL, version text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, what, phone, version))' + pay.TABLES).catch(e => { ready = null; throw e; });
+  if (!ready) ready = pool.query('CREATE TABLE IF NOT EXISTS invites (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS box (id text PRIMARY KEY, sealed bytea NOT NULL, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS gifts (id text PRIMARY KEY, made_at timestamptz NOT NULL DEFAULT now(), used_by text, used_at timestamptz); CREATE TABLE IF NOT EXISTS keeps (id text PRIMARY KEY, sealed bytea, token text, next text, saved_at timestamptz NOT NULL DEFAULT now()); CREATE TABLE IF NOT EXISTS keep_devices (token text PRIMARY KEY, keep text NOT NULL REFERENCES keeps(id) ON DELETE CASCADE, synced boolean NOT NULL DEFAULT false, seen_at timestamptz NOT NULL DEFAULT now()); CREATE INDEX IF NOT EXISTS keep_devices_keep ON keep_devices (keep); CREATE TABLE IF NOT EXISTS keep_codes (id text PRIMARY KEY, code text NOT NULL, tries integer NOT NULL DEFAULT 0, sent integer NOT NULL DEFAULT 1, since timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS hosts (id text PRIMARY KEY, short text NOT NULL, token text NOT NULL, closed boolean NOT NULL DEFAULT false, expires_at timestamptz NOT NULL); CREATE TABLE IF NOT EXISTS joins (n serial PRIMARY KEY, host text NOT NULL REFERENCES hosts(id) ON DELETE CASCADE, device text NOT NULL, sealed bytea NOT NULL, gone boolean NOT NULL DEFAULT false, UNIQUE (host, device)); ALTER TABLE hosts ADD COLUMN IF NOT EXISTS hello bytea; CREATE TABLE IF NOT EXISTS daily_stats (day date NOT NULL, event text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, event)); CREATE TABLE IF NOT EXISTS problems (day date NOT NULL, what text NOT NULL, phone text NOT NULL, version text NOT NULL, n integer NOT NULL, PRIMARY KEY (day, what, phone, version))' + pay.TABLES).catch(e => { ready = null; throw e; });
   await ready;
   return pool.query(sql, values);
 }
@@ -316,7 +316,8 @@ const OPEN = {
     if (!rows.length) return answer(404, {});
     // Goes back over the last few, because two people joining at once can be saved out of order
     const most = 220, q = await query('SELECT n, sealed FROM joins WHERE host = $1 AND n > $2 AND NOT gone ORDER BY n LIMIT $3', [idOf(d.code), Math.max(0, Math.min(2147483647, Math.floor(Number(d.after)) || 0) - 20), most]);
-    answer(200, { closed: rows[0].closed, more: q.rows.length === most, list: q.rows.map(r => ({ n: r.n, v: unseal(d.code, r.sealed) })) });
+    const gone = (await query('SELECT n FROM joins WHERE host = $1 AND gone', [idOf(d.code)])).rows.map(r => r.n);   // removed, perhaps on the host's other device
+    answer(200, { closed: rows[0].closed, gone, more: q.rows.length === most, list: q.rows.map(r => ({ n: r.n, v: unseal(d.code, r.sealed) })) });
   }),
   '/open/set': (req, res) => readJson(req, res, async (d, answer) => {
     if (!pool) return answer(501, {});
@@ -362,7 +363,10 @@ function useGift(req, res) {
    A copy of someone's Seven, found again with their email and a six-digit code. The email itself is never stored, only a
    fingerprint made with KEEP_SECRET, which also locks the copy. So the database alone can't be used to read it, but unlike the
    box, this server can. If KEEP_SECRET is lost or changed, every saved copy is lost with it.
-   One device at a time keeps the copy up to date: the last to sign in. The rest are told they've been replaced. */
+   Any number of devices can be signed in, and each one has its own token. A device says which copy it last had, and can only save
+   over that one. If another device has saved since, it's handed the newer copy to blend with its own first (see blend in
+   index.html), so nothing's overwritten unseen. The version of a copy is just a fingerprint of what's stored.
+   keeps.token and keeps.next are from before 30 December 2026, when only one device could save. They still sign that device in. */
 const secretly = (what, v) => crypto.createHmac('sha256', process.env.KEEP_SECRET).update(what + ' ' + v).digest('hex');
 const emailOf = v => { const e = String(v || '').trim().toLowerCase(); return e.length <= 120 && /^[^\s@<>,;:"()]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(e) ? e : null; };
 const lockOf = id => 'keep ' + secretly('lock', id);
@@ -375,6 +379,14 @@ async function sendCode(email, code, lang) {
       html: `<div style="background:#000;color:#e3cdb6;font:17px/1.5 sans-serif;text-align:center;padding:40px 20px"><p style="margin:0">${tr('Your code for Seven')}</p><p style="margin:14px 0;font-size:38px;letter-spacing:8px;color:#ffc460">${code}</p><p style="margin:0;font-size:15px">${once}</p></div>` }) });
   if (!r.ok) console.log('Code email not sent:', r.status);   // never who it was for
   return r.ok ? 'sent' : r.status === 429 ? 'busy' : 'failed';
+}
+const okKeep = t => typeof t === 'string' && /^[0-9a-f]{64}$/.test(t);
+const keepOf = async token => { if (!okKeep(token)) return null; const { rows } = await query('SELECT keep AS id FROM keep_devices WHERE token = $1 UNION SELECT id FROM keeps WHERE token = $1 OR next = $1', [idOf(token)]); return rows.length ? rows[0].id : null; };
+const KEEP_MOST = 20;   // devices signed in at once. After that, whichever's been away longest has to sign in again
+// Tells this person's other open devices there's something newer. They fetch it themselves, so all this carries is which version
+function tellDevices(device, rev) {
+  if (typeof device !== 'string' || device.length < 16) return;
+  for (const s of wss.clients) if (s.codes && s.device === device && s.readyState === 1) s.send(JSON.stringify({ type: 'keep', rev }));
 }
 const KEEPING = {
   // The answer is the same whether or not anything is saved under that email, so nobody can check who uses Seven
@@ -402,33 +414,73 @@ const KEEPING = {
     if (rows[0].code !== secretly('code ' + id, code)) return answer(200, { state: 'wrong' });
     const once = await query('DELETE FROM keep_codes WHERE id = $1 AND code = $2', [id, rows[0].code]);
     if (!once.rowCount) return answer(200, { state: 'old' });
-    // The new token only takes over with its first save, so backing out changes nothing for the device in use now
+    // A token does nothing until it saves, so backing out changes nothing for the devices already in use
     const token = crypto.randomBytes(32).toString('hex');
-    const kept = await query('INSERT INTO keeps (id, next) VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET next = excluded.next RETURNING sealed', [id, idOf(token)]);
-    const sealed = kept.rows[0].sealed;
-    answer(200, { state: 'in', token, saved: sealed ? unseal(lockOf(id), sealed) : null });
+    await query('INSERT INTO keeps (id) VALUES ($1) ON CONFLICT (id) DO NOTHING', [id]);
+    await query('INSERT INTO keep_devices (token, keep) VALUES ($1, $2)', [idOf(token), id]);
+    const { sealed, rev } = (await query("SELECT sealed, coalesce(md5(sealed), '') AS rev FROM keeps WHERE id = $1", [id])).rows[0];
+    answer(200, { state: 'in', token, rev, saved: sealed ? unseal(lockOf(id), sealed) : null });
   }, 400),
+  // Keeps one device in step. rev is the copy it last had, and v is its own, sent only if something's changed there
+  '/keep/sync': (req, res) => readJson(req, res, async (d, answer) => {
+    if (tooMany(req, 'keep sync', 3000)) return answer(429, {});
+    const v = d.v, rev = String(d.rev || '');
+    if (!okKeep(d.token) || v !== undefined && (typeof v !== 'string' || !v || v.length > 64000)) return answer(400, {});
+    const id = await keepOf(d.token), t = idOf(d.token);
+    if (!id) return answer(200, { state: 'moved' });
+    // Choosing this device's Seven over the saved one signs the others out, because theirs is someone else now
+    if (d.replace === true && v) {
+      await query('DELETE FROM keep_devices WHERE keep = $1 AND token <> $2', [id, t]);
+      await query('UPDATE keeps SET token = NULL, next = NULL WHERE id = $1', [id]);
+    }
+    const seen = await query("INSERT INTO keep_devices (token, keep, synced) VALUES ($1, $2, true) ON CONFLICT (token) DO UPDATE SET synced = true, seen_at = now() WHERE NOT keep_devices.synced OR keep_devices.seen_at < now() - interval '1 day'", [t, id]);
+    if (seen.rowCount) {
+      await query('UPDATE keeps SET saved_at = now() WHERE id = $1', [id]);   // still in use, so the two years start again
+      await query('DELETE FROM keep_devices WHERE token IN (SELECT token FROM keep_devices WHERE keep = $1 ORDER BY seen_at DESC OFFSET $2)', [id, KEEP_MOST]);
+    }
+    if (v) {
+      const q = await query("UPDATE keeps k SET sealed = $2, saved_at = now() FROM (SELECT id, sealed IS NULL AS first FROM keeps WHERE id = $1) was WHERE k.id = was.id AND ($3 OR coalesce(md5(k.sealed), '') = $4) RETURNING md5(k.sealed) AS rev, was.first", [id, seal(lockOf(id), v), d.replace === true, rev]);
+      if (q.rowCount) {
+        if (q.rows[0].first) count('kept_safe');
+        // The home-screen app on an iPhone starts with Safari's token, so it asks for one of its own. Signing out of one then leaves the other
+        const fresh = d.fresh === true ? crypto.randomBytes(32).toString('hex') : null;
+        if (fresh) await query('INSERT INTO keep_devices (token, keep, synced) VALUES ($1, $2, true)', [idOf(fresh), id]);
+        tellDevices(d.device, q.rows[0].rev);
+        return answer(200, { state: 'kept', rev: q.rows[0].rev, ...(fresh ? { token: fresh } : {}) });
+      }
+    }
+    const { rows } = await query("SELECT sealed, coalesce(md5(sealed), '') AS rev FROM keeps WHERE id = $1", [id]);
+    if (!rows.length) return answer(200, { state: 'moved' });
+    if (rows[0].rev === rev) return answer(200, { state: 'same' });
+    answer(200, { state: 'behind', rev: rows[0].rev, saved: rows[0].sealed ? unseal(lockOf(id), rows[0].sealed) : null });
+  }, 200000),
+  // For a page from before 30 December 2026, which saves without looking first. It only can while no newer page is keeping this copy, so it
+  // can't undo anything. Any other answer makes it try again later, and by then it's loaded the newer page
   '/keep/save': (req, res) => readJson(req, res, async (d, answer) => {
     if (tooMany(req, 'keep save', 1000)) return answer(429, {});
-    if (!/^[0-9a-f]{64}$/.test(d.token) || typeof d.v !== 'string' || !d.v || d.v.length > 24000) return answer(400, {});
-    const t = idOf(d.token), { rows } = await query('SELECT id, sealed IS NULL AS first FROM keeps WHERE token = $1 OR next = $1', [t]);
-    if (!rows.length) return answer(200, { state: 'moved' });
-    // The home-screen app on an iPhone starts with Safari's token, so it asks for one of its own and takes over
-    const fresh = d.fresh === true ? crypto.randomBytes(32).toString('hex') : null, id = rows[0].id;
-    const q = await query('UPDATE keeps SET sealed = $3, saved_at = now(), token = $4, next = CASE WHEN next = $2 THEN NULL ELSE next END WHERE id = $1 AND (token = $2 OR next = $2)', [id, t, seal(lockOf(id), d.v), fresh ? idOf(fresh) : t]);
-    if (q.rowCount && rows[0].first) count('kept_safe');
-    answer(200, q.rowCount ? { state: 'kept', ...(fresh ? { token: fresh } : {}) } : { state: 'moved' });
+    if (!okKeep(d.token) || typeof d.v !== 'string' || !d.v || d.v.length > 24000) return answer(400, {});
+    const id = await keepOf(d.token), t = idOf(d.token);
+    if (!id) return answer(200, { state: 'moved' });
+    const q = await query('UPDATE keeps SET sealed = $2, saved_at = now(), token = $3, next = NULL WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM keep_devices WHERE keep = $1 AND synced)', [id, seal(lockOf(id), d.v), t]);
+    if (!q.rowCount) return answer(200, { state: 'late' });
+    await query('DELETE FROM keep_devices WHERE keep = $1 AND token <> $2 AND NOT synced', [id, t]);
+    answer(200, { state: 'kept' });
   }, 60000),
   '/keep/out': (req, res) => readJson(req, res, async (d, answer) => {
-    if (/^[0-9a-f]{64}$/.test(d.token)) await query('UPDATE keeps SET token = NULL WHERE token = $1', [idOf(d.token)]);
+    if (okKeep(d.token)) {
+      const t = idOf(d.token);
+      await query('DELETE FROM keep_devices WHERE token = $1', [t]);
+      await query('UPDATE keeps SET token = nullif(token, $1), next = nullif(next, $1) WHERE token = $1 OR next = $1', [t]);
+    }
     answer(200, { state: 'out' });
   }, 400),
   '/keep/forget': (req, res) => readJson(req, res, async (d, answer) => {
-    const q = /^[0-9a-f]{64}$/.test(d.token) ? await query('DELETE FROM keeps WHERE token = $1', [idOf(d.token)]) : { rowCount: 0 };
+    const id = await keepOf(d.token), q = id ? await query('DELETE FROM keeps WHERE id = $1', [id]) : { rowCount: 0 };
+    if (q.rowCount) tellDevices(d.device, '');
     answer(200, { state: q.rowCount ? 'gone' : 'moved' });
   }, 400)
 };
-const { PAYING, CODES, report } = pay.routes({ query, readJson, tooMany, count, idOf, seal, unseal, lockOf, newCode, wordsIn, SITE });
+const { PAYING, CODES, report } = pay.routes({ query, readJson, tooMany, count, idOf, seal, unseal, lockOf, keepOf, newCode, wordsIn, SITE });
 /* ---------- The box ----------
    Somewhere for two phones to leave things for each other when they aren't both open: a yes
    to an invite, or a fresh lamp. Each thing is stored under a long secret only those two phones
@@ -603,6 +655,8 @@ function watch(ws) {
         if (!ws.codes.includes(code) || Date.now() - (ws.askedAt || 0) < 300) return;
         ws.askedAt = Date.now();
         for (const s of watching.get(code) || []) if (s.device !== ws.device && s.readyState === 1) s.send(JSON.stringify({ type: 'dance', room: code, act: String(d.act || '').slice(0, 8) }));
+        // Answered on one of your devices, so your others stop asking
+        if (d.act === 'yes' || d.act === 'no') for (const s of watching.get(code) || []) if (s !== ws && s.device && s.device === ws.device && s.readyState === 1) s.send(JSON.stringify({ type: 'dance', room: code, act: 'stop' }));
         return;
       }
       if (d.type !== 'watch' || !Array.isArray(d.rooms)) return;

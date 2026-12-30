@@ -2735,6 +2735,7 @@ const read = t => { try { return JSON.parse(t); } catch (e) { return null; } };
 const mark = sub => { let n = 5381; for (const ch of (sub && sub.endpoint) || '') n = (n * 33 + ch.charCodeAt(0)) % 4294967291; return sub && sub.endpoint ? String(n) : ''; };
 const goodSub = x => x && typeof x.endpoint === 'string' && x.endpoint.startsWith('https://') && x.p256dh && x.auth;
 const mayShare = p => /^[0-9A-F]{26}$/.test(p.room || '') || given[p.room] === p.who;
+let quitting = '';   // the notification address being given up, while signing out
 let relit = false, looked = null;   // looked: the first check for anything waiting
 async function syncCards() {
   // A host swaps details with whoever's board is open, and with everyone every ten minutes
@@ -2744,8 +2745,18 @@ async function syncCards() {
   const out = invites.filter(i => i.code).map(i => i.code).concat(host ? [host.code] : []);
   if (!list.length && !out.length) return;
   const asked = Date.now(), mine = JSON.stringify({ name: myName(), colour: myColour, sub: lamp ? lamp.sub : null, key: lamp ? lamp.key : null });
-  const quiet = !lamp && !!store.get('ft-brought');   // your Seven came here from another device, and its notifications still work. Leave them be until they're turned on here
-  const a = await boxed(quiet ? [] : list.filter(mayShare).map(p => ({ k: `card:${p.room}:${me}`, v: mine })).concat(out.map(c => ({ k: `lamp:${c}`, v: mine, ...(host && c === host.code ? { token: host.token } : {}) }))), list.flatMap(p => [`card:${p.room}:${p.who}`, `dead:${p.room}:${me}`, `touch:${p.room}:${p.who}`, `touch:${p.room}:${me}`]));
+  // Notifications go to whichever of your devices with them on was opened last. One without them mustn't switch the other's off, so it
+  // changes your name and colour and leaves the address as it finds it
+  const quiet = !lamp && (!!store.get('ft-brought') || !!keeping().token || !!keeping().moved), keys = list.filter(mayShare).map(p => `card:${p.room}:${me}`).concat(out.map(c => `lamp:${c}`));
+  const old = quiet && keys.length ? await boxed([], keys) : null, stale = !recently('ft-visit-cards', 7);
+  if (quiet && keys.length && !old) return;
+  const own = k => host && k === `lamp:${host.code}` ? { token: host.token } : {};   // only the host can change where an open link's notifications go
+  const cards = !quiet ? keys.map(k => ({ k, v: mine, ...own(k) })) : keys.map(k => {
+    const c = read(old.got[k] || ''), good = c && goodSub(c.sub) && mark(c.sub) !== quitting;
+    return { k, v: JSON.stringify({ name: myName(), colour: myColour, sub: good ? c.sub : null, key: good ? c.key : null }), ...own(k) };
+  }).filter(p => stale || p.v !== old.got[p.k]);
+  if (quiet && stale) store.set('ft-visit-cards', String(asked));   // they run out after 90 days
+  const a = await boxed(cards, list.flatMap(p => [`card:${p.room}:${p.who}`, `dead:${p.room}:${me}`, `touch:${p.room}:${p.who}`, `touch:${p.room}:${me}`]));
   if (!a) return;
   if (wide) store.set('ft-crowd-at', String(asked));
   let dead = false;
@@ -2950,6 +2961,7 @@ async function collect() {
     const sent = invites.find(i => i.code === j.code); endInvite(sent);
     invites = invites.filter(i => i.code !== j.code);
     const p = { name: String(j.name || sent.name || tr('Someone')).slice(0, 24), room: String(j.room), who: j.who, sub: goodSub(j.sub) ? j.sub : undefined, key: j.key, colour: paint(j.colour) };
+    { const before = people.filter(x => x.who === p.who && x.room !== p.room).map(x => x.room); if (before.length) store.set('ft-gone', JSON.stringify([...(load('ft-gone') || []), ...before].slice(-100))); }   // the two of you have a new room now
     people = people.filter(x => x.who !== p.who); people.push(p); given[p.room] = p.who; save(); earnByInvite(p);
     if (p.room === roomKey) person = p;
     say(tr`You and ${p.name} are connected`, 5.5); any = true;
@@ -3065,7 +3077,7 @@ async function endBoardWith(p) {
 function remove(o) {
   const gone = () => {
     // Take them off the screen first. Noting it for the notifications can follow behind
-    if (o.p) { people = people.filter(p => p !== o.p); delete given[o.p.room]; store.set('ft-gone', JSON.stringify([...(load('ft-gone') || []), o.p.room].slice(-30))); online.delete(o.p.room); if (o.p.open) dropFromCrowd(o.p); if (store.get('ft-room') === o.p.room) store.del('ft-room'); }
+    if (o.p) { people = people.filter(p => p !== o.p); delete given[o.p.room]; store.set('ft-gone', JSON.stringify([...(load('ft-gone') || []), o.p.room].slice(-100))); online.delete(o.p.room); if (o.p.open) dropFromCrowd(o.p); if (store.get('ft-room') === o.p.room) store.del('ft-room'); }
     else invites = invites.filter(i => i !== o.i);
     $('ask').hidden = true;
     save(); showHome();
@@ -3083,16 +3095,18 @@ function remove(o) {
 /* ---------- Playing lots of people ----------
    For launching Seven. A host has one open link, and everyone who opens it gets a board of their own with them, on top of the
    host's own six. Only someone with the key from the stats page can become one. Everyone who joins still has six places, which is
-   how it spreads. The server keeps the list of who's joined, so a host's saved copy doesn't carry it (see carryPack). */
+   how it spreads. The server keeps the list of who's joined, so a host's saved copy doesn't carry it (see carryPack), and every device
+   the host is signed in on collects it from there. */
 let crowdBusy = false;
 async function becomeHost(key) {
+  await keepUp(true);   // another device might have made one already
   if (hosting()) return openCrowd();
   if (!myName()) return ask(tr('What should they call you?'), tr('This is the name everyone will see.'), tr('Next'), true, () => {
     const name = $('ask-name').value.trim();
     if (!name) return $('ask-name').focus();
     store.set('ft-name', name); becomeHost(key);
   });
-  ask(tr('Play lots of people'), tr('You’ll get one link to share anywhere. Everyone who opens it starts their own game with you, up to 500 people. Your six places stay as they are.\n\nThe games live on this device, so do this where you’ll play.'), tr('Make my link'), false, async () => {
+  ask(tr('Play lots of people'), tr('You’ll get one link to share anywhere. Everyone who opens it starts their own game with you, up to 500 people. Your six places stay as they are.') + (keeping().token || !KEEP_ON ? '' : '\n\n' + tr('To play them on your other devices too, keep your Seven safe with an email.')), tr('Make my link'), false, async () => {
     $('ask-yes').disabled = true; $('ask-yes').textContent = tr('Making it…');
     const code = freshCode(), token = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, '0')).join('');
     const a = await gifting('/open/make', { key, code, token, payload: pack([1, myName(), me, code, Date.now(), '', '', '', '', myColour, '', 1, LANG]) });
@@ -3101,11 +3115,30 @@ async function becomeHost(key) {
     $('ask').hidden = true; syncCards(); showHome(); openCrowd();
   });
 }
+/* The server keeps the list of who's joined, so all a host's other devices need is what's only known here: which endings have been seen,
+   and any names of your own. Kept short, by each person's number on the list, because there can be hundreds */
+function crowdNotes() {
+  const seen = { ...load('ft-crowd-seen') }, called = { ...load('ft-crowd-called') };
+  for (const p of crowd()) if (p.n) {
+    const at = Number(store.get('ft-ended-' + p.room)); if (at > parseInt(seen[p.n] || '0', 36)) seen[p.n] = at.toString(36);
+    if (p.called) called[p.n] = p.called;
+  }
+  return { 'ft-crowd-seen': seen, 'ft-crowd-called': called };
+}
+function useNotes(list) {
+  const seen = load('ft-crowd-seen') || {}, called = load('ft-crowd-called') || {};
+  for (const p of list) {
+    const at = parseInt(seen[p.n] || '0', 36);
+    if (at > (Number(store.get('ft-ended-' + p.room)) || 0)) { store.set('ft-ended-' + p.room, String(at)); const g = goes.get(p.room); if (g && g.is === 'over') goes.delete(p.room); }
+    if (called[p.n]) p.called = called[p.n];
+  }
+}
 // Who's joined since last time. The server sends a few it's sent before, in case two people joined at the same moment
 async function collectOpen() {
   if (!hosting() || crowdBusy || solo || invite) return;
   crowdBusy = true;
   const fresh = [], gone = new Set(load('ft-gone') || []);
+  let fewer = false;
   try {
     for (let more = true; more;) {
       const h = hosting(), a = h && await gifting('/open/joins', { code: h.code, token: h.token, after: h.after });
@@ -3118,13 +3151,18 @@ async function collectOpen() {
         people.push(p); given[p.room] = p.who; fresh.push(p);
         if (p.room === roomKey) { person = p; if (p.colour !== null) theirColour = p.colour; }
       }
+      // Anyone you've removed on another device goes from here too
+      const off = new Set(a.gone || []), out = crowd().filter(p => off.has(p.n));
+      if (out.length) { people = people.filter(p => !out.includes(p)); for (const p of out) { delete given[p.room]; goes.delete(p.room); online.delete(p.room); } fewer = true; }
+      if (!hosting() || hosting().code !== h.code) break;   // it changed while we were asking
       if (fresh.length) save();   // before noting how far it's got, or leaving now would lose them for good
       store.set('ft-host', JSON.stringify({ ...hosting(), after: h.after, closed: a.closed }));   // read again, because the link may have changed while this was on its way
       more = a.more;
     }
   } finally { crowdBusy = false; }
+  if (fewer && !fresh.length) { save(); showHome(); }
   if (!fresh.length) return;
-  save(); showReach(); showHome();
+  useNotes(fresh); save(); showReach(); showHome();
   if (atHome) { say(fresh.length === 1 ? tr`${fresh[0].name} joined` : tr`${fresh.length} people joined`, 4); syncGoes(true); } else syncCards();
 }
 function dropFromCrowd(p) { const h = hosting(); if (h) gifting('/open/set', { code: h.code, token: h.token, gone: p.n }); }
@@ -3232,9 +3270,9 @@ $('me-unlock').onclick = unlockNext;
 $('me-pay').onclick = () => buySeven(tr('Seven, for good'), '', tr('Not now'), drawMe);
 /* ---------- Gifts: Seven for someone else, as a code they type in ---------- */
 const spaced = code => code.slice(0, 5) + '-' + code.slice(5);
-async function gifting(path, body) {
+async function gifting(path, body) {   // keepalive, so it still goes if you're leaving
   const stop = new AbortController(), t = setTimeout(() => stop.abort(), 20000);
-  try { const r = await fetch(path, { method: 'POST', body: JSON.stringify(body), signal: stop.signal }); return r.ok ? await r.json() : { trouble: r.status }; }
+  try { const r = await fetch(path, { method: 'POST', body: JSON.stringify(body), signal: stop.signal, keepalive: document.hidden && JSON.stringify(body).length < 30000 }); return r.ok ? await r.json() : { trouble: r.status }; }
   catch (e) { return { trouble: 1 }; } finally { clearTimeout(t); }
 }
 async function give() {
@@ -3298,7 +3336,10 @@ $('me-done').onclick = () => { $('me-name').blur(); $('me').hidden = true; };
 /* ---------- Keeping your Seven safe ----------
    Everything lives on this device, so clearing the browser or losing the phone would lose it. With an email and a six-digit
    code, a copy waits on the server and can be brought back anywhere. A code and not a link, because a link in an iPhone's mail
-   opens Safari, which can't see the home-screen app's storage. ft-keep: { token, email } where email is only a hint, or { moved } */
+   opens Safari, which can't see the home-screen app's storage. ft-keep: { token, email } where email is only a hint, or { moved } if
+   it's been signed out from somewhere else. ft-keep-base: { rev, v }, the copy this device and the server last agreed on.
+   Every device signed in with the same email keeps in step. Each compares what it has with that last agreed copy, so it knows which
+   side changed something, and blends the two. */
 const KEEP_ON = '__KEEP__' === 'on';
 let keptUp = '', keepAt = 0, keepBusy = false;
 const keeping = () => (KEEP_ON && load('ft-keep')) || {};
@@ -3308,21 +3349,143 @@ function drawKeep() {
   const k = keeping(), [b, small] = $('me-keep').querySelectorAll('b, small');
   $('me-keep').hidden = !KEEP_ON; $('go-keep').hidden = !KEEP_ON || !!k.token;
   b.textContent = k.token ? tr('Your Seven is safe') : k.moved ? tr('Not being saved here') : tr('Keep your Seven safe');
-  small.textContent = k.token ? tr`Saved with ${k.email}` : k.moved ? tr('You signed in on another device after this one.') : tr('So you won’t lose it if you change phone or clear your browser.');
+  small.textContent = k.token ? tr`Saved with ${k.email}` : k.moved ? tr('Sign in again to bring it up to date.') : tr('So you won’t lose it if you change phone or clear your browser.');
 }
-// Saves a little after anything changes, and once each time the app opens
+// These belong to the device, not to you, so they're never changed from another one. So are the practice board and an invite's first lights, while they're open
+const OWN = k => /^ft-(me|device|lang|left|room|offer)$/.test(k) || bot && k === 'ft-bot' || k === 'ft-opening' && inviteSetUp();
+const tidy = v => Array.isArray(v) ? v.map(tidy) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, tidy(v[k])])) : v;
+const same = (a, b) => a === b || a !== undefined && b !== undefined && JSON.stringify(tidy(a)) === JSON.stringify(tidy(b));
+const sameText = (a, b) => a === b || a !== undefined && b !== undefined && /^[[{]/.test(a) && /^[[{]/.test(b) && same(read(a), read(b));
+// Three copies of something: how it last was, this device's and the other's. If only one of them changed it, that one's right
+const pick = (was, mine, theirs, both) => same(mine, theirs) || same(mine, was) ? theirs : same(theirs, was) ? mine : both ? both(was, mine, theirs) : mine ?? theirs;
+const pickAll = (was, mine, theirs, both) => { const o = {}; for (const k of new Set([...Object.keys(theirs || {}), ...Object.keys(mine || {})])) { const v = pick((was || {})[k], (mine || {})[k], (theirs || {})[k], both); if (v !== undefined) o[k] = v; } return o; };
+// Lists: anything added on either side stays, and anything taken off on either side goes
+function pickList(was, mine, theirs, id = x => x) {
+  const at = l => new Map((Array.isArray(l) ? l : []).filter(x => x != null).map(x => [id(x), x])), w = at(was), m = at(mine), t = at(theirs);
+  return [...new Set([...t.keys(), ...m.keys()])].filter(k => !w.has(k) || m.has(k) && t.has(k)).map(k => {
+    const a = m.get(k), b = t.get(k);
+    return a === undefined ? b : b === undefined ? a : typeof a === 'object' ? pickAll(w.get(k), a, b) : a;
+  });
+}
+const add = (was, mine, theirs) => was === undefined ? Math.max(Number(mine) || 0, Number(theirs) || 0) : Math.max(0, (Number(mine) || 0) + (Number(theirs) || 0) - (Number(was) || 0));
+const most = (_, mine, theirs) => Math.max(Number(mine) || 0, Number(theirs) || 0);
+const every = keep => (_, mine, theirs) => [...new Set([...(theirs || []), ...(mine || [])])].slice(-keep);
+// What to do when both sides have changed the same thing. Anything not here keeps what this device has
+const BOTH = {
+  'ft-invites': (w, m, t) => pickList(w, m, t, i => i.code),
+  'ft-gifts': (w, m, t) => pickList(w, m, t), 'ft-praise': (w, m, t) => pickList(w, m, t, JSON.stringify),
+  'ft-given': (w, m, t) => pickAll(w, m, t), 'ft-host': (w, m, t) => m.code === t.code ? pickAll(w, m, t) : m, 'ft-crowd-called': (w, m, t) => pickAll(w, m, t),
+  'ft-crowd-seen': (w, m, t) => pickAll(w, m, t, (_, a, b) => parseInt(a, 36) > parseInt(b, 36) ? a : b),
+  'ft-unlocked': every(99), 'ft-gifts-sent': every(200), 'ft-used': every(200), 'ft-found': every(99), 'ft-gone': every(100), 'ft-invited': every(30), 'ft-finished': every(20),
+  'ft-gift-owed': add, 'ft-week': (_, m, t) => Math.min(Number(m), Number(t)),   // the week began when it first began
+  'ft-weeks': (w, m, t) => pickAll(w, m, t, (_, a, b) => ({ at: Math.min(a.at, b.at), n: Math.max(a.n, b.n) })),
+  'ft-launch': (w, m, t) => ({ ...t, ...m, at: Math.min(m.at, t.at) }),
+  'ft-today': (_, m, t) => m.day === t.day ? { ...t, ...m } : Date.parse(m.day) > Date.parse(t.day) ? m : t,   // one light drawing a day is one between them
+  'ft-recap': (w, m, t) => ({ games: every(99)(0, m.games, t.games), draws: add(w && w.draws, m.draws, t.draws), dances: add(w && w.dances, m.dances, t.dances), danced: most(0, m.danced, t.danced) })
+};
+const listOf = pack => { const o = {}; for (const [k, v] of pack || []) if (/^ft-[\w-]+$/.test(k) && typeof v === 'string') o[k] = v; return o; };
+const packText = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
+// Nobody is ever lost because one side doesn't have them. Only removing them does that, which is noted in ft-gone
+const folkOf = o => read(o['ft-people'] || '[]') || [], goneIn = o => new Set(read(o['ft-gone'] || '[]') || []);
+function folkIn(was, mine, theirs, gone) {
+  const m = folkOf(mine), t = folkOf(theirs), on = (l, p) => l.some(q => q.room === p.room);
+  return pickList(folkOf(was).filter(p => on(m, p) && on(t, p)), m, t, p => p.room).filter(p => !gone.has(p.room));
+}
+function blend(was, mine, theirs) {
+  const o = {};
+  for (const k of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
+    const w = was[k], m = mine[k], t = theirs[k];
+    const both = m === undefined || t === undefined ? null : BOTH[k] || (/^ft-(ended|nudge)-/.test(k) ? most : /^ft-tally-/.test(k) ? (_, a, b) => pickAll(undefined, a, b, most) : null);
+    let v = OWN(k) ? t ?? m : sameText(m, t) || sameText(m, w) ? t : sameText(t, w) ? m : m ?? t;
+    if (both && !OWN(k) && ![[m, t], [m, w], [t, w]].some(x => sameText(...x))) try { v = JSON.stringify(both(read(w ?? null) ?? undefined, read(m), read(t))); } catch (e) {}   // something unreadable, so this device's stands
+    if (v !== undefined) o[k] = v;
+  }
+  // Two devices can both see the same win. It counts once
+  const wins = 'ft-gomoku-wins', n = x => Number(x[wins]) || 0;
+  if (n(mine) || n(theirs)) {
+    const twice = Object.keys(mine).filter(k => k.startsWith('ft-won-') && theirs[k] !== undefined && was[k] === undefined).length;
+    o[wins] = String(was['ft-me'] ? Math.max(n(mine), n(theirs), n(mine) + n(theirs) - n(was) - twice) : Math.max(n(mine), n(theirs)));
+  }
+  o['ft-people'] = JSON.stringify(folkIn(was, mine, theirs, goneIn(o)));
+  // An invite that's been taken up is a person now
+  if (o['ft-invites']) { const folk = read(o['ft-people']); o['ft-invites'] = JSON.stringify((read(o['ft-invites']) || []).filter(i => !i.room || !folk.some(p => p.room === i.room))); }
+  return o;
+}
+// What this device would save. Things that belong to a device stay as they were in the saved copy, so they never pass back and forth
+function mineNow(was) {
+  const o = listOf(read(keepPack()));
+  for (const k in was) if (OWN(k)) o[k] = was[k];
+  const folk = folkOf(o), gone = goneIn(o), missing = folkOf(was).filter(p => !gone.has(p.room) && !folk.some(q => q.room === p.room));
+  if (missing.length) o['ft-people'] = JSON.stringify([...folk, ...missing]);
+  return o;
+}
+const alike = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k => sameText(a[k], b[k]));
+// Something changed on another device. It goes straight in, without a reload, so nothing you're doing is interrupted
+function takeIn(o, had) {
+  const folk = read(o['ft-people'] || '[]') || [], open = crowd(), asked = read(o['ft-invites'] || '[]') || [], rooms = new Set(open.map(p => p.room));
+  const here = !!roomKey && (people.some(p => p.room === roomKey) || invites.some(i => i.room === roomKey)), off = people.filter(p => !p.open && !folk.some(q => q.room === p.room)), dropped = invites.filter(i => i.code && !asked.some(x => x.code === i.code) && !folk.some(p => p.room === i.room));
+  const fresh = folk.some(q => !people.some(p => p.room === q.room)), crowdOnly = k => Object.fromEntries(Object.entries(load(k) || {}).filter(([r]) => rooms.has(r)));
+  for (const k of new Set([...Object.keys(had), ...Object.keys(o)])) {
+    if (OWN(k) || sameText(o[k], had[k]) || /^ft-(people|invites|given)$/.test(k)) continue;
+    if (o[k] === undefined) { store.del(k); continue; }
+    store.set(k, k === 'ft-host' ? JSON.stringify({ ...read(o[k]), after: (read(o[k]).code === (hosting() || {}).code && hosting().after) || 0 }) : k === 'ft-weeks' ? JSON.stringify({ ...crowdOnly(k), ...read(o[k]) }) : o[k]);
+  }
+  people = [...folk.map(q => { const p = people.find(x => x.room === q.room); if (!p) return q; for (const k of Object.keys(p)) if (!(k in q)) delete p[k]; return Object.assign(p, q); }), ...open];
+  invites = asked;
+  { const all = { ...crowdOnly('ft-given'), ...read(o['ft-given'] || '{}') }; for (const k of Object.keys(given)) if (!(k in all)) delete given[k]; Object.assign(given, all); }
+  earned = load('ft-unlocked') || earned; const hue = paint(Number(store.get('ft-colour') || 0)) || 0;
+  if (hue !== myColour) { myColour = hue; tint(); }
+  if (lamp && myName() && lamp.name !== store.get('ft-name')) { lamp.name = myName(); store.set('ft-lamp', JSON.stringify(lamp)); }
+  useNotes(open);
+  save();
+  // The same tidying up as removing them here, so nothing from them shows as a notification
+  for (const p of off) { online.delete(p.room); goes.delete(p.room); store.del('ft-board-' + p.room); box('blocked', 'readwrite', s => s.put(1, p.room)).catch(() => {}); }
+  for (const i of dropped) box('joins', 'readwrite', s => s.put({ code: i.code }, i.code)).catch(() => {});
+  if (roomKey) { person = people.find(p => p.room === roomKey) || null; if (here && !person && !invites.some(i => i.room === roomKey)) { store.del('ft-room'); store.set('ft-left', '1'); location.href = location.pathname; return; } }
+  if (!$('me').hidden && document.activeElement !== $('me-name')) { $('me-name').value = myName(); drawMe(); }
+  $('go-gift').hidden = isPaid();
+  showReach(); showHome();
+  if (fresh || !sameText(o['ft-host'], had['ft-host'])) { syncCards(); if (hosting()) collectOpen(); }
+}
+// Seven open twice in one browser, or a page brought back by the Back button. What's stored is right, so what this page remembers catches up
+function reread() {
+  people = load('ft-people') || []; invites = load('ft-invites') || []; earned = load('ft-unlocked') || earned;
+  const all = load('ft-given') || {}; for (const k of Object.keys(given)) if (!(k in all)) delete given[k]; Object.assign(given, all);
+  if (roomKey) person = people.find(p => p.room === roomKey) || person;
+  myColour = paint(Number(store.get('ft-colour') || 0)) || 0; tint(); showHome();
+}
+addEventListener('storage', e => { if (/^ft-(people|invites|given|unlocked|colour)$/.test(e.key || '')) reread(); });
+addEventListener('pageshow', e => { if (e.persisted) reread(); });
+/* Keeps this device in step: a moment after anything changes, whenever another device says it's saved something, and now and then in case
+   that didn't get here. Resolves to 'kept' once this device and the saved copy agree, 'moved' if it's been signed out, or '' */
+let keepLooked = 0;
 async function keepUp(now, fresh) {
-  const k = keeping();
-  if (!k.token || keepBusy || (!now && Date.now() < keepAt)) return '';
-  const v = keepPack();
-  if (v === keptUp && !now) return 'kept';
+  if (!keeping().token || keepBusy || !now && Date.now() < keepAt) return '';
+  let base = load('ft-keep-base') || {}, was = listOf(read(base.v || '')), mine = mineNow(was);
+  if (!now && !keeping().replace && Date.now() - keepLooked < 45000 && alike(mine, was)) return 'kept';
   keepBusy = true; keepAt = Date.now() + 6e4;   // if it doesn't get there, try again in a minute
-  const a = await gifting('/keep/save', { token: k.token, v, ...(fresh ? { fresh: true } : {}) });
-  keepBusy = false;
-  if ((load('ft-keep') || {}).token !== k.token) return '';
-  if (a.state === 'kept') { keptUp = v; keepAt = Date.now() + 1e4; if (a.token) store.set('ft-keep', JSON.stringify({ ...k, token: a.token })); }
-  if (a.state === 'moved') { store.set('ft-keep', JSON.stringify({ moved: true })); if (!$('me').hidden) drawMe(); }
-  return a.state || '';
+  const agree = (rev, v) => { store.set('ft-keep-base', JSON.stringify({ rev, v })); keptUp = v; };
+  let done = '';
+  try {
+    for (let i = 0; i < 6 && !done; i++) {
+      const k = keeping(), send = fresh || k.replace || !base.v || !alike(mine, was), v = packText(mine);
+      const a = await gifting('/keep/sync', { token: k.token, rev: base.rev || '', device, ...(send ? { v } : {}), ...(fresh ? { fresh: true } : {}), ...(k.replace ? { replace: true } : {}) });
+      if (keeping().token !== k.token) return '';
+      if (a.state === 'kept') { agree(a.rev, v); const { replace, ...rest } = k; if (a.token || replace) store.set('ft-keep', JSON.stringify({ ...rest, ...(a.token ? { token: a.token } : {}) })); done = 'kept'; }
+      else if (a.state === 'same') { keptUp = base.v; done = 'kept'; }
+      else if (a.state === 'behind') {
+        const theirs = listOf(read(a.saved || ''));
+        if (theirs['ft-me'] && theirs['ft-me'] !== me) { done = 'moved'; break; }   // someone else's Seven now
+        if (a.saved) { mine = mineNow(was); const o = blend(was, mine, theirs), v = a.saved; if (!alike(o, mine)) takeIn(o, mine); agree(a.rev, v); }
+        else store.del('ft-keep-base');
+        base = load('ft-keep-base') || {}; was = listOf(read(base.v || '')); mine = mineNow(was);
+        if (a.saved && !fresh && alike(mine, was)) done = 'kept';
+      } else done = a.state === 'moved' ? 'moved' : 'no';
+    }
+  } finally { keepBusy = false; }
+  if (done === 'kept') { keepLooked = Date.now(); keepAt = Date.now() + 4000; }
+  if (done === 'moved') { store.set('ft-keep', JSON.stringify({ moved: true })); if (!$('me').hidden) drawMe(); }
+  return done === 'no' ? '' : done;
 }
 // Going to your email can close the app on some phones, so the code screen comes back if it does. The email is only held for those ten minutes
 function askWaiting() {
@@ -3359,7 +3522,6 @@ function askCode(email, about, pay) {
   $('ask-no').onclick = () => { store.del('ft-keep-wait'); $('ask').hidden = true; };
   $('ask-alt').textContent = tr('Send a new code'); $('ask-alt').hidden = false; $('ask-alt').onclick = () => { askEmail(about, pay); $('ask-name').value = email; };
 }
-const listOf = pack => { const o = {}; for (const [k, v] of pack) if (/^ft-[\w-]+$/.test(k) && typeof v === 'string') o[k] = v; return o; };
 const namesIn = o => (read(o['ft-people'] || '[]') || []).map(p => p.name || tr('Someone'));
 const spoken = l => l.length ? listed(l) : tr('nobody yet');
 // Whichever one is kept, nothing bought or earned is lost from the other
@@ -3370,25 +3532,14 @@ function keepBest(a, b) {
   const owed = Math.max(Number(a['ft-gift-owed']) || 0, Number(b['ft-gift-owed']) || 0); if (owed) o['ft-gift-owed'] = String(owed);
   return o;
 }
-// The same person on two devices may have added someone on each, so both lists count, except anyone they've removed since
-function mergeSame(a, b) {
-  const o = keepBest(a, b), all = (k, key) => { const seen = new Set(); return [a, b].flatMap(x => read(x[k] || '[]') || []).filter(x => x && !seen.has(x[key]) && seen.add(x[key])); };
-  const gone = new Set([a, b].flatMap(x => read(x['ft-gone'] || '[]') || []));
-  const folk = all('ft-people', 'room').filter(p => !gone.has(p.room)).slice(0, PLACES);
-  o['ft-people'] = JSON.stringify(folk);
-  o['ft-invites'] = JSON.stringify(all('ft-invites', 'code').filter(i => !folk.some(p => p.room === i.room)).slice(0, PLACES - folk.length));
-  if (!o['ft-host'] && b['ft-host']) o['ft-host'] = b['ft-host'];
-  o['ft-given'] = JSON.stringify({ ...read(b['ft-given'] || '{}'), ...read(a['ft-given'] || '{}') });
-  for (const k of ['ft-invited', 'ft-gone']) { const l = [...new Set([a, b].flatMap(x => read(x[k] || '[]') || []))]; if (l.length) o[k] = JSON.stringify(l.slice(-30)); }
-  return o;
-}
 function gotIn(a, email, pay) {
   const saved = a.saved && read(a.saved), theirs = saved && listOf(saved), mine = listOf(read(keepPack()));
+  const agreed = a.saved ? JSON.stringify({ rev: a.rev, v: a.saved }) : '';
   const keep = JSON.stringify({ token: a.token, email }), has = people.length || invites.length || isPaid() || !!hosting();
   const stay = async () => {
     $('ask-yes').disabled = true;
     if (theirs) { const o = keepBest(mine, theirs); for (const k of ['ft-paid', 'ft-gifts', 'ft-gifts-sent', 'ft-unlocked', 'ft-gift-owed']) if (o[k]) store.set(k, o[k]); earned = load('ft-unlocked') || earned; }
-    store.set('ft-keep', keep);
+    store.set('ft-keep', theirs ? JSON.stringify({ ...JSON.parse(keep), replace: true }) : keep); store.del('ft-keep-base');   // replace: this one takes over the saved copy, and signs out whoever had the other
     const done = await keepUp(true) === 'kept';
     drawMe(); showHome();
     if (pay) return goPay(pay);
@@ -3399,18 +3550,18 @@ function gotIn(a, email, pay) {
     try {
       for (const k of Object.keys(localStorage)) if (k.startsWith('ft-') && !/^ft-(lamp|visit|install|was-installed|tried|lang|outshine-seen3|pay-try)/.test(k)) localStorage.removeItem(k);
       for (const k in o) localStorage.setItem(k, o[k]);
-      localStorage.setItem('ft-keep', keep); localStorage.setItem('ft-carried', '1'); sessionStorage.setItem('ft-back', '1');
+      localStorage.setItem('ft-keep', keep); localStorage.setItem('ft-keep-base', agreed); localStorage.setItem('ft-carried', '1'); sessionStorage.setItem('ft-back', '1');
       if (pay) sessionStorage.setItem('ft-pay-next', pay);
       if (!lamp) localStorage.setItem('ft-brought', '1');
     } catch (e) {}
     store.set = store.del = () => {};   // what's open now belongs to the old one, so it mustn't write over this
     location.replace(location.pathname);
   };
-  if (!theirs && !has && !pay && $('me').hidden) { gifting('/keep/save', { token: a.token, v: keepPack() }); store.set('ft-keep', keep); drawMe(); showHome(); return ask(tr('Nothing saved there yet'), tr('There’s no Seven saved with that email. If you used another one, try that. If you’re new, this email will keep your Seven safe from now on.'), tr('Done'), false, null); }
+  if (!theirs && !has && !pay && $('me').hidden) { store.set('ft-keep', keep); store.del('ft-keep-base'); keepUp(true); drawMe(); showHome(); return ask(tr('Nothing saved there yet'), tr('There’s no Seven saved with that email. If you used another one, try that. If you’re new, this email will keep your Seven safe from now on.'), tr('Done'), false, null); }
   if (!theirs) return stay();
   if (!has) return bring(keepBest(theirs, mine));
-  // The same person: whichever device has been looking after it is newer, and nobody added on the other is lost
-  if (theirs['ft-me'] === me) return bring(keeping().moved ? mergeSame(theirs, mine) : mergeSame(mine, theirs));
+  // The same person, so the two are blended and nobody added on either is lost. With nothing to say what changed since they last agreed, the saved one is newer
+  if (theirs['ft-me'] === me) { const was = listOf(read((load('ft-keep-base') || {}).v || '')); return bring(was['ft-me'] === me ? blend(was, mine, theirs) : blend({}, theirs, mine)); }
   const here = namesIn(mine), there = namesIn(theirs);
   ask(tr('Which one would you like?'), tr`Your saved Seven has ${spoken(there)}. This device has ${spoken(here)}.\n\nYou can only keep one, and the other goes for good. Anything you’ve bought or earned stays either way.` + (hosting() ? '\n\n' + tr('Your open link is on this device.') : theirs['ft-host'] ? '\n\n' + tr('Your open link is with your saved Seven.') : ''), tr('Use my saved Seven'), false, () => bring(keepBest(theirs, mine)));
   $('ask-alt').textContent = tr('Keep the one on this device'); $('ask-alt').hidden = false; $('ask-alt').onclick = stay; $('ask-no').textContent = tr('Not now');
@@ -3418,17 +3569,17 @@ function gotIn(a, email, pay) {
 function openKeep() {
   const k = keeping();
   if (k.moved) {
-    ask(tr('Not being saved here'), tr('You signed in on another device after this one. Sign in again to save from this one instead.'), tr('Sign in here'), false, () => askEmail(tr('Sign in here')));
+    ask(tr('Not being saved here'), tr('This device isn’t signed in to your saved Seven any more. Sign in again and it’ll keep up with your other devices.'), tr('Sign in here'), false, () => askEmail(tr('Sign in here')));
     $('ask-alt').textContent = tr('Sign out on this device'); $('ask-alt').hidden = false; $('ask-alt').onclick = () => ask(tr('Sign out on this device?'), tr('Your people, games and colours leave this device. Anything you’ve added here since signing in elsewhere goes with them.'), tr('Sign out'), false, () => { $('ask-yes').disabled = true; clearOut(); });
     return;
   }
   if (!k.token) return askEmail();
-  ask(tr('Your Seven is safe'), tr`It’s saved with ${k.email}. To use it on another device, open Seven there and tap “I already have Seven”.`, tr('Done'), false, () => { $('ask').hidden = true; });
+  ask(tr('Your Seven is safe'), tr`It’s saved with ${k.email}. To use it on another device, open Seven there and tap “I already have Seven”. They’ll keep each other up to date.`, tr('Done'), false, () => { $('ask').hidden = true; });
   $('ask-no').textContent = tr('Delete my saved copy'); $('ask-no').onclick = dropKeep;
   $('ask-alt').textContent = tr('Sign out on this device'); $('ask-alt').hidden = false; $('ask-alt').onclick = signOut;
 }
 async function clearOut() {
-  if (lamp) try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); lamp = null; if (sub) await sub.unsubscribe(); await syncCards(); } catch (e) {}
+  if (lamp) try { const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription(); quitting = mark(lamp.sub); lamp = null; if (sub) await sub.unsubscribe(); await syncCards(); } catch (e) {}
   try { for (const x of Object.keys(localStorage)) if (x.startsWith('ft-') && !/^ft-(visit|install|was-installed|tried|lang|pay-try)/.test(x)) localStorage.removeItem(x); } catch (e) {}
   store.set = store.del = () => {}; location.replace(location.pathname);
 }
@@ -3436,29 +3587,30 @@ function signOut() {
   ask(tr('Sign out on this device?'), tr('Your people, games and colours leave this device. They stay saved, and your email brings them back.'), tr('Sign out'), false, async () => {
     $('ask-yes').disabled = true; $('ask-text').textContent = tr('Saving first…');
     while (keepBusy) await new Promise(f => setTimeout(f, 200));
-    const k = keeping(), state = k.token ? await keepUp(true) : 'moved';
-    if (state === 'moved') { drawMe(); return ask(tr('Not signed out'), tr('Your Seven has been opened on another device since, so this one couldn’t be saved. Sign in here again first.'), tr('Close'), false, null); }
+    const state = keeping().token ? await keepUp(true) : 'moved';
+    if (state === 'moved') { drawMe(); return ask(tr('Not signed out'), tr('This device isn’t signed in to your saved Seven any more, so it couldn’t be saved. Sign in here again first.'), tr('Close'), false, null); }
     if (state !== 'kept') { $('ask-yes').disabled = false; $('ask-text').textContent = tr('It couldn’t be saved, so you’re still signed in. Try again in a moment.'); return; }
-    await gifting('/keep/out', { token: k.token });
+    await gifting('/keep/out', { token: keeping().token });
     await clearOut();
   });
 }
 function dropKeep() {
-  ask(tr('Delete your saved copy?'), tr('Seven carries on as it is on this device, but you won’t be able to bring it back if you lose it.'), tr('Delete it'), false, async () => {
+  ask(tr('Delete your saved copy?'), tr('Seven carries on as it is on your devices, but they’ll stop keeping each other up to date, and you won’t be able to bring it back if you lose it.'), tr('Delete it'), false, async () => {
     $('ask-yes').disabled = true;
-    const a = await gifting('/keep/forget', { token: keeping().token });
+    const a = await gifting('/keep/forget', { token: keeping().token, device });
     if (a.trouble) { $('ask-yes').disabled = false; $('ask-text').textContent = tr('That didn’t work. Try again in a moment.'); return; }
-    if (a.state === 'gone') store.del('ft-keep'); else store.set('ft-keep', JSON.stringify({ moved: true }));
+    store.del('ft-keep-base'); if (a.state === 'gone') store.del('ft-keep'); else store.set('ft-keep', JSON.stringify({ moved: true }));
     drawMe();
-    ask(a.state === 'gone' ? tr('Your saved copy is gone') : tr('It’s still saved'), a.state === 'gone' ? tr('Nothing is kept with your email any more.') : tr('Your other device looks after it now. Delete it from there.'), tr('Done'), false, null);
+    ask(a.state === 'gone' ? tr('Your saved copy is gone') : tr('It’s still saved'), a.state === 'gone' ? tr('Nothing is kept with your email any more.') : tr('This device isn’t signed in to it any more. Sign in here again, then delete it.'), tr('Done'), false, null);
   });
   $('ask-no').textContent = tr('Keep it');
 }
 $('me-keep').onclick = openKeep; $('go-keep').onclick = () => askEmail(tr('Welcome back'));
 if (KEEP_ON) {
-  let own = false; try { own = !!sessionStorage.getItem('ft-carried'); } catch (e) {}   // just arrived from Safari, so take over from it
-  setTimeout(() => { keepUp(true, own); setInterval(() => { if (!document.hidden) keepUp(); }, 5000); }, 3000);
-  document.addEventListener('visibilitychange', () => { if (document.hidden && keeping().token && keepPack() !== keptUp) keepUp(true); });
+  let own = false; try { own = !!sessionStorage.getItem('ft-carried'); } catch (e) {}   // just arrived from Safari, so sign in separately from it
+  setTimeout(() => { keepUp(true, own); setInterval(() => { if (!document.hidden) keepUp(); }, 2500); }, 1200);
+  // On the way out it saves anything new, and on the way back it catches up
+  document.addEventListener('visibilitychange', () => { if (!keeping().token) return; if (document.hidden) { keepAt = 0; keepUp(); } else keepUp(true); });
 }
 drawKeep();
 
@@ -3537,6 +3689,7 @@ function lookOut() {
   s.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.type === 'dance') return onAsked(m);
+    if (m.type === 'keep') { if (m.rev !== (load('ft-keep-base') || {}).rev) { keepLooked = 0; const go = () => keepBusy ? setTimeout(go, 300) : keepUp(true); setTimeout(go, 150); } return; }   // you've changed something on another device
     if (m.type !== 'here') return;
     online.clear(); for (const k of m.rooms) online.add(k);
     // Pick up a new name or colour
@@ -3731,17 +3884,20 @@ const returning = (() => { try { const n = Number(store.get('ft-visits')) || 0; 
 // Keep the waiting copy up to date while you're in Safari (see the top of the page). Notifications belong to one app, so they stay behind
 let carriedUp = '', carryAt = 0;
 function carryPack(withKeep = true) {
-  const all = Object.keys(localStorage).filter(k => k.startsWith('ft-') && !/^ft-(carr|lamp|visit|install|was-installed|tried|board-|nudge|keep-|pay-)/.test(k) && (withKeep || !/^ft-(keep|brought)$/.test(k))).sort().map(k => [k, store.get(k)]);
+  const old = Date.now() - 21 * 864e5, all = Object.keys(localStorage).filter(k => k.startsWith('ft-') && !/^ft-(carr|lamp|visit|install|was-installed|tried|board-|keep-|pay-)/.test(k) && (withKeep || !/^ft-(keep|brought)$/.test(k))
+    && !(k.startsWith('ft-won-') && Number(k.slice(7)) < old)).sort().map(k => [k, store.get(k)]);   // a win only needs remembering while its board could still come up again
   const h = hosting(), rooms = new Set(crowd().map(p => p.room));
   if (h) for (let i = all.length - 1; i >= 0; i--) {
-    const [k] = all[i], at = /^ft-(?:tally|ended)-(.+)$/.exec(k);
-    if (at && rooms.has(at[1]) || k === 'ft-crowd-at') all.splice(i, 1);
+    const [k] = all[i], at = /^ft-(?:tally|ended|nudge)-(.+)$/.exec(k);
+    if (at && rooms.has(at[1]) || /^ft-crowd-(at|seen|called)$/.test(k)) all.splice(i, 1);
     else if (k === 'ft-host') all[i] = [k, JSON.stringify({ ...h, after: 0 })];
     else if (k === 'ft-people') all[i] = [k, JSON.stringify(people.filter(p => !p.open))];
     else if (k === 'ft-given' || k === 'ft-weeks') all[i] = [k, JSON.stringify(Object.fromEntries(Object.entries(load(k) || {}).filter(([r]) => !rooms.has(r))))];
   }
+  if (h) all.push(...Object.entries(crowdNotes()).map(([k, v]) => [k, JSON.stringify(v)]));
+  // The way to an iPhone's home screen is narrower than a saved copy, which has room for a host's hundreds
   const most = JSON.stringify(all);
-  return most.length < 20000 ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gift-owed|colour|picked|given|week|weeks|gomoku-wins|unlocked|invited|praise|found|outshine-seen3|keep|brought|gone|host|launch)$/.test(k)));
+  return most.length < (withKeep ? 20000 : 48000) ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gifts-sent|gift-owed|colour|picked|given|week|weeks|today|gomoku-wins|unlocked|invited|praise|found|outshine-seen3|keep|brought|gone|host|launch)$/.test(k)));
 }
 async function carryUp() {
   if (!carries || Date.now() < carryAt || !carryCode()) return;
@@ -3795,6 +3951,8 @@ function connect() {
         if (agMode) sendGame({ act: 'is' + agMode }); else agSettle();
         if (asking) { const yes = asking.yes; asking = null; if (yes) { countUse('dance'); agGo('dance', true); } }   // they said yes, so off you go
       }
+      // They were here already and still are, so one of them has swapped devices. Whatever their fingers were doing on the old one is over, and the new one needs to know if you're dancing
+      else if (together && was) { dropRemote(); if (agMode) sendGame({ act: 'is' + agMode }); }
       if (together) { if (!hello && !(boardOn() && ag.phase === 'done')) say(person && nameOf(person) ? tr`There you are, ${nameOf(person)}` : tr('There you are'), 3); s.send(JSON.stringify({ type: 'hello', who: me, colour: myColour })); }
       else {
         const fresh = params.has('new');
@@ -3816,7 +3974,7 @@ function connect() {
     if (together) apartAt = Date.now();
     dropRemote(); together = false; here = ''; showReach();
     // You've opened this board on another device. That one has it now, and this one takes it back when you touch it
-    if (e.code === 4001) { say(tr('You’re playing on your other device. Tap to play here')); addEventListener('pointerdown', () => { if (s === ws) { say(''); connect(); } }, { once: true }); return; }
+    if (e.code === 4001) { say(tr('You’re playing on your other device. Tap to play here')); addEventListener('pointerdown', () => { if (s === ws) { say(''); connect(); catchUp(); } }, { once: true }); return; }
     if (document.hidden) return;
     clearTimeout(again); again = setTimeout(connect, full ? 5000 : retry);
     retry = Math.min(retry * 1.6, 8000);
@@ -3828,8 +3986,10 @@ document.addEventListener('visibilitychange', () => {
   if (!room || agHome) { if (!document.hidden) collect(); return; }
   clearTimeout(again);
   if (document.hidden) { const s = ws; ws = null; if (s) s.close(); dropRemote(); together = false; here = ''; showReach(); }
-  else { collect(); if (!ws) { retry = 1000; connect(); } }
+  else { collect(); if (!ws) { retry = 1000; connect(); catchUp(); } }
 });
+// The board may have moved on while you were away, or been played on your other device
+function catchUp() { if (GAMES_ON && ag && !drawing && !playing && !lesson) loadAg(); }
 function dropRemote() { for (const k of [...comets.keys()]) if (k[0] === 'R') release(k); }
 // Your fingers reach them only outside a game. While you're playing, your drawing stays hidden until you submit
 function sendLive(type, id, x, y) { if (together && agPlaying) return; send(type, id, x, y); }
