@@ -160,12 +160,11 @@
   #expert.sym { left: calc(16px + env(safe-area-inset-left)); bottom: calc(37px + env(safe-area-inset-bottom)); transform: none; width: 36px !important; height: 36px; line-height: 0; }
   #expert::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; }   /* smaller to look at, but no harder to tap */
   #expert svg { width: 18px; height: 18px; vertical-align: middle; } #expert .up { color: #e47b12; } #expert .down, #expert.on .up { display: none; } #expert.on .down { display: inline; }
-  .player.crowned span::before { content: ''; display: inline-block; width: 1em; height: .85em; margin-right: .3em; vertical-align: -.05em; background: no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 3 20 18' fill='%23e47b12' stroke='%23e47b12' stroke-width='1.4' stroke-linejoin='round'%3E%3Cpath d='M4.6 16.2 3.2 7.6 8 11l4-6.6L16 11l4.8-3.4-1.4 8.6zM5 19.4h14'/%3E%3C/svg%3E"); }
   #share-result svg { width: 22px; height: 22px; vertical-align: middle; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
   /* On a computer there's room beside the board: whose go it is on the left, the score on the right, and nothing squeezed in above it.
-     --edge is where the board starts and --mid is its middle row, both set by placeBeside */
+     --edge is where the board starts and --mid is its middle row, both set by placeBeside. See .over for how it ends */
   body.beside #trail-note { top: calc(var(--mid) - 50px); font-size: 34px; line-height: 1.2; }
   body.beside #trail-note > * { position: absolute; top: 0; box-sizing: border-box; width: calc(var(--edge) - 48px); max-width: 370px; text-wrap: balance; }
   body.beside #trail-note .words { right: calc(100% - var(--edge) + 48px); padding-left: 24px; text-align: right; }
@@ -181,6 +180,14 @@
   body.beside #label.low.on ~ #trail-note { opacity: .85; } body.beside #label.low.on ~ #trail-note .words { opacity: 0; }
   body.beside #trail-note .words { transition: opacity .25s; }
   body.beside #trail-note.over { animation: none; } body.beside #trail-note.over .words { animation: ending .9s ease-out; transform-origin: 100% 0; }
+  /* When it's over the result joins the score, bigger, in one block level with the middle of the board */
+  body.beside #trail-note.over { top: var(--mid); --big: clamp(30px, calc(var(--edge) * .115), 76px); }
+  body.beside #trail-note.over .tally { max-width: 620px; transform: translateY(-50%); }
+  body.beside #trail-note.over .words { padding: 0; margin-bottom: .4em; font-size: var(--big); line-height: 1.08; text-align: left; transform-origin: 0 50%; overflow-wrap: anywhere; }
+  body.beside #trail-note.over .players { font-size: calc(var(--big) * .5); } body.beside #trail-note.over .player b { font-size: var(--big); line-height: 1.1; }
+  body.beside #trail-note.over .player i { width: calc(var(--big) * .56); height: calc(var(--big) * .56); align-self: center; margin-top: 0; }
+  body.beside #trail-note.over .days { margin-top: 14px; font-size: 18px; }
+  body.beside #label.low.on ~ #trail-note.over, body.beside #label.low.on ~ #trail-note.over .words { opacity: 1; }
   @media (prefers-reduced-motion: reduce) { body.beside #trail-note.over .words { animation: none; } }
   [hidden] { display: none !important; }
   #label { position: fixed; top: calc(47px + env(safe-area-inset-top)); left: 24px; right: 24px; text-align: center; z-index: 2;
@@ -192,6 +199,12 @@
   .corner { position: fixed; top: calc(10px + env(safe-area-inset-top)); z-index: 2; background: none; border: 0; color: var(--soft);
     padding: 12px; font: inherit; font-size: 14px; transition: opacity .6s; }
   #fs { right: 8px; } #leave { left: 8px; }
+  /* A big screen is further away, so what's in the corners is bigger and brighter. The same screens as roomBeside */
+  @media (min-width: 1000px) and (min-height: 501px) and (min-aspect-ratio: 5/4) {
+    #fs, #leave { font-size: 18px; color: var(--cream); } #fs { right: 12px; } #leave { left: 12px; }
+    #help.sym, #retire.sym { top: calc(66px + env(safe-area-inset-top)); width: 38px !important; height: 38px; line-height: 38px; font-size: 19px; opacity: .9; }
+    #help.sym { right: 22px; } #retire.sym { right: 72px; }
+  }
   /* A small light that breathes at the same pace as someone who's here now, with a tiny comet wandering round it like theirs (drawn by homeFingers) */
   #bot { right: 10px; width: 56px; height: 56px; padding: 0; }
   #bot::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: radial-gradient(circle, rgba(255,196,96,.5) 0, rgba(228,123,18,.32) 28%, rgba(150,58,10,.16) 50%, rgba(57,44,35,0) 71%); animation: breathe 2.4s ease-in-out infinite; }
@@ -1843,8 +1856,8 @@ function agGeom() {
   const at = (cell, top, areaH) => ({ x0: 0, y0: 0, x1: AG_N - 1, y1: AG_N - 1, cell, left: (w - AG_N * cell) / 2, top: top + (areaH - AG_N * cell) / 2 });
   const g = at(cell, top, areaH);
   if (lesson) return g;
-  // With the words beside it, the board can have nearly the full height
-  if (roomBeside()) return at(Math.min(92, (h - 168) / AG_N, (w - 540) / AG_N), 56, h - 168);
+  // With the words beside it, the board can have nearly the full height, and it grows with the screen
+  if (roomBeside()) return at(Math.min(Math.max(92, h * 0.11), (h - 168) / AG_N, (w - 540) / AG_N), 56, h - 168);
   // Short screens: start below the words, and stop above the tick
   const from = (h <= 600 ? 118 : h <= 700 ? 174 : 220) + inset;
   if (g.top >= from && g.top + AG_N * cell <= h - 112) return g;
@@ -2058,6 +2071,26 @@ function agSpark(from, to, f, cell, colour) {
     if (!i) stamp(CREAM, x, y, cell * 0.2, 1);
   }
 }
+// How a board ends: once the last light has settled, the winner's lights flare one after another, out from the middle, and keep
+// a wider glow afterwards. With less motion asked for there's only the glow
+let agEnd = null;       // { began, at }: the board that's over, and when its flare starts
+function agFlare(cell) {
+  if (lesson || !ag || ag.phase !== 'done' || !ag.winner) { agEnd = null; return; }
+  if (!boardOn()) return;
+  if (!agEnd || agEnd.began !== ag.began) agEnd = { began: ag.began, at: Math.max(T, ...[...agSeen.values()].map(o => o.at)) + 0.6 };
+  const still = calmly();
+  for (const [k, o] of agSeen) {
+    if (o.who !== ag.winner) continue;
+    const [x, y] = k.split(',').map(Number), age = T - agEnd.at - 0.16 * Math.hypot(x - AG_MID, y - AG_MID), ramp = RAMPS[o.colour];
+    if (age <= 0) continue;
+    stamp(rampAt(ramp, 0.5), o.c.x, o.c.y, cell * 1.25, 0.2 * Math.min(1, age / 0.6));
+    if (still || age > 1.3) continue;
+    const f = Math.min(1, age / 0.14) * (1 - smooth(0.14, 1.3, age)), out = 1 - (1 - age / 1.3) ** 2;
+    stamp(rampAt(ramp, 0.3), o.c.x, o.c.y, cell * (0.85 + 0.35 * f), 0.6 * f);
+    stamp(CREAM, o.c.x, o.c.y, cell * 0.42, 0.45 * f);
+    stamp(rampAt(ramp, 0.15), o.c.x, o.c.y, cell * (0.42 + 0.33 * out), 0.55 * f, HALO);
+  }
+}
 // A sparse, slowly twinkling sky behind the board
 function agSky() {
   for (let i = 0; i < 48; i++) {
@@ -2121,8 +2154,9 @@ function drawAg() {
       agDrawStone(c, g.cell * (0.4 + 0.6 * grow) * swell * (laid ? 1 + 0.06 * Math.sin(T * 3.2) : 1), colour, mine, now.ring, (ag.bright || []).includes(k));
     }
     (ag.bright || []).forEach((k, i) => { const [x, y] = k.split(',').map(Number); agDrawBright(agCentre(g, x, y), g.cell, i, agSeen.has(k)); });
+    agFlare(g.cell);
     // A clock above the board: seven segments, one per day, going dark as each day passes
-    if (lesson || bot) { fadeMul = 1; return; }
+    if (lesson || bot || ag.phase === 'done' && wordsBeside()) { fadeMul = 1; return; }
     const beside = wordsBeside(), r = beside ? 20 : 17, cx = beside ? g.left - 48 - r : w / 2, cy = beside ? g.top + g.cell * AG_N / 2 - 88 : agClockY();
     const remaining = Math.min(7, Math.max(0, (ag.began + AG_MS - Date.now()) / 864e5));
     for (let d = 0; d < 7; d++) {
@@ -2199,10 +2233,10 @@ function agPrompt() {
   const beside = wordsBeside();
   // Both players, each beside their own light. Whoever's go it is glows, and at the end it's whoever won
   const players = setUp ? null : [{ name: tr('You'), n: p.mine, on: ag.phase === 'done' ? ag.winner === me : mine, ramp: RAMPS[agColour()] },
-    { name: who, n: p.theirs, on: ag.phase === 'done' ? ag.winner !== me : !mine, ramp: RAMPS[agTheirs((ag.stones.find(s => s.who !== me) || {}).c)], crown: ag.phase === 'done' ? ag.expert : expertOn() }];
+    { name: who, n: p.theirs, on: ag.phase === 'done' ? ag.winner !== me : !mine, ramp: RAMPS[agTheirs((ag.stones.find(s => s.who !== me) || {}).c)] }];
   const next = goLine || (yourGo ? tr('Happy with that?') : '');
   el.classList.toggle('mine', yourGo && !setUp); el.classList.toggle('over', ag.phase === 'done');
-  if (beside) return agWords(el, small, setUp ? lines : ag.phase === 'done' ? endLines('') : [next, agLastEnd], players, [ag.phase === 'done' ? '' : time, games]);
+  if (beside) return agWords(el, small, setUp ? lines : ag.phase === 'done' ? [] : [next, agLastEnd], players, ag.phase === 'done' ? endLines(games) : [time, games]);
   if (setUp) return agWords(el, small, lines);
   if (ag.phase === 'done') return agWords(el, small, [], players, endLines(games));
   // Above the board there may only be room for one line and the players. How the last one ended gives way once you've begun
@@ -2213,15 +2247,16 @@ function agPrompt() {
 // Whose go it is and what's left to do, then the two players. On a computer the players get their own column on the other side of the board
 function agWords(el, head, lines, players, under = []) {
   const add = (to, cls, words) => { const d = document.createElement('div'); d.className = cls; d.textContent = words; to.append(d); return d; };
-  const beside = wordsBeside(), next = document.createElement('div'), words = beside ? add(next, 'words', head) : next;
+  const beside = wordsBeside(), over = beside && !!ag && ag.phase === 'done', next = document.createElement('div');
+  const side = over ? add(next, 'tally', '') : null, words = beside ? add(side || next, 'words', head) : next;   // the result sits with the score
   if (!beside) next.textContent = head;
   for (const l of lines.filter(Boolean)) add(words, 'days', l);
   if (players) {
-    const tally = beside ? add(next, 'tally', '') : next, both = add(tally, 'players', '');
+    const tally = side || (beside ? add(next, 'tally', '') : next), both = add(tally, 'players', '');
     both.setAttribute('role', 'img'); both.setAttribute('aria-label', players.map(p => `${p.name}: ${p.n}`).join(', '));   // names before scores, whichever side they're drawn
-    players.forEach(({ name, n, on, ramp, crown }, i) => {
+    players.forEach(({ name, n, on, ramp }, i) => {
       if (i) both.append(' ');   // so a screen reader doesn't run the two scores together
-      const one = add(both, 'player' + (i ? ' theirs' : '') + (on ? ' on' : '') + (crown ? ' crowned' : ''), ''), light = document.createElement('i'), points = document.createElement('b'), called = document.createElement('span');
+      const one = add(both, 'player' + (i ? ' theirs' : '') + (on ? ' on' : ''), ''), light = document.createElement('i'), points = document.createElement('b'), called = document.createElement('span');
       [0, 1, 2].forEach(k => one.style.setProperty('--p' + k, ramp[k].join()));
       points.textContent = n; called.textContent = name;
       one.append(...i && !beside ? [points, ' ', called, light] : beside ? [light, points, ' ', called] : [light, called, ' ', points]);
