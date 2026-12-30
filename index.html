@@ -1233,6 +1233,7 @@ function offerDance() {
 function offerDraw(then) {
   buySeven(tr`Draw for ${shownName()}?`, tr('You’ve had today’s free light drawing, and there’s another tomorrow.'), tr('Wait until tomorrow'), then);
 }
+const danceTaps = () => +store.get('ft-dance-taps') || 0;   // smoke shows people the way to Dance until they've pressed it three times
 function startDance() { if (!canUse('dance')) return offerDance(); if (!together) return askDance(); countUse('dance'); agGo('dance', true); }
 /* If they have Seven open but aren't on your board, Dance asks them to come. The question shows inside Seven, never as a notification.
    It's asked again every few seconds for a minute, so it goes away by itself if you leave, and it isn't your free drawing until they join. */
@@ -2751,7 +2752,7 @@ $('stars').onclick = () => {
 setInterval(() => { if (GAMES_ON && (room || bot) && !solo) agShowAll(); }, 1000);
 $('nudge').onclick = sendNudge;
 $('draw').onclick = drawNow;
-$('dance').onclick = startDance;
+$('dance').onclick = () => { store.set('ft-dance-taps', String(danceTaps() + 1)); startDance(); };
 $('skip').onclick = skipDraw;
 $('send').onclick = sendDraw;
 $('again').onclick = startDraw;
@@ -4281,6 +4282,41 @@ function drawKin() {
    warms their light. For anyone it can't feel yet, it searches part of the way and fades */
 const seekable = [], wisps = [];
 let wispAt = 0, wispLast = -1;
+// Moves one wisp on, swaying less as it gets close, and leaves its smoke behind it
+function drift(q, dt, gone, age, a, b, wide = 11.5) {
+  const want = Math.atan2(q.to.y - q.y, q.to.x - q.x) + Math.sin(q.sway + age * q.turn) * (0.95 - 0.6 * clamp(gone, 0, 1));
+  q.a += Math.atan2(Math.sin(want - q.a), Math.cos(want - q.a)) * (1 - Math.exp(-dt * 2.6));
+  const vx = Math.cos(q.a) * q.speed, vy = Math.sin(q.a) * q.speed, m = Math.min(1, age * 1.6) * dt;
+  q.x += vx * dt; q.y += vy * dt;
+  splat(q.x, q.y, vx * dt * 5, vy * dt * 5, a * m, b * m, wide);
+  return [vx, vy];
+}
+/* The first few times Dance is there to press, wisps in both your colours come down off the board and curl round it */
+const callers = [];
+let callAt = 0, callSide = 0, danceAt = null;
+function drawnToDance(dt) {
+  const b = $('dance');
+  if (b.hidden || asking || b.classList.contains('spent') || danceTaps() >= 3 || !$('ask').hidden || !$('me').hidden || calmly()) { callers.length = 0; danceAt = null; return; }
+  if (!danceAt) { danceAt = T; callAt = T + 0.8; }
+  if (T < quietUntil) { callers.length = 0; callAt = T + 0.8; return; }   // not while you're touching the board
+  const box = b.getBoundingClientRect(), to = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  if (T > callAt && callers.length < 4) {
+    callAt = T + rand(1, 1.6); callSide = 1 - callSide;
+    const a = rand(-1.35, -0.3), far = rand(150, 230), x = to.x + Math.cos(a) * far, y = to.y + Math.sin(a) * far;
+    callers.push({ to, x, y, a: a + Math.PI + rand(-1, 1), far, born: T, side: callSide, sway: rand(0, TAU), turn: rand(1.5, 2.4), speed: rand(75, 100) });
+  }
+  for (let i = callers.length - 1; i >= 0; i--) {
+    const q = callers[i], left = Math.hypot(to.x - q.x, to.y - q.y), age = T - q.born; q.to = to;
+    const [vx, vy] = drift(q, dt, 1 - left / q.far, age, q.side ? 0 : 26, q.side ? 26 : 0, 8.5);
+    if (left < 26 || age > 7) { callers.splice(i, 1); if (left < 26) for (let n = 0; n < 3; n++) ember(q.x, q.y, vx * 0.3 + rand(-20, 20), vy * 0.3 - rand(0, 30), colourFor(q.side)); }
+  }
+  // Two threads circling the stars, so there's always something there to see
+  const k = clamp((T - danceAt - 2) / 1.5, 0, 1) * dt;
+  for (const side of [0, 1]) {
+    const a = T * 1.9 + side * Math.PI, R = 30 + 5 * Math.sin(T * 1.3 + side * 2);
+    splat(to.x + Math.cos(a) * R, to.y + Math.sin(a) * R, -Math.sin(a) * 260 * k, Math.cos(a) * 260 * k, side ? 0 : 7 * k, side ? 7 * k : 0, 8.5);
+  }
+}
 function drawnToThem(dt) {
   if (!seekable.length || !$('ask').hidden || !$('me').hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) { wisps.length = 0; return; }
   if (T > wispAt && wisps.length < 4) {
@@ -4291,11 +4327,7 @@ function drawnToThem(dt) {
   }
   for (let i = wisps.length - 1; i >= 0; i--) {
     const q = wisps[i], left = Math.hypot(q.to.x - q.x, q.to.y - q.y), gone = 1 - left / q.far, age = T - q.born;
-    const want = Math.atan2(q.to.y - q.y, q.to.x - q.x) + Math.sin(q.sway + age * q.turn) * (0.95 - 0.6 * clamp(gone, 0, 1));
-    q.a += Math.atan2(Math.sin(want - q.a), Math.cos(want - q.a)) * (1 - Math.exp(-dt * 2.6));
-    const vx = Math.cos(q.a) * q.speed, vy = Math.sin(q.a) * q.speed, tired = q.to.sure < 1 ? clamp((q.to.sure - gone) * 4, 0, 1) : 1;
-    q.x += vx * dt; q.y += vy * dt;
-    splat(q.x, q.y, vx * dt * 5, vy * dt * 5, Math.min(1, age * 1.6) * tired * 14 * dt, 0, 11.5);
+    const tired = q.to.sure < 1 ? clamp((q.to.sure - gone) * 4, 0, 1) : 1, [vx, vy] = drift(q, dt, gone, age, tired * 14, 0);
     if (left < 26) {
       wisps.splice(i, 1);
       q.to.b.classList.add('felt'); setTimeout(() => q.to.b.classList.remove('felt'), 700);
@@ -4601,6 +4633,7 @@ function frame(now) {
   if (playing) playTouch();
   if (drawing) keepDraw();
   if (seeking) drawSeek();
+  drawnToDance(dt);
   weather(dt);
   updateComets(dt);
   for (owed = Math.min(owed + dt, 0.034); owed >= 0.0155; owed -= 1 / 60) stepSmoke(1 / 60);
