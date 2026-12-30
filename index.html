@@ -892,14 +892,17 @@ function updateChords(dt) {
     } else if (few.length >= 2) for (const a of L) for (const b of R) threads.push([a, b, 0.32]);
   }
   // Close fingers warm each other, and bloom when they meet
-  let near = null, dist = 170;
-  for (const a of L) for (const b of R) { const d = Math.hypot(a.x - b.x, a.y - b.y); if (d < dist) { dist = d; near = middle([a, b]); } }
+  let near = null, pair = null, dist = 170;
+  for (const a of L) for (const b of R) { const d = Math.hypot(a.x - b.x, a.y - b.y); if (d < dist) { dist = d; pair = [a, b]; near = middle(pair); } }
   if (near) {
     const q = 1 - dist / 170;
     stamp(CREAM, near.x, near.y, 60 + 120 * q, 0.4 * q * q);
-    if (dist < 60 && !met) { met = true; bloom(near.x, near.y, 26, 190); splat(near.x, near.y, 0, 0, 0.8, 0.8, 55); rings.push({ ...near, t: T }); }
-    if (dist < 60 && T - lastPulse > 1.05) { lastPulse = T; buzz([16, 210, 10]); }
-    if (dist < 80) { const b = heartbeat(T - lastPulse); stamp(CREAM, near.x, near.y, 95 + 45 * b, 0.3 * b); }
+    if (dist < 60 && !met && T - lastBurst > 0.45) { met = true; burst(near.x, near.y, clamp(0.85 + (pair[0].speed + pair[1].speed) / 2400, 0.85, 1.35)); }
+    if (dist < 60 && T - lastPulse > 1.05) {   // stay together and it beats, throwing off a little each time
+      lastPulse = T; buzz([35, 190, 25]);
+      if (!calmly()) { rings.push({ ...near, t: T, to: 120, life: 0.9, wide: 13, a: 0.4, col: CREAM }); sparkle(near.x, near.y, 12, 330); }
+    }
+    if (dist < 80) { const b = heartbeat(T - lastPulse); stamp(CREAM, near.x, near.y, 105 + 60 * b, 0.45 * b); }
   }
   if (dist > 120) met = false;
   // One last soft bloom when everyone lets go
@@ -919,14 +922,63 @@ function drawThreads() {
     ribbon(q);
   }
 }
+/* When your fingers meet: a white flash, a wave in each of your colours, sparks, and smoke thrown outwards. Faster fingers
+   make a bigger one. Never more than two or so a second, because quick flashes can hurt some people, and anyone whose
+   phone asks for less movement gets a soft bloom instead */
+const calmly = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const sparks = [];
+let lastBurst = -9, blaze = null;
+function sparkle(x, y, n, speed) {
+  for (let i = 0; i < n && sparks.length < 170; i++) {
+    const a = (i + rand(0, 1)) / n * TAU, s = speed * rand(0.3, 1);
+    sparks.push({ x, y, px: x, py: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, hue: colourFor(i % 2), t: T, life: rand(0.6, 1.5), size: rand(2.5, 5), star: i % 4 === 0, beat: rand(0, TAU) });
+  }
+}
+function burst(x, y, power) {
+  lastBurst = lastPulse = T; buzz([50, 40, 110]);
+  if (calmly()) { bloom(x, y, 26, 190); splat(x, y, 0, 0, 0.8, 0.8, 55); rings.push({ x, y, t: T }); return; }
+  const far = Math.min(w, h) * 0.55 * power;
+  blaze = { x, y, t: T, power };
+  sparkle(x, y, Math.round(76 * power), far * 4.6);
+  bloom(x, y, 34, 260 * power);
+  rings.push({ x, y, t: T, to: far, life: 1, wide: 26, a: 0.95, col: rampAt(RAMPS[colourFor(0)], 0.25) },
+    { x, y, t: T + 0.09, to: far * 0.7, life: 1, wide: 22, a: 0.9, col: rampAt(RAMPS[colourFor(1)], 0.25) });
+  // Smoke goes out in jets, one colour then the other, which curl up as they slow
+  for (let i = 0, a = rand(0, TAU); i < 6; i++, a += TAU / 6) splat(x + Math.cos(a) * 46, y + Math.sin(a) * 46, Math.cos(a) * 900 * power, Math.sin(a) * 900 * power, i % 2 ? 0 : 1.6, i % 2 ? 1.6 : 0, 26);
+}
+function drawBurst(dt) {
+  if (blaze) {
+    const { x, y, power } = blaze, q = (T - blaze.t) / 0.6, left = (1 - q) ** 3;
+    if (q >= 1) blaze = null;
+    else {
+      stamp(CREAM, x, y, (150 + 130 * q) * power, 0.95 * left);
+      stamp(CREAM, x, y, (60 + 260 * Math.min(1, q * 5)) * power, left, STAR);
+      stamp(CREAM, x, y, 62 * power * (1 - q), left, 1);
+    }
+  }
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i], q = (T - s.t) / s.life;
+    if (q >= 1) { sparks.splice(i, 1); continue; }
+    // They leave fast, slow down, then hang and drift with the smoke
+    flowAt(s.x, s.y); const k = 1 - Math.exp(-dt * 4.2);
+    s.vx += (flowX - s.vx) * k; s.vy += (flowY + 14 - s.vy) * k;
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    const lag = 1 - Math.exp(-dt * 9); s.px += (s.x - s.px) * lag; s.py += (s.y - s.py) * lag;   // the streak behind it
+    const a = (1 - q) ** 1.3, col = rampAt(RAMPS[s.hue], 0.08 + q * 0.5);
+    ribbon([{ x: s.x, y: s.y, r: s.size * 1.6, col, a }, { x: s.px, y: s.py, r: 0.6, col: rampAt(RAMPS[s.hue], 0.5), a: a * 0.3 }]);
+    if (s.star) stamp(col, s.x, s.y, s.size * 5.5, a * (0.6 + 0.4 * Math.sin(T * 17 + s.beat)), STAR);
+    else stamp(col, s.x, s.y, s.size * 1.5, a, 0.8);
+  }
+}
 const rings = [];
 function drawRings() {
   for (let i = rings.length - 1; i >= 0; i--) {
-    const q = (T - rings[i].t) / 1.6;
+    const { t, to = 210, life = 1.6, wide = 14, a = 0.16, col = CREAM } = rings[i], q = (T - t) / life;
+    if (q < 0) continue;
     if (q >= 1) { rings.splice(i, 1); continue; }
-    const r = 20 + 190 * (1 - (1 - q) ** 3);
+    const r = 20 + (to - 20) * (1 - (1 - q) ** 3);
     const q2 = [];
-    for (let j = 0; j <= 72; j++) q2.push({ x: rings[i].x + r * Math.cos(j / 72 * TAU), y: rings[i].y + r * Math.sin(j / 72 * TAU), r: 14, col: CREAM, a: 0.16 * (1 - q) ** 2 });
+    for (let j = 0; j <= 72; j++) q2.push({ x: rings[i].x + r * Math.cos(j / 72 * TAU), y: rings[i].y + r * Math.sin(j / 72 * TAU), r: wide, col, a: a * (1 - q) ** 2 });
     ribbon(q2);
   }
 }
@@ -3928,7 +3980,7 @@ function frame(now) {
   if (!atHome) updateChords(dt); else { drawKin(); drawFlash(); }
   drawThreads(); drawEmbers(T);
   for (const m of comets.values()) drawHead(m);
-  drawRings();
+  drawRings(); drawBurst(dt);
   gl.clear(gl.COLOR_BUFFER_BIT);
   drawTrails(); drawSmoke(); drawLights();
 
