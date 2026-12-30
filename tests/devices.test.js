@@ -41,6 +41,10 @@ const MAIL = process.env.MAIL, STRIPE = process.env.STRIPE_URL, SHOTS = process.
     const began = Date.now() - 1000; await Promise.all([phone, pc].map(p => p.evaluate(b => agWon(b), began))); await settled(phone, pc); await phone.waitForTimeout(3500); const wins = p => p.evaluate(() => [store.get('ft-gomoku-wins'), earned.length]);
     ok('a win seen twice counts once', String(await wins(phone)) === '1,3' && String(await wins(pc)) === '1,3', [await wins(phone), await wins(pc)]);
     await phone.evaluate(b => agWon(b), began + 1); await pc.evaluate(b => agWon(b), began + 2); await settled(phone, pc); ok('two wins count twice', await until(phone, () => store.get('ft-gomoku-wins') === '3') && await until(pc, () => store.get('ft-gomoku-wins') === '3'), [await wins(phone), await wins(pc)]);
+    // Games have no time limit, so one that began long ago can still be won, and its finished board can still be opened
+    const long = Date.now() - 40 * 864e5, end = p => p.evaluate(([b, r]) => { store.set('ft-ended-' + r, String(b)); agWon(b); }, [long, LIB.room]);
+    await Promise.all([phone, pc].map(end)); await settled(phone, pc); await phone.waitForTimeout(3500); ok('a win in a long game counts once too', (await wins(phone))[0] === '4' && (await wins(pc))[0] === '4', [await wins(phone), await wins(pc)]);
+    const late = await make(); await signIn(late, `one.${run}@example.com`); await until(late, () => !!keptUp); await end(late); ok('and not again on a new device', (await wins(late))[0] === '4', await wins(late)); await late.context().close();
     // Notifications stay on for the device that has them
     const sub = { endpoint: 'https://fcm.googleapis.com/x' + run, p256dh: 'p', auth: 'a' }, card = `card:${LIB.room}:${me}`;
     await phone.evaluate(s => { lamp = { name: 'Tom', sub: s, key: 'k' }; return syncCards(); }, sub); await pc.evaluate(() => { store.set('ft-name', 'Thomas'); return syncCards(); }); const c = JSON.parse((await post('/box', { get: [card] })).got[card]);
