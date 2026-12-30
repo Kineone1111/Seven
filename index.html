@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Seven</title>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -115,6 +115,13 @@
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none; font-family: Jost, system-ui, sans-serif;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  /* Two fingers zoom, except while they're for drawing or dancing. See allowZoom */
+  html.zoom, html.zoom body, html.zoom canvas, html.zoom #squares button { touch-action: pinch-zoom; }
+  /* The board's squares again, unseen, for screen readers and keyboards. The board you see is drawn on the canvas */
+  #squares { position: fixed; } #squares button { position: absolute; margin: 0; padding: 0; border: 0; border-radius: 8px; background: none; color: transparent; touch-action: none; }
+  #squares button:focus-visible { outline: 2px solid var(--cream); outline-offset: -4px; }
+  #aloud { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  [role=dialog]:focus { outline: 0; }
   .sym { position: fixed !important; left: 50%; transform: translateX(-50%); bottom: calc(34px + env(safe-area-inset-bottom)); width: 58px !important; height: 58px; border-radius: 50% !important; padding: 0 !important; font-size: 24px; line-height: 58px; text-align: center; z-index: 2; }
   #stars.sym, #dance.sym, #send.sym, #again.sym, #skip.sym, #nudge.sym { width: auto !important; min-width: 96px; height: 42px; line-height: 42px; padding: 0 24px !important; border-radius: 999px !important; font-size: 16px; letter-spacing: .02em; left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
   #trail-note { position: fixed; top: calc(112px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 18px; letter-spacing: .04em; color: var(--cream); opacity: .85; pointer-events: none; }
@@ -271,14 +278,14 @@
   /* Everyone who came through a host's open link */
   #crowd-open { position: fixed; z-index: 4; left: 50%; transform: translateX(-50%); top: calc(12px + env(safe-area-inset-top)); height: 36px; padding: 0 18px; border: 0; border-radius: 999px; background: rgba(var(--umber),.7); color: var(--soft); font: inherit; font-size: 15px; white-space: nowrap; transition: opacity .6s; }
   #crowd-open.due { color: rgb(var(--g1)); } .quiet #crowd-open, #home.intro ~ #crowd-open { opacity: 0; pointer-events: none; }
-  #crowd { position: fixed; inset: 0; z-index: 5; background: #000; overflow-y: auto; touch-action: pan-y; animation: arrive .45s ease-out; }
+  #crowd { position: fixed; inset: 0; z-index: 5; background: #000; overflow-y: auto; touch-action: pan-y pinch-zoom; animation: arrive .45s ease-out; }
   #crowd .step { margin: 0 auto; padding: calc(64px + env(safe-area-inset-top)) 0 calc(28px + env(safe-area-inset-bottom)); }
   #crowd .lead { margin-bottom: 26px; } #crowd-list { margin: 18px 0; }
   #crowd-list h2 { margin: 26px 0 8px; font-size: 15px; font-weight: 400; text-align: left; color: var(--soft); } #crowd-list h2.due { color: rgb(var(--g1)); }
   #crowd-find { display: block; width: 100%; box-sizing: border-box; margin: 18px 0 0; padding: 12px 18px; border: 1px solid #5a4637; border-radius: 999px; background: none; color: #fff5e8; font: inherit; font-size: 17px; outline: 0; -webkit-appearance: none; appearance: none; -webkit-user-select: text; user-select: text; } #crowd-find:focus { border-color: var(--soft); }
   #crowd-find::placeholder { color: #a88a70; } #crowd-find::-webkit-search-cancel-button { -webkit-appearance: none; } #crowd-none { margin: 24px 0; }
   #crowd-done { position: fixed; z-index: 1; top: calc(10px + env(safe-area-inset-top)); left: 8px; padding: 12px; border: 0; border-radius: 999px; background: #000; color: var(--soft); font: inherit; font-size: 14px; }
-  #crowd .row { text-align: left; padding: 9px 2px; touch-action: pan-y; } #crowd .row i { flex: none; width: 42px; height: 42px; margin-right: 12px; border-radius: 50%; }
+  #crowd .row { text-align: left; padding: 9px 2px; touch-action: pan-y pinch-zoom; } #crowd .row i { flex: none; width: 42px; height: 42px; margin-right: 12px; border-radius: 50%; }
   #crowd .row span { min-width: 0; } #crowd .row b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #crowd .row.due small { color: var(--cream); }
   #me-version { display: inline; margin: 0; font-size: 13px; color: #8f745e; }
   #lesson { position: fixed; inset: 0; z-index: 5; text-align: center; animation: arrive .45s ease-out; touch-action: manipulation; }
@@ -295,7 +302,7 @@
   @media (max-height: 640px) { #lesson-words { padding-top: calc(30px + env(safe-area-inset-top)); } #lesson-title { font-size: 20px; margin-bottom: 4px; } #lesson-text { font-size: 14px; line-height: 1.3; } #lesson-foot { bottom: calc(10px + env(safe-area-inset-bottom)); } #lesson-dots { margin-bottom: 0; } #lesson-dots button { padding: 8px 9px; } #lesson-next { padding: 12px; } }
   #ask-text { white-space: pre-line; }
   #ask.soft { background: linear-gradient(rgba(0,0,0,0) 48%, rgba(0,0,0,.85) 58%); align-items: flex-end; padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
-  #ask { position: fixed; inset: 0; z-index: 6; overflow-y: auto; touch-action: pan-y; display: flex; align-items: flex-start; justify-content: center; background: #000; animation: arrive .45s ease-out; }
+  #ask { position: fixed; inset: 0; z-index: 6; overflow-y: auto; touch-action: pan-y pinch-zoom; display: flex; align-items: flex-start; justify-content: center; background: #000; animation: arrive .45s ease-out; }
   @keyframes arrive { from { opacity: 0; } }
   #ask:not(.soft) .step { margin: auto; }   /* like this, a short phone can scroll to all of it */
   #ask .small { margin: 0 0 22px; line-height: 1.45; } #ask .lead { margin-bottom: 12px; }
@@ -337,11 +344,13 @@
 <div id="upright">Turn your phone upright to play</div>
 <div id="label" role="status"></div>
 <div id="trail-note" hidden aria-live="polite"></div>
+<div id="aloud" role="status"></div>
 <button id="leave" class="corner" hidden>Back</button>
 <button id="fs" class="corner" hidden>Full screen</button>
 <div id="solo" hidden>Their fingers
   <button data-n="1" class="on">1</button><button data-n="2">2</button><button data-n="3">3</button>
 </div>
+<div id="squares" role="group" aria-label="The board" hidden></div>
 <div id="reachbar" hidden>
   <button id="light" hidden>Let them notify you</button>
   <button id="dance" class="btn primary sym" hidden aria-label="Dance together"><svg viewBox="-32 -32 64 64" aria-hidden="true"><defs>
@@ -364,7 +373,7 @@
 </div>
 <button id="bot" class="corner" hidden aria-label="Practise"></button>
 <button id="crowd-open" hidden></button>
-<div id="crowd" hidden role="dialog" aria-label="Everyone playing you"><button id="crowd-done">Back</button><div class="step">
+<div id="crowd" hidden role="dialog" aria-modal="true" tabindex="-1" aria-label="Everyone playing you"><button id="crowd-done">Back</button><div class="step">
   <p class="lead" id="crowd-title"></p>
   <p class="small" id="crowd-text"></p>
   <button class="btn primary" id="crowd-next" hidden></button>
@@ -376,7 +385,7 @@
   <button class="btn text" id="crowd-stop"></button>
 </div></div>
 <div id="install" hidden><img src="icon-192.png?v=3" alt=""><span id="install-text"></span><button id="install-yes"></button><button id="install-no" aria-label="Not now">×</button></div>
-<div id="me" hidden role="dialog" aria-label="Your profile"><div class="step">
+<div id="me" hidden role="dialog" aria-modal="true" tabindex="-1" aria-label="Your profile"><div class="step">
   <i id="me-light"></i>
   <input id="me-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
   <p class="head">Your colour</p>
@@ -393,15 +402,15 @@
   <p id="me-version"></p>
   <a class="quiet-link" href="/privacy">Privacy and contact</a>
 </div></div>
-<div id="lesson" hidden role="dialog" aria-label="How to play Seven">
+<div id="lesson" hidden role="dialog" aria-modal="true" tabindex="-1" aria-label="How to play Seven">
   <div id="lesson-words" aria-live="polite"><p id="lesson-title"></p><p id="lesson-text"></p></div>
   <button id="lesson-skip" class="corner">Skip</button>
   <div id="lesson-foot"><div id="lesson-dots"></div><button id="lesson-next" class="btn primary"></button></div>
 </div>
-<div id="ask" hidden><div class="step">
+<div id="ask" hidden role="dialog" aria-modal="true" aria-labelledby="ask-title" tabindex="-1"><div class="step">
   <p class="lead" id="ask-title"></p>
   <div class="note" id="ask-note" hidden><img src="icon-192.png?v=3" alt=""><div><b>Your go</b><span id="note-who"></span></div></div>
-  <p class="small" id="ask-text"></p>
+  <p class="small" id="ask-text" aria-live="polite"></p>
   <div id="ask-list" hidden></div>
   <input id="ask-name" maxlength="24" autocomplete="given-name" aria-label="Your name" placeholder="Your name">
   <button class="btn primary" id="ask-yes"></button>
@@ -630,7 +639,14 @@ function setSize() {
   c.width = own ? dots.w : Math.round(w * dpr); c.height = own ? dots.h : Math.round(h * dpr);
   gl.viewport(0, 0, c.width, c.height);
 }
-function resize() { w = window.innerWidth; h = window.innerHeight; findInset(); setSize(); initSmoke(); }
+// Zooming in with two fingers isn't a new screen size, though Safari says the window has shrunk
+const zoomed = () => !!window.visualViewport && visualViewport.scale > 1.01;
+let wide = 0;
+function resize() {
+  const now = document.documentElement.clientWidth;
+  if (zoomed() && now === wide) return;
+  wide = now; w = window.innerWidth; h = window.innerHeight; findInset(); setSize(); initSmoke();
+}
 // How far a notch or camera pushes the words at the top down. The clock is drawn, not laid out, so it has to be told
 var inset = 0;
 function findInset() { inset = (parseFloat(getComputedStyle($('leave')).top) || 10) - 10; }
@@ -1277,6 +1293,7 @@ async function post(data) {
 
 let onYes = null;
 function ask(title, text, yes, withName, action) {
+  if (!$('ask').hidden && document.activeElement !== $('ask-name')) $('ask').focus({ preventScroll: true });   // one question straight after another, so a screen reader reads the new one
   $('ask-alt').hidden = true; $('ask-note').hidden = true; $('ask-no').onclick = () => { $('ask').hidden = true; };
   $('ask-name').placeholder = tr('Your name'); $('ask-name').autocomplete = 'given-name';
   $('ask-title').textContent = title; $('ask-text').textContent = text; $('ask-yes').textContent = yes;
@@ -1288,7 +1305,7 @@ $('ask-yes').onclick = () => { if (onYes) onYes(); else $('ask').hidden = true; 
 $('ask-name').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (!$('ask-yes').disabled) $('ask-yes').click(); } };
 // When the keyboard opens, the dialog shrinks to the space above it, so its button stays on screen
 if (window.visualViewport) {
-  const fitAsk = () => { const a = $('ask'); a.style.top = visualViewport.offsetTop + 'px'; a.style.height = visualViewport.height + 'px'; };
+  const fitAsk = () => { if (zoomed()) return; const a = $('ask'); a.style.top = visualViewport.offsetTop + 'px'; a.style.height = visualViewport.height + 'px'; };
   visualViewport.addEventListener('resize', fitAsk); visualViewport.addEventListener('scroll', fitAsk);
 }
 $('light').onclick = () => {
@@ -2108,7 +2125,7 @@ const waiting = () => !!hello || !together && !!room && left.has(roomKey);   // 
 const boardOn = () => !!ag && !agHome && !drawing && !playing && !seeking && !waiting() && (agPlaying || !together);
 function agPrompt() {
   const el = $('trail-note');
-  placeBeside();
+  placeBeside(); drawSquares(); agAloud(); allowZoom();
   if (drawing || seeking || !ag) el.classList.remove('mine');
   if (drawing) {
     el.hidden = !!drawing.start;
@@ -2166,6 +2183,7 @@ function agWords(el, head, lines, players, under = []) {
   for (const l of lines.filter(Boolean)) add(words, 'days', l);
   if (players) {
     const tally = beside ? add(next, 'tally', '') : next, both = add(tally, 'players', '');
+    both.setAttribute('role', 'img'); both.setAttribute('aria-label', players.map(p => `${p.name}: ${p.n}`).join(', '));   // names before scores, whichever side they're drawn
     players.forEach(({ name, n, on, ramp }, i) => {
       if (i) both.append(' ');   // so a screen reader doesn't run the two scores together
       const one = add(both, 'player' + (i ? ' theirs' : '') + (on ? ' on' : ''), ''), light = document.createElement('i'), points = document.createElement('b'), called = document.createElement('span');
@@ -2219,6 +2237,7 @@ async function sendNudge() {
 }
 function agShowAll() {
   if (!$('stars')) return;
+  const held = document.activeElement;
   const idle = !GAMES_ON || !(room || bot) || solo;
   // A new board can start once the last one has finished or nothing is open
   const on = boardOn(), over = on && ag.phase === 'done';   // a finished board always offers another
@@ -2245,6 +2264,8 @@ function agShowAll() {
   agFirstHelp();
   if (over) gameOver();
   if (over && !bot && !ag.gaveUp) remember('game', ag.began);
+  // The button you pressed has gone, so a keyboard or screen reader goes back to the board instead of the top of the page
+  if (on && held && held.closest('#reachbar') && held.hidden && !$('squares').inert) agSquare(squareAt).focus({ preventScroll: true });
 }
 // A board from an earlier version can be waiting for you to fill the last squares. This finishes it
 function agPlayOut() {
@@ -2499,6 +2520,75 @@ function agMove(e) {
   agDrag.x = e.clientX; agDrag.y = e.clientY;
   if (Math.hypot(agDrag.x - agDrag.x0, agDrag.y - agDrag.y0) > 10) agDrag.moved = true;
 }
+/* ---------- The board without seeing it ----------
+   The board is a drawing, which a screen reader can't look into. So there's a real button over each square, with nothing to see, saying
+   what's there, and each go is read out. A finger or mouse goes through them to the drawing as before. Arrow keys move around */
+let squareAt = { x: AG_MID, y: AG_MID }, squaresAre = '', tappedAt = -1e4;
+const agWhere = q => tr`row ${q.y + 1} column ${q.x + 1}`;
+const agSquare = q => $('squares').children[q.y * AG_N + q.x];
+function drawSquares() {
+  const box = $('squares');
+  if (box.hidden = !boardOn()) return;
+  if (!box.children.length) for (let i = 0; i < AG_FULL; i++) {
+    const b = document.createElement('button'), q = { x: i % AG_N, y: i / AG_N | 0 };
+    b.onclick = () => { if (performance.now() - tappedAt > 700) agPress(q); };   // a tap has been dealt with already, by agUp
+    b.onfocus = () => { squareAt = q; box.querySelectorAll('[tabindex="0"]').forEach(o => { o.tabIndex = -1; }); b.tabIndex = 0; };
+    b.tabIndex = q.x === squareAt.x && q.y === squareAt.y ? 0 : -1;
+    box.append(b);
+  }
+  const g = agGeom(), view = agView(), mine = agMyTurn(), open = mine && agDraft.length < agDue() ? agOpen(view) : [], who = shownName(), bright = ag.bright || [];
+  const now = JSON.stringify([g, view, agDraft, mine, who, bright, ag.phase]);
+  if (now === squaresAre) return;
+  squaresAre = now;
+  box.style.left = g.left + 'px'; box.style.top = g.top + 'px';
+  [...box.children].forEach((b, i) => {
+    const q = { x: i % AG_N, y: i / AG_N | 0 }, s = agAt(view, q.x, q.y), star = bright.includes(q.x + ',' + q.y), can = open.some(o => o.x === q.x && o.y === q.y);
+    const laid = !!agAt(agDraft, q.x, q.y), what = !s ? star ? tr('empty star') : tr('empty') : laid ? star ? tr('your new light on a star') : tr('your new light')
+      : s.who === me ? star ? tr('your light on a star') : tr('your light') : star ? tr`${who}’s light on a star` : tr`${who}’s light`;
+    const words = tr`Row ${q.y + 1} column ${q.x + 1}, ${what}`;
+    if (b.getAttribute('aria-label') !== words) b.setAttribute('aria-label', words);
+    b.setAttribute('aria-disabled', !(can || laid && mine));
+    b.style.cssText = `left:${q.x * g.cell}px;top:${q.y * g.cell}px;width:${g.cell}px;height:${g.cell}px`;
+  });
+}
+$('squares').onkeydown = e => {
+  const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!by || e.ctrlKey || e.metaKey || e.altKey) return;
+  e.preventDefault();
+  agSquare({ x: clamp(squareAt.x + by[0], 0, AG_N - 1), y: clamp(squareAt.y + by[1], 0, AG_N - 1) }).focus({ preventScroll: true });
+};
+const aloud = words => { $('aloud').textContent = words; };
+// Which lights are on your side in one board and not in another
+const agGained = (was, is, mine) => is.filter(s => { const o = agAt(was, s.x, s.y); return o && (s.who === me) === mine && (o.who === me) !== mine; });
+// A square pressed from a keyboard or a screen reader
+function agPress(q) {
+  if (!boardOn() || ag.phase === 'done') return;
+  if (!agMyTurn()) return say(bot ? tr`${shownName()} is thinking…` : tr`Waiting for ${shownName()}’s go`, 3);
+  const was = agView(), had = agDraft.length;
+  agTap(q);
+  if (agDraft.length === had) return;
+  if (agDraft.length < had) return aloud(tr`Light taken back from ${agWhere(q)}.`);
+  const won = agGained(was, agView(), true).map(agWhere);
+  aloud([tr`Light placed at ${agWhere(q)}.`, won.length === 1 ? tr`The light at ${won[0]} is yours now.` : won.length ? tr`The lights at ${listed(won)} are yours now.` : '',
+    agDraft.length === agDue() ? tr('That’s all your lights. Next, confirm your go.') : ''].filter(Boolean).join(' '));
+}
+// Their go, read out once when it's yours again, or when the game ends on it. A light with a t changed sides in the last go
+let agTold = '';
+function agAloud() {
+  if (!boardOn() || lesson || !(agMyTurn() || ag.phase === 'done')) return;
+  const is = `${ag.began} ${ag.stones.length} ${ag.phase}`, last = (ag.last || []).map(k => { const [x, y] = k.split(',').map(Number); return { x, y }; });
+  if (is === agTold) return;
+  agTold = is;
+  if (!last.length || ag.gaveUp || ag.phase === 'done' && ag.turn === me) return;   // nobody's gone yet, or the last go was yours
+  const put = last.map(agWhere), lost = ag.stones.filter(s => s.t && s.t < 4 && s.who !== me && !last.some(q => q.x === s.x && q.y === s.y)).map(agWhere);
+  aloud([put.length === 1 ? tr`${shownName()} placed a light at ${put[0]}.` : tr`${shownName()} placed lights at ${listed(put)}.`,
+    lost.length === 1 ? tr`Your light at ${lost[0]} is theirs now.` : lost.length ? tr`Your lights at ${listed(lost)} are theirs now.` : ''].filter(Boolean).join(' '));
+}
+function allowZoom() {
+  const free = !!drawing || !!playing || solo || !atHome && !boardOn();   // two fingers mean something here
+  document.documentElement.classList.toggle('zoom', zoomed() || !free);   // once in, there's always a way back out
+}
+if (window.visualViewport) visualViewport.addEventListener('resize', () => { allowZoom(); if (!zoomed() && (w !== innerWidth || h !== innerHeight)) { resize(); agPrompt(); if (atHome) showHome(); } });
 // Sends the whole go and passes the turn, or ends the game. If they aren't here, you can then draw for them
 function agCommit() {
   if (!bot) { tick('go_played'); countWeek(); if (person && person.host) openStep('go'); if (!ag.stones.length || ag.led && ag.stones.length === AG_OPENING) tick('board_started'); }
@@ -2524,13 +2614,19 @@ function agCommit() {
 }
 function agUp(e) {
   const d = agDrag;
+  if (e.target.closest && e.target.closest('#squares') || e.target === c) tappedAt = performance.now();
   if (!d || e.pointerId !== d.id) return;
   agDrag = null;
   if (!ag || !agMyTurn()) return;
   if (ag.phase === 'place') {
     if (d.moved) return say(tr('Tap an empty square to place a light'), 2);
     const sq = agSquareAt(e.clientX, e.clientY);
-    if (!sq) return;
+    if (sq) agTap(sq);
+  }
+}
+// Puts a light on a square, or takes back one you've just laid
+function agTap(sq) {
+  if (ag.phase === 'place') {
     // Tapping a light you've just laid out takes it back
     if (agDraft.some(q => q.x === sq.x && q.y === sq.y)) {
       // Taking one back from the middle row can close the rest of the board again, so anything that no longer fits comes back too
@@ -3054,7 +3150,7 @@ function showHome() {
   startWeek();
   $('home').hidden = !atHome || !settled(); $('gate').hidden = !atHome || settled(); $('bot').hidden = !atHome || !GAMES_ON;
   if (atHome) $('leave').hidden = true;
-  showInstall();
+  showInstall(); allowZoom();
   if (!atHome) return;
   $('fs').style.display = settled() ? 'none' : '';
   drawCrowd();
@@ -4054,7 +4150,8 @@ const moved = new Set();
 // While someone's invite is being set up, the free drawing is off
 function inviteSetUp() { const f = read(store.get('ft-opening') || ''); return !!f && f.room === room && !together; }
 
-c.addEventListener('pointerdown', e => {
+for (const on of [c, $('squares')]) {   // the squares lie over the board, so a touch can start on either
+on.addEventListener('pointerdown', e => {
   agDown(e);
   if (inviteSetUp()) return;
   try { c.setPointerCapture(e.pointerId); } catch (err) {}
@@ -4063,13 +4160,16 @@ c.addEventListener('pointerdown', e => {
   feelTouch();
   startCarry();
 });
-c.addEventListener('pointermove', e => {
+on.addEventListener('pointermove', e => {
   const m = comets.get('L' + e.pointerId);
   if (!m) return;
   for (const q of e.getCoalescedEvents ? e.getCoalescedEvents() : []) m.path.push({ x: q.clientX, y: q.clientY });
   m.tx = e.clientX; m.ty = e.clientY; moved.add(e.pointerId);
   agMove(e);
 });
+on.addEventListener('pointerup', lift);
+on.addEventListener('pointercancel', lift);
+}
 function lift(e) {
   if (e.type === 'pointerup') agUp(e);
   else agDrag = null;
@@ -4077,9 +4177,26 @@ function lift(e) {
   release('L' + e.pointerId); moved.delete(e.pointerId);
   sendLive('up', e.pointerId, e.clientX, e.clientY);
 }
-c.addEventListener('pointerup', lift);
-c.addEventListener('pointercancel', lift);
 addEventListener('contextmenu', e => e.preventDefault());
+
+/* ---------- Dialogs, for keyboards and screen readers ----------
+   When one opens, that's where you are, and nothing behind it can be reached. When it closes you're back where you were */
+{
+  const list = ['crowd', 'me', 'lesson', 'ask'].map($), from = new Map(), shown = new Set(); let pressed = null;   // lowest first
+  addEventListener('click', e => { pressed = e.target.closest && e.target.closest('button'); }, true);
+  const settle = () => {
+    const held = document.activeElement, orbs = () => [...$('orbs').children], top = list.filter(d => !d.hidden).pop();
+    const start = held && held !== document.body ? held : pressed;
+    for (const e of document.body.children) if (e !== c && !['label', 'aloud', 'upright'].includes(e.id) && e.tagName !== 'SCRIPT') e.inert = !!top && e !== top;
+    let back = null;
+    for (const d of list) if (d.hidden && shown.delete(d)) { back = from.get(d); from.delete(d); }
+    for (const d of list) if (!d.hidden && !shown.has(d)) { shown.add(d); from.set(d, back || start && { e: start, n: orbs().indexOf(start) }); }
+    if (top) { if (!top.contains(document.activeElement)) { if (back && top.contains(back.e)) back.e.focus({ preventScroll: true }); if (!top.contains(document.activeElement)) top.focus({ preventScroll: true }); } }
+    else if (back) { const e = back.e.isConnected ? back.e : orbs()[back.n]; if (e) e.focus({ preventScroll: true }); }   // the first screen draws its lights again
+  };
+  const eye = new MutationObserver(settle); for (const d of list) eye.observe(d, { attributeFilter: ['hidden'] });
+  settle();
+}
 
 /* ---------- Playing alone: a stand-in for the other person ---------- */
 let theirs = 1;
