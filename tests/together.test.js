@@ -46,7 +46,9 @@ const { launch, U } = require('./lib'), net = require('net');
   const at = await tom.evaluate(() => { const r = document.querySelector('#crowd-list .row').getBoundingClientRect(); return [r.left + 80, r.top + 20]; });
   await tom.mouse.move(...at); await tom.mouse.down(); await tom.evaluate(() => showHome()); await tom.mouse.up(); ok('a tap still opens their board while the list changes', await until(tom, () => !!room && !atHome, 2500), await tom.evaluate(() => $('ask').hidden ? 'nothing happened' : $('ask-title').textContent));
   await tom.goto(U + '/'); await until(tom, () => crowd().length === 2); await tom.evaluate(() => { $('ask').hidden = true; openCrowd(); });
-  await tom.mouse.move(...at); await tom.mouse.down(); await tom.mouse.move(at[0], at[1] + 3); await tom.waitForTimeout(700); await tom.mouse.up(); ok('holding still opens the sheet', await tom.evaluate(() => !$('ask').hidden && !$('ask-alt').hidden)); await tom.evaluate(() => { $('ask').hidden = true; });
+  // Measured again, because "Play P1" can come in above the list and push it down
+  const now = await tom.evaluate(() => { const r = document.querySelector('#crowd-list .row').getBoundingClientRect(); return [r.left + 80, r.top + 20]; });
+  await tom.mouse.move(...now); await tom.mouse.down(); await tom.mouse.move(now[0], now[1] + 3); await tom.waitForTimeout(700); await tom.mouse.up(); ok('holding still opens the sheet', await tom.evaluate(() => !$('ask').hidden && !$('ask-alt').hidden)); await tom.evaluate(() => { $('ask').hidden = true; });
   ok('and the list catches up afterwards', await tom.evaluate(async () => { people[0].called = 'Zoe'; showHome(); await new Promise(r => setTimeout(r, 50)); return /Zoe/.test($('crowd-list').textContent); }));
   // Changing the link while the list is on its way
   await tom.evaluate(async () => { const real = gifting; gifting = async (w, b) => { const a = await real(w, b); if (w === '/open/joins') store.set('ft-host', JSON.stringify({ ...hosting(), hello: 1 })); return a; }; await collectOpen(); gifting = real; }); ok('a drawing added meanwhile isn’t forgotten', await tom.evaluate(() => hosting().hello === 1));
