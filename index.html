@@ -4386,21 +4386,21 @@ function drawnToDance(dt) {
   if (!danceAt) { danceAt = T; callAt = T + 0.8; }
   if (T < quietUntil) { callers.length = 0; callAt = T + 0.8; return; }   // not while you're touching the board
   const box = b.getBoundingClientRect(), to = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
-  if (T > callAt && callers.length < 4) {
-    callAt = T + rand(1, 1.6); callSide = 1 - callSide;
-    const a = rand(-1.35, -0.3), far = rand(150, 230), x = to.x + Math.cos(a) * far, y = to.y + Math.sin(a) * far;
-    callers.push({ to, x, y, a: a + Math.PI + rand(-1, 1), far, born: T, side: callSide, sway: rand(0, TAU), turn: rand(1.5, 2.4), speed: rand(75, 100) });
+  if (T > callAt && !callers.length) {   // one at a time, with a rest in between
+    callAt = T + rand(4, 5.5); callSide = 1 - callSide;
+    const a = rand(-1.35, -0.3), far = rand(120, 170), x = to.x + Math.cos(a) * far, y = to.y + Math.sin(a) * far;
+    callers.push({ to, x, y, a: a + Math.PI + rand(-1, 1), far, born: T, side: callSide, sway: rand(0, TAU), turn: rand(1.5, 2.4), speed: rand(48, 62) });
   }
   for (let i = callers.length - 1; i >= 0; i--) {
     const q = callers[i], left = Math.hypot(to.x - q.x, to.y - q.y), age = T - q.born; q.to = to;
-    const [vx, vy] = drift(q, dt, 1 - left / q.far, age, q.side ? 0 : 26, q.side ? 26 : 0, 8.5);
-    if (left < 26 || age > 7) { callers.splice(i, 1); if (left < 26) for (let n = 0; n < 3; n++) ember(q.x, q.y, vx * 0.3 + rand(-20, 20), vy * 0.3 - rand(0, 30), colourFor(q.side)); }
+    const [vx, vy] = drift(q, dt, 1 - left / q.far, age, q.side ? 0 : 6.5, q.side ? 6.5 : 0, 8.5);
+    if (left < 26 || age > 7) { callers.splice(i, 1); if (left < 26) ember(q.x, q.y, vx * 0.3 + rand(-20, 20), vy * 0.3 - rand(0, 30), colourFor(q.side)); }
   }
   // Two threads circling the stars, so there's always something there to see
   const k = clamp((T - danceAt - 2) / 1.5, 0, 1) * dt;
   for (const side of [0, 1]) {
-    const a = T * 1.9 + side * Math.PI, R = 30 + 5 * Math.sin(T * 1.3 + side * 2);
-    splat(to.x + Math.cos(a) * R, to.y + Math.sin(a) * R, -Math.sin(a) * 260 * k, Math.cos(a) * 260 * k, side ? 0 : 7 * k, side ? 7 * k : 0, 8.5);
+    const a = T * 1.2 + side * Math.PI, R = 30 + 5 * Math.sin(T * 1.3 + side * 2);
+    splat(to.x + Math.cos(a) * R, to.y + Math.sin(a) * R, -Math.sin(a) * 120 * k, Math.cos(a) * 120 * k, side ? 0 : 2.2 * k, side ? 2.2 * k : 0, 8.5);
   }
 }
 function drawnToThem(dt) {
