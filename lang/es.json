@@ -564,5 +564,11 @@
  "This browser already has a Seven of its own. Open the link in the one where you play {0}.": "Este navegador ya tiene su propio Seven. Abre el enlace en el navegador donde juegas con {0}.",
  "This link has run out": "Este enlace ha caducado",
  "This link has already been used": "Este enlace ya se ha usado",
- "Ask {0} to send you another link.": "Pídele otro enlace a {0}."
+ "Ask {0} to send you another link.": "Pídele otro enlace a {0}.",
+  "Finish it and play again": "Terminar y jugar otra",
+  "Finish it": "Terminar",
+  "Finish this game?": "¿Terminar esta partida?",
+  "The last squares fill in by themselves and {0} wins this one. Then a new game starts.": "Las últimas casillas se llenan solas y gana {0}. Después empieza otra partida.",
+  "Filling in the last squares…": "Llenando las últimas casillas…",
+  "New game soon · Tap to stay": "Otra partida enseguida · Toca para quedarte"
 }
