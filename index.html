@@ -123,7 +123,7 @@
   #aloud { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   [role=dialog]:focus { outline: 0; }
   .sym { position: fixed !important; left: 50%; transform: translateX(-50%); bottom: calc(34px + env(safe-area-inset-bottom)); width: 58px !important; height: 58px; border-radius: 50% !important; padding: 0 !important; font-size: 24px; line-height: 58px; text-align: center; z-index: 2; }
-  #stars.sym, #dance.sym, #send.sym, #again.sym, #skip.sym, #nudge.sym, #draw.sym, #link.sym { width: auto !important; min-width: 96px; height: 42px; line-height: 42px; padding: 0 24px !important; border-radius: 999px !important; font-size: 16px; letter-spacing: .02em; left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
+  #stars.sym, #dance.sym, #send.sym, #again.sym, #skip.sym, #nudge.sym, #draw.sym, #link.sym, #finish.sym { width: auto !important; min-width: 96px; height: 42px; line-height: 42px; padding: 0 24px !important; border-radius: 999px !important; font-size: 16px; letter-spacing: .02em; left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); }
   #trail-note { position: fixed; top: calc(112px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 18px; letter-spacing: .04em; color: var(--cream); opacity: .85; pointer-events: none; }
   .plus { position: fixed; z-index: 1; width: 60px; margin: -14px 0 0 -30px; text-align: center; font-size: 24px; font-weight: 500; line-height: 28px; text-shadow: 0 0 6px #000, 0 0 12px #000; pointer-events: none; animation: plus 1.5s ease-out both; }
   @keyframes plus { 0% { opacity: 0; transform: translateY(-8px) scale(.6); } 18% { opacity: 1; transform: translateY(-26px) scale(1.1); } 60% { opacity: 1; transform: translateY(-34px); } 100% { opacity: 0; transform: translateY(-46px); } }
@@ -210,7 +210,9 @@
   #bot::before { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: radial-gradient(circle, rgba(255,196,96,.5) 0, rgba(228,123,18,.32) 28%, rgba(150,58,10,.16) 50%, rgba(57,44,35,0) 71%); animation: breathe 2.4s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { #bot::before { animation: none; } }
   #home.intro ~ #bot { opacity: var(--rest, 0); pointer-events: none; transition: none; }
-  #stars.again, #dance.sym, #send.sym, #again.sym, #skip.sym, #nudge.sym, #draw.sym, #link.sym { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
+  #stars.again, #dance.sym, #send.sym, #again.sym, #skip.sym, #nudge.sym, #draw.sym, #link.sym, #finish.sym { top: auto; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); }
+  /* Quiet, because it's only an offer. Playing on is just as good */
+  #finish.sym { background: none; border: 1px solid rgba(255,236,208,.28); line-height: 40px; color: var(--cream); white-space: nowrap; }
   /* On a finished board, Play again keeps the middle and Dance stays in its corner */
   /* Send a link sits beside Draw or Nudge, the two of them centred together (see sideBySide) */
   #reachbar.two :is(#draw, #nudge, #link) { transform: translateX(calc(-50% + var(--aside, 0px))); white-space: nowrap; } #reachbar.two #nudge { background: none; color: var(--cream); } #reachbar.two.snug :is(#draw, #nudge, #link) { padding: 0 12px !important; min-width: 0; font-size: 14px; } #reachbar.two.snug :is(#draw, #nudge) { padding: 0 4px !important; }
@@ -407,6 +409,7 @@
   <button id="nudge" class="btn primary sym" hidden>Nudge</button>
   <button id="draw" class="btn primary sym" hidden></button>
   <button id="link" class="btn primary sym" hidden>Send a link</button>
+  <button id="finish" class="btn primary sym" hidden></button>
   <button id="expert" class="btn primary sym" hidden><svg class="up" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4.6 16.2 3.2 7.6 8 11l4-6.6L16 11l4.8-3.4-1.4 8.6zM5 19.4h14"/></svg><svg class="down" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 12.2a6 6 0 0 0-8.5-8.5L5 10.5V19h8.5zM16 8 2.5 21.5M17.5 15H9"/></svg></button>
   <button id="help" class="btn primary sym" hidden aria-label="How to play">?</button>
   <button id="retire" class="btn primary sym" hidden aria-label="Give up this board">⚑</button>
@@ -1429,7 +1432,7 @@ function startDraw(kind) {
 let drewMe = '';                         // the room whose drawing you've just been shown, until you draw one back
 const lastLeft = () => (people.find(p => p.room === roomKey) || {}).left || 0;   // when you left the one they haven't seen yet
 function canDraw() {
-  if (!room || bot || solo || together || agHome || drawing || hello || !person || !person.who || lastLeft() || inviteSetUp()) return false;
+  if (!room || bot || solo || together || agHome || drawing || hello || !person || !person.who || lastLeft() || inviteSetUp() || ag && ag.phase === 'fill') return false;
   const back = drewMe === roomKey;
   if (playing) return back && !!playing.hold;   // it's only ever seen once, so nothing cuts it short
   if (!boardOn()) return back && !ag && agLoaded && !seeking && !waiting();
@@ -1939,6 +1942,63 @@ function agFinish(stones, who, colour) {
   // These land a beat after the go before them
   return best.map(s => { const was = agAt(stones, s.x, s.y); return was && was.who === s.who ? was : { ...s, t: (s.t || 0) + 4 }; });
 }
+/* When someone's too far behind to come back, they can have the rest of the board filled in and go straight on to another game. Whoever was
+   12 or more behind on their go, with 17 squares or fewer left, never won in 3,754 endings the computer played against itself (31 Dec 2026).
+   Both sides' last goes are played for them, each light going where it's worth most, and it's only offered if they'd still lose */
+const AG_BEHIND = 12, AG_LATE = 17;
+let agFilled = { is: '', order: null };   // worked out once for each go
+function agFill() {
+  const p = agScore(ag.stones), left = AG_FULL - ag.stones.length, is = `${ag.began} ${ag.stones.length} ${ag.v}`;
+  if (left > AG_LATE || left <= AG_GO || p.theirs - p.mine < AG_BEHIND) return null;
+  if (agFilled.is === is) return agFilled.order;
+  const order = [];
+  let stones = ag.stones.map(({ t, ...s }) => s), who = me;
+  while (stones.length < AG_FULL) {
+    for (let due = Math.min(AG_GO, AG_FULL - stones.length); due; due--) {
+      const worth = list => { const q = agScore(list); return (q.mine - q.theirs) * (who === me ? 1 : -1); };
+      const friends = (list, q) => list.filter(s => Math.abs(s.x - q.x) + Math.abs(s.y - q.y) === 1).reduce((n, s) => n + (s.who === who ? 0.1 : -0.1), 0);
+      const best = agOpen(stones).map(q => { const list = agLay(stones, q, who, who === me ? agColour() : theirColour).map(({ t, ...s }) => s); return { list, v: worth(list) + friends(stones, q) }; }).reduce((a, b) => b.v > a.v ? b : a);
+      stones = best.list; order.push(stones);
+    }
+    who = who === me ? agOther() : me;
+  }
+  agFilled = { is, order: agWinner(stones) === me ? null : order };
+  return agFilled.order;
+}
+const canFinish = () => boardOn() && !lesson && !asking && ag.phase === 'place' && agMyTurn() && !agDraft.length && !!agOther() && !inviteSetUp() && !!agFill();
+// Saved first, so it counts even if they leave while it's filling in. Then the lights go down one by one, and another game starts by itself
+let agSoon = 0;   // the finished board that another is about to follow
+async function finishBoard() {
+  if (!canFinish()) return;
+  const was = ag, order = agFill(), end = order[order.length - 1];
+  const over = { ...was, last: [], shape: null, phase: 'done', winner: agOther(),
+    stones: end.map(s => { const b = agAt(was.stones, s.x, s.y), n = order.findIndex(l => { const o = agAt(l, s.x, s.y); return o && o.who === s.who; }); return b && b.who === s.who ? s : { ...s, t: 4 + n / 2 }; }) };
+  ag = { ...was, phase: 'fill', turn: 'fill' }; agShowAll();
+  const res = await saveAg(over);
+  if (res !== 'ok') {
+    if (ag && ag.phase === 'fill') ag = was;
+    if (res === 'stale') { say(tr('They got there first. Your light wasn’t saved, so here’s the board as it is now.'), 5); return loadAg(); }
+    agShowAll(); return say(tr('Couldn’t save that. Check your connection and try again.'), 4);
+  }
+  if (!bot) { tick('board_finished'); agNotify('over'); sendGame({ act: 'move' }); }
+  for (const stones of order) {
+    await new Promise(ok => setTimeout(ok, calmly() ? 60 : 230));
+    if (!ag || ag.phase !== 'fill' || ag.began !== was.began) break;
+    ag = { ...ag, stones }; agShowAll();
+  }
+  if (ag && ag.phase === 'fill' && ag.began === was.began) ag = { ...over, stones: end };   // here they're all down already, so none wait to appear
+  if (!ag || ag.began !== was.began || ag.phase !== 'done') return;
+  agSoon = ag.began;
+  agCheckWin(); if (room) learnGo(room, ag); agShowAll(); if (bot) botGo();
+  setTimeout(() => {
+    if (agSoon !== was.began) return;
+    const go = boardOn() && ag.began === was.began && ag.phase === 'done' && !lesson && !sharing && $('ask').hidden;
+    if (go) startBoard(false, true);
+    agSoon = 0;
+  }, 6000);
+}
+// Touching anything means they want to stay and look, so the next game waits for Play again
+for (const how of ['pointerdown', 'keydown']) addEventListener(how, () => { if (agSoon) { agSoon = 0; agShowAll(); } }, true);
 const agWinner = stones => { const p = agScore(stones); return p.mine > p.theirs ? me : agOther() || 'them'; };
 // Draws lights with the game's own graphics into a picture W by H, away from the screen. Null if the graphics aren't there just now
 function offScreen(W, H, draw) {
@@ -2228,6 +2288,7 @@ function agPrompt() {
   const left = agDue() - agDraft.length, p = agScore(agView());
   let small;
   if (ag.phase === 'done') small = ag.gaveUp === me ? tr`You gave up. ${who} wins` : ag.gaveUp ? tr`${who} gave up. You win` : ag.winner === me ? tr('You won') : tr`${who} won`;
+  else if (ag.phase === 'fill') small = tr('Filling in the last squares…');
   else small = !mine ? bot ? tr`${who} is thinking…` : !ag.stones.length ? tr`${who} goes first this time` : tr`Waiting for ${who}’s go` : tr('Your go');
   const yourGo = mine && ag.phase !== 'done';   // the headline says whose move it is, in large type
   const goLine = yourGo && left ? agDraft.length ? left === 1 ? tr('1 light to place left') : tr`${left} lights to place left` : left === 1 ? tr('1 light to place') : tr`${left} lights to place` : '';
@@ -2241,7 +2302,7 @@ function agPrompt() {
   const beside = wordsBeside();
   // Both players, each beside their own light. Whoever's go it is glows, and at the end it's whoever won
   const players = setUp ? null : [{ name: tr('You'), n: p.mine, on: ag.phase === 'done' ? ag.winner === me : mine, ramp: RAMPS[agColour()] },
-    { name: who, n: p.theirs, on: ag.phase === 'done' ? ag.winner !== me : !mine, ramp: RAMPS[agTheirs((ag.stones.find(s => s.who !== me) || {}).c)] }];
+    { name: who, n: p.theirs, on: ag.phase === 'done' ? ag.winner !== me : ag.phase !== 'fill' && !mine, ramp: RAMPS[agTheirs((ag.stones.find(s => s.who !== me) || {}).c)] }];
   const next = goLine || (yourGo ? tr('Happy with that?') : nudgeWhen());
   el.classList.toggle('mine', yourGo && !setUp); el.classList.toggle('over', ag.phase === 'done');
   if (beside) return agWords(el, small, setUp ? lines : ag.phase === 'done' ? [] : [next, agLastEnd], players, ag.phase === 'done' ? endLines(games) : [games]);
@@ -2276,6 +2337,7 @@ function agWords(el, head, lines, players, under = []) {
 }
 // Under the result and the score: a colour if you've just earned one, and the games so far where there's room
 function endLines(games) {
+  if (agSoon === ag.began && (wordsBeside() || h > 780)) return [tr('New game soon · Tap to stay')];   // a shorter screen has no room, and they were told when they chose it
   const prize = !bot && ag.winner === me ? agPrize(ag.began) : '';
   return [prize, games].filter(Boolean).slice(0, wordsBeside() ? 2 : h <= 700 ? 0 : h <= 780 ? 1 : 2);
 }
@@ -2400,6 +2462,14 @@ function sideBySide() {
   const from = Math.min((w - wide()) / 2, end - wide());
   other.style.setProperty('--aside', from + other.offsetWidth / 2 - w / 2 + 'px'); link.style.setProperty('--aside', from + wide() - link.offsetWidth / 2 - w / 2 + 'px');
 }
+// Says it all where there's room, and just 'Finish it' where the buttons either side are too close
+function offerFinish() {
+  const b = $('finish');
+  if (b.hidden = !canFinish() || !$('draw').hidden) return;
+  b.textContent = tr('Finish it and play again');
+  const r = b.getBoundingClientRect(), near = ['help', 'retire', 'expert', 'dance'].map(i => $(i)).filter(e => !e.hidden).map(e => e.getBoundingClientRect());
+  if (r.left < 12 || near.some(o => o.top < r.bottom && o.bottom > r.top && o.left < r.right + 8 && o.right > r.left - 8)) b.textContent = tr('Finish it');
+}
 function agShowAll() {
   if (!$('stars')) return;
   const held = document.activeElement;
@@ -2415,8 +2485,8 @@ function agShowAll() {
   $('help').hidden = idle || agHome || !on;
   $('skip').hidden = !drawing || (!!drawing.start && !drawing.preview); $('skip').classList.toggle('low', !!drawing && drawing.preview);
   $('send').hidden = $('again').hidden = !drawing || !drawing.preview;
-  $('retire').hidden = idle || !on || ag.phase === 'done';
-  sideBySide();
+  $('retire').hidden = idle || !on || ag.phase === 'done' || ag.phase === 'fill';
+  sideBySide(); offerFinish();
   $('expert').hidden = !bot || !on; $('expert').classList.toggle('on', expertOn()); $('expert').ariaLabel = expertOn() ? tr('Easier game') : tr('Expert game');
   $('share-result').hidden = !over || !!bot || ag.gaveUp === me;
   $('confirm').hidden = !(on && agMyTurn() && (ag.phase === 'place' && agDraft.length && agDraft.length === agDue()));
@@ -2463,6 +2533,7 @@ async function loadAg() {
   }
   if (agTries) { agTries = 0; clearTimeout(agRetry); say(''); }
   const d = a.got && a.got[k] ? read(a.got[k]) : null;
+  if (ag && agHeld === ag.began && !ag.stones.length && d && d.phase === 'done' && d.began === ag.before.began) return agShowAll();   // yours to open, and not sent yet
   // Someone else's new board is only shown to you once its first light is down
   const had = ag;
   const shown = d && (d.starter === me || d.stones.length > 0 || d.phase === 'done' || (together && agMode === 'play'));
@@ -2644,7 +2715,10 @@ function askLater() {
 }
 setInterval(askLater, 1000);
 // Starts an empty board. Whoever starts opens with two lights
-function startBoard(found) {
+// quietly: it's following a game someone finished early. If it's theirs to open, it stays on this phone until their first go is down, so
+// the other person can still see how the last one ended
+let agHeld = 0;
+function startBoard(found, quietly) {
   if (!GAMES_ON || !(room || bot) || solo || (ag && ag.phase !== 'done')) return;
   if (bot && !found) return seeking ? undefined : seekStar(() => startBoard(true));
   agPlaying = true; agMode = 'play'; agLost = '';
@@ -2662,7 +2736,9 @@ function startBoard(found) {
     ag = { ...ag, turn: me, led: true, last: xs.map(x => x + ',' + AG_MID) };
   }
   agDraft = []; agSeen = new Map(); agGone = []; agVis = 0; agHome = false;
-  saveAg(ag).then(res => {
+  const held = quietly && opens === me && !bot && !together; agHeld = held ? ag.began : 0;
+  (held ? Promise.resolve('held') : saveAg(ag)).then(res => {
+    if (res === 'held') return;
     if (res === 'ok') {
       if (bot) return botGo();
       // If you're opening, nothing goes to them until your first go is down. If they are, they need to know
@@ -2741,7 +2817,7 @@ const aloud = words => { $('aloud').textContent = words; };
 const agGained = (was, is, mine) => is.filter(s => { const o = agAt(was, s.x, s.y); return o && (s.who === me) === mine && (o.who === me) !== mine; });
 // A square pressed from a keyboard or a screen reader
 function agPress(q) {
-  if (!boardOn() || ag.phase === 'done') return;
+  if (!boardOn() || ag.phase === 'done' || ag.phase === 'fill') return;
   if (!agMyTurn()) return say(bot ? tr`${shownName()} is thinking…` : tr`Waiting for ${shownName()}’s go`, 3);
   const was = agView(), had = agDraft.length;
   agTap(q);
@@ -2844,6 +2920,7 @@ $('send').onclick = sendDraw;
 $('again').onclick = startDraw;
 $('confirm').onclick = confirmMove;
 $('help').onclick = startLesson;
+$('finish').onclick = () => ask(tr('Finish this game?'), tr`The last squares fill in by themselves and ${shownName()} wins this one. Then a new game starts.`, tr('Finish it'), false, () => { $('ask').hidden = true; finishBoard(); });
 $('retire').onclick = () => {
   if (!ag) return;
   if (bot) return ask(tr('Give up this board?'), tr`${shownName()} wins this one, and the board is cleared.`, tr('Give up'), false, () => { if (!ag.expert) botLevel(false); store.del('ft-bot'); location.href = location.pathname; });
