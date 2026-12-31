@@ -481,8 +481,8 @@
     <h1>Seven</h1>
     <p class="lead" id="lead">Two lights, one sky.</p>
     <p class="small" id="what">A game for two.</p>
-    <button class="btn primary" id="invite-first">Invite someone</button>
-    <button class="btn text" id="go-solo">Practise first</button>
+    <button class="btn primary" id="go-solo">Try a game</button>
+    <button class="btn" id="invite-first">Invite someone</button>
     <button class="btn text" id="go-gift">I have a gift code</button>
     <button class="btn text" id="go-keep" hidden>I already have Seven</button>
     <p class="small" id="why">A simple game for you and the six people closest to you.<br>No adverts, no endless scrolling. <a class="quiet-link" href="/privacy">Privacy</a></p>
@@ -3629,6 +3629,14 @@ let pressedAt = 0, drawAgain = false;
 const pressing = () => pressedAt && Date.now() - pressedAt < 1500 && (drawAgain = true);
 addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('#orbs, #crowd-list')) pressedAt = Date.now(); }, true);
 for (const up of ['pointerup', 'pointercancel']) addEventListener(up, () => { if (pressedAt) setTimeout(() => { pressedAt = 0; if (drawAgain) { drawAgain = false; showHome(); } }, 60); }, true);
+// Someone new plays before they're asked to invite anyone. Once they've finished a game, inviting leads and the computer is for practice
+function leadWith() {
+  const solo = $('go-solo'), them = $('invite-first'), played = !!store.get('ft-bot-done');
+  if (played === them.classList.contains('primary')) return;
+  solo.className = played ? 'btn text' : 'btn primary'; them.className = played ? 'btn primary' : 'btn';
+  solo.textContent = played ? tr('Practise') : tr('Try a game');
+  if (played) solo.before(them); else them.before(solo);
+}
 function showHome() {
   startWeek();
   $('home').hidden = !atHome || !settled(); $('gate').hidden = !atHome || settled(); $('bot').hidden = !atHome || !GAMES_ON;
@@ -3636,6 +3644,7 @@ function showHome() {
   showInstall(); allowZoom();
   if (!atHome) return;
   $('fs').style.display = settled() ? 'none' : '';
+  if (!settled()) leadWith();
   drawCrowd();
   if (pressing()) return;
   const list = [...people.filter(p => !p.open).map(p => ({ p, text: nameOf(p) || tr('Someone'), small: stateOf(p),
