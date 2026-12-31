@@ -1,4 +1,4 @@
-// The computer keeps the game moving, and the crown, bottom left, makes it play its very best until the feather takes it back
+// The computer keeps the game moving. It plays its very best from your second game on, and the feather and crown, bottom left, switch between that and an easier game
 const { launch, U } = require('./lib');
 (async () => {
   const b = await launch(); let bad = 0;
@@ -43,6 +43,17 @@ const { launch, U } = require('./lib');
     }
     await p.context().close();
   }));
+  // Expert's what you get, apart from your first game, until you pick
+  for (const [name, size] of [['phone', { width: 390, height: 844 }], ['computer', { width: 1440, height: 900 }]]) {
+    const p = await open(size), on = () => p.evaluate(() => { agShowAll(); return $('expert').classList.contains('on') && expertOn(); });
+    const next = async () => { await p.evaluate(() => { store.del('ft-bot'); }); await p.reload(); await p.waitForFunction(() => !!ag && boardOn(), null, { timeout: 15000 }); };
+    ok(`${name}: your first game is the easier one`, !await on()); await p.evaluate(() => { const o = agOpen([]).slice(0, 2); ag = { ...ag, stones: o.map(q => ({ ...q, who: 'bot', c: theirColour })), easy: true, phase: 'done', winner: 'bot' }; botGo(); }); ok(`${name}: and stays so once it’s over`, !await on());
+    await next(); ok(`${name}: the next is expert without asking`, await on()); if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/${name}-second-game.png` });
+    await p.evaluate(() => { ag = { ...ag, stones: [], starter: 'bot', turn: 'bot', phase: 'place' }; botBusy = false; botGo(); }); ok(`${name}: and the computer plays it that way`, await p.evaluate(() => ag.expert && !ag.easy));
+    ok(`${name}: an easier game already under way isn’t changed`, await p.evaluate(() => { const was = ag; ag = { ...ag, expert: undefined, easy: undefined, stones: [{ x: 3, y: 3, who: 'bot', c: 0 }] }; const v = expertOn(); ag = was; return !v; }));
+    await p.click('#expert'); ok(`${name}: the feather takes you back`, !await on()); await next(); ok(`${name}: and that’s remembered`, !await on());
+    await p.click('#expert'); await next(); ok(`${name}: so is the crown`, await on()); await p.context().close();
+  }
   // Where a worker can't run, the usual computer at full strength steps in
   for (const [how, before] of [['no workers', () => { window.Worker = function () { throw new Error('no'); }; }], ['a broken one', () => { const W = Worker; window.Worker = function () { return new W(URL.createObjectURL(new Blob(['throw new Error("no")']))); }; }]]) {
     const p = await open({ width: 390, height: 844 }, before); await p.evaluate(() => { store.set('ft-bot-expert', '1'); dull = 0; }); const r = await play(p); ok(`with ${how} it still plays on`, r.full === 49 && r.fair && await p.evaluate(() => dull) > 10, JSON.stringify(r)); await p.context().close();
