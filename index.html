@@ -3305,7 +3305,12 @@ function expertBrain() {
     burst();
   };
 }
-const expertOn = () => bot && !!store.get('ft-bot-expert');
+// Expert unless you've picked the easier game ('0'; '1' is picking expert). Until you pick, two games stay easier: the first you finish, so
+// someone new isn't flattened, and one that was already under way that way. To make the first expert too, take out the ft-bot-done part
+const expertOn = () => {
+  const pick = store.get('ft-bot-expert'); if (!bot || pick) return !!bot && pick === '1';
+  return !!store.get('ft-bot-done') && !(ag && (ag.easy || !ag.expert && ag.stones.some(s => s.who === 'bot')));
+};
 let expert = null, expertAsk = 0, expertTell = null;   // the worker, which question it's on, and who hears each light. false if this browser can't run it
 function expertWake() {
   if (expert !== null) return expert;
@@ -3365,7 +3370,7 @@ function botGo() {
   agShowAll(); light();
 }
 $('expert').onclick = () => {
-  if (expertOn()) store.del('ft-bot-expert'); else { store.set('ft-bot-expert', '1'); expertWake(); }
+  if (expertOn()) store.set('ft-bot-expert', '0'); else { store.set('ft-bot-expert', '1'); expertWake(); }
   buzz(12); agShowAll();
   say(expertOn() ? tr`Expert. ${shownName()} will play its very best` : tr('Back to the easier game'), 3);
 };
