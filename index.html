@@ -168,6 +168,9 @@
   #expert.sym { left: calc(16px + env(safe-area-inset-left)); bottom: calc(37px + env(safe-area-inset-bottom)); transform: none; width: 36px !important; height: 36px; line-height: 0; }
   #expert::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; }   /* smaller to look at, but no harder to tap */
   #expert svg { width: 18px; height: 18px; vertical-align: middle; } #expert .up { color: #e47b12; } #expert .down, #expert.on .up { display: none; } #expert.on .down { display: inline; }
+  /* Across from it while expert's on: the leaderboard */
+  #ranks-open.sym { left: auto; right: calc(16px + env(safe-area-inset-right)); bottom: calc(37px + env(safe-area-inset-bottom)); transform: none; width: 36px !important; height: 36px; line-height: 0; }
+  #ranks-open::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; } #ranks-open svg { width: 18px; height: 18px; vertical-align: middle; }
   #share-result svg { width: 22px; height: 22px; vertical-align: middle; }
   #help.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 16px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
   #piece-day { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 0; right: 0; z-index: 1; text-align: center; font-size: 12px; letter-spacing: .12em; color: var(--cream); opacity: .4; pointer-events: none; }
@@ -334,6 +337,16 @@
   #crowd-done { position: fixed; z-index: 1; top: calc(10px + env(safe-area-inset-top)); left: 8px; padding: 12px; border: 0; border-radius: 999px; background: #000; color: var(--soft); font: inherit; font-size: 14px; }
   #crowd .row { text-align: left; padding: 9px 2px; touch-action: pan-y pinch-zoom; } #crowd .row i { flex: none; width: 42px; height: 42px; margin-right: 12px; border-radius: 50%; }
   #crowd .row span { min-width: 0; } #crowd .row b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #crowd .row.due small { color: var(--cream); }
+  #ranks { position: fixed; inset: 0; z-index: 5; background: #000; overflow-y: auto; touch-action: pan-y pinch-zoom; animation: arrive .45s ease-out; }
+  #ranks .step { margin: 0 auto; padding: calc(64px + env(safe-area-inset-top)) 0 calc(28px + env(safe-area-inset-bottom)); }
+  #ranks-done { position: fixed; z-index: 1; top: calc(10px + env(safe-area-inset-top)); left: 8px; padding: 12px; border: 0; border-radius: 999px; background: #000; color: var(--soft); font: inherit; font-size: 14px; }
+  #ranks .lead { margin-bottom: 26px; } #ranks-list { list-style: none; margin: 0 -10px 18px; padding: 0; font-size: 18px; font-variant-numeric: tabular-nums; }
+  #ranks-list li { display: flex; align-items: center; min-height: 44px; padding: 0 12px 0 6px; border-radius: 14px; }
+  #ranks-list .place { flex: none; width: 34px; padding-right: 6px; text-align: right; color: var(--soft); } #ranks-list .place.long { width: auto; min-width: 34px; font-size: 15px; } #ranks-list i { flex: none; width: 34px; height: 34px; margin-right: 6px; border-radius: 50%; }
+  #ranks-list b { flex: 1; min-width: 0; font-weight: 400; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #ranks-list small { flex: none; margin-left: 10px; font-size: 16px; color: var(--soft); }
+  #ranks-list .me { background: #392c23; box-shadow: inset 0 0 0 1px #e47b12; } #ranks-list .me :is(b, small) { color: #fff5e8; } #ranks-list .me .place { color: #e47b12; } #ranks-list .me { min-height: 58px; } #ranks-list em { display: block; margin-top: -3px; font-style: normal; font-size: 14px; color: var(--soft); }
+  #ranks-list small { position: relative; } #ranks-list s { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #ranks-list .gap { justify-content: center; min-height: 26px; color: var(--soft); }
   #me-version { display: inline; margin: 0; font-size: 13px; color: #8f745e; }
   #lesson { position: fixed; inset: 0; z-index: 5; text-align: center; animation: arrive .45s ease-out; touch-action: manipulation; }
   body.learning :is(#leave, #fs, #trail-note, #reachbar, #label, #piece-day, #home, #bot, #install) { visibility: hidden; }
@@ -362,6 +375,7 @@
   @media (max-height: 600px) {
     #trail-note { top: calc(56px + env(safe-area-inset-top)); } #label.low { top: calc(58px + env(safe-area-inset-top)); }
     #retire.sym, #more.sym, #help.sym { top: auto; bottom: calc(49px + env(safe-area-inset-bottom)); }
+    #ranks-open.sym { right: auto; left: calc(62px + env(safe-area-inset-left)); }
     #share-result.sym { right: 52px; bottom: calc(49px + env(safe-area-inset-bottom)); width: 28px !important; height: 28px; } #share-result svg { width: 16px; height: 16px; }
   }
   @media (max-height: 600px) and (max-width: 359px) { #draw.sym { padding: 0 4px !important; } }   /* clear of the dots beside it */
@@ -419,6 +433,7 @@
   <button id="link" class="btn primary sym" hidden>Send a link</button>
   <button id="finish" class="btn primary sym" hidden></button>
   <button id="expert" class="btn primary sym" hidden><svg class="up" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4.6 16.2 3.2 7.6 8 11l4-6.6L16 11l4.8-3.4-1.4 8.6zM5 19.4h14"/></svg><svg class="down" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 12.2a6 6 0 0 0-8.5-8.5L5 10.5V19h8.5zM16 8 2.5 21.5M17.5 15H9"/></svg></button>
+  <button id="ranks-open" class="btn primary sym" hidden aria-label="Leaderboard" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M9 20.5V9.5h6v11M3 20.5v-7h6M15 12.5h6v8M2 20.5h20"/><path d="M12 1.6l.9 2.2 2.3.2-1.8 1.5.6 2.3-2-1.3-2 1.3.6-2.3L8.8 4l2.3-.2z" fill="currentColor" stroke="none"/></svg></button>
   <button id="help" class="btn primary sym" hidden aria-label="How to play">?</button>
   <button id="retire" class="btn primary sym" hidden aria-label="Give up this game">⚑</button>
   <button id="more" class="btn primary sym" hidden aria-label="More options" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="4.5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="19.5" r="2.2"/></svg></button>
@@ -440,6 +455,14 @@
   <div id="crowd-list"></div>
   <p class="small" id="crowd-none" hidden>Nobody by that name</p>
   <button class="btn text" id="crowd-stop"></button>
+</div></div>
+<div id="ranks" hidden role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="ranks-title"><button id="ranks-done">Back</button><div class="step">
+  <p class="lead" id="ranks-title">Leaderboard</p>
+  <p class="small">Games won against the computer, with expert on from start to finish.</p>
+  <ol id="ranks-list"></ol>
+  <p class="small" id="ranks-text" role="status"></p>
+  <button class="btn primary" id="ranks-join" hidden></button>
+  <button class="btn text" id="ranks-off" hidden>Take me off the leaderboard</button>
 </div></div>
 <div id="install" hidden><img src="icon-192.png?v=3" alt=""><span id="install-text"></span><button id="install-yes"></button><button id="install-no" aria-label="Not now">×</button></div>
 <div id="me" hidden role="dialog" aria-modal="true" tabindex="-1" aria-label="Your profile"><div class="step">
@@ -2477,7 +2500,7 @@ function offerFinish() {
   const b = $('finish');
   if (b.hidden = !canFinish() || !$('draw').hidden) return;
   b.textContent = tr('Finish it and play again');
-  const r = b.getBoundingClientRect(), near = ['help', 'retire', 'more', 'expert', 'dance'].map(i => $(i)).filter(e => !e.hidden).map(e => e.getBoundingClientRect());
+  const r = b.getBoundingClientRect(), near = ['help', 'retire', 'more', 'expert', 'ranks-open', 'dance'].map(i => $(i)).filter(e => !e.hidden).map(e => e.getBoundingClientRect());
   if (r.left < 12 || near.some(o => o.top < r.bottom && o.bottom > r.top && o.left < r.right + 8 && o.right > r.left - 8)) b.textContent = tr('Finish it');
 }
 function agShowAll() {
@@ -2501,6 +2524,7 @@ function agShowAll() {
   if ($('more').hidden) $('menu').hidden = true;   // the board's gone from behind it
   sideBySide(); offerFinish();
   $('expert').hidden = !bot || !on; $('expert').classList.toggle('on', expertOn()); $('expert').ariaLabel = expertOn() ? tr('Easier game') : tr('Expert game');
+  $('ranks-open').hidden = !bot || !on || !(expertOn() || over && ag.expert);
   $('share-result').hidden = !over || !!bot || ag.gaveUp === me;
   $('confirm').hidden = !(on && agMyTurn() && (ag.phase === 'place' && agDraft.length && agDraft.length === agDue()));
   $('reachbar').classList.toggle('ready', !$('confirm').hidden);
@@ -2855,11 +2879,11 @@ function agAloud() {
 function allowZoom() {
   // Anywhere the sky is for playing with, two fingers are two lights: the first screen, a drawing, a Dance (and the minute after they leave one),
   // and a board while you wait for their go. Zoom is for a board you're playing or looking back at, and for anything with words to read
-  const words = ['ask', 'me', 'crowd', 'lesson'].some(i => !$(i).hidden), danced = agMode === 'dance' && Date.now() - apartAt < 6e4;
+  const words = ['ask', 'me', 'crowd', 'ranks', 'lesson'].some(i => !$(i).hidden), danced = agMode === 'dance' && Date.now() - apartAt < 6e4;
   const free = !words && (!!drawing || !!playing || solo || atHome || !boardOn() || danced || !bot && ag.phase !== 'done' && !agMyTurn());
   document.documentElement.classList.toggle('zoom', zoomed() || !free);   // once in, there's always a way back out
 }
-{ const eye = new MutationObserver(allowZoom); for (const i of ['ask', 'me', 'crowd', 'lesson']) eye.observe($(i), { attributeFilter: ['hidden'] }); }
+{ const eye = new MutationObserver(allowZoom); for (const i of ['ask', 'me', 'crowd', 'ranks', 'lesson']) eye.observe($(i), { attributeFilter: ['hidden'] }); }
 if (window.visualViewport) visualViewport.addEventListener('resize', () => { allowZoom(); if (!zoomed() && (w !== innerWidth || h !== innerHeight)) { resize(); agPrompt(); if (atHome) showHome(); } });
 // Sends the whole go and passes the turn, or ends the game. If they aren't here, you can then draw for them
 function agCommit() {
@@ -3313,6 +3337,7 @@ function botGo() {
   if (ag && ag.phase === 'done') {
     if (store.get('ft-bot-done') === String(ag.began)) return;
     store.set('ft-bot-done', String(ag.began)); if (!ag.expert) botLevel(ag.winner === me); tick('star_finished');   // a game with any expert goes in it says nothing about your level
+    if (ag.winner === me && ag.expert && !ag.easy) wonExpert(ag.began);
     if (ag.winner === me) agFireworks(myColour);   // no new colour: those only come from playing someone real
     return;
   }
@@ -3321,7 +3346,7 @@ function botGo() {
   const due = agDue(), last = [];
   let stones = ag.stones.map(({ t, ...s }) => s);
   const hard = expertOn(), think = hard ? expertGo(stones, due) : botThink;
-  if (hard) ag = { ...ag, expert: true };
+  ag = { ...ag, ...(hard ? { expert: true } : { easy: true }) };   // the leaderboard only counts games that were expert all through
   const light = () => {
     const began = performance.now(), mull = last.length ? rand(220, 420) : rand(500, 900);
     think(stones, sq => setTimeout(() => {
@@ -3342,6 +3367,58 @@ $('expert').onclick = () => {
   buzz(12); agShowAll();
   say(expertOn() ? tr`Expert. ${shownName()} will play its very best` : tr('Back to the easier game'), 3);
 };
+/* ---------- The leaderboard ----------
+   Wins on expert, for everyone who's asked to be on it. You're asked after your first. Your first name and a number make a star's name, like
+   Tom-452. The wins stay on this phone and the last 50 go up each time, so one that didn't get there goes with the next. The server counts each once */
+const starName = v => ((String(v || '').normalize('NFC').trim().split(/\s+/)[0].match(/[\p{L}\p{M}'’-]/gu) || []).slice(0, 12).join('').replace(/^[^\p{L}]+|[^\p{L}\p{M}]+$/gu, '')) || 'Star';   // the same as in server.js
+function myStar() {
+  let o = load('ft-star');
+  if (!o || !o.token) { o = { token: [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join(''), n: 100 + crypto.getRandomValues(new Uint32Array(1))[0] % 9900, on: false }; store.set('ft-star', JSON.stringify(o)); }
+  return o;
+}
+const myStarName = () => starName(myName()) + '-' + myStar().n, expertWins = () => load('ft-star-wins') || [];
+async function ranks(what = '') {
+  const o = myStar(), stop = new AbortController(), timer = setTimeout(() => stop.abort(), 10000);
+  try {
+    const a = await fetch('ranks' + (what || (o.on ? '/me' : '')), { method: 'POST', signal: stop.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what || !o.on ? { token: o.token } : { token: o.token, n: o.n, name: myName(), colour: myColour, games: expertWins() }) });
+    return a.ok ? await a.json() : null;
+  } catch (e) { return null; } finally { clearTimeout(timer); }
+}
+async function wonExpert(began) {
+  store.set('ft-star-wins', JSON.stringify([...new Set([...expertWins(), began])].slice(-50)));
+  if (myStar().on) { const a = await ranks(), mine = a && a.list.find(r => r.me); if (mine) say(tr`You’re number ${mine.place} on the leaderboard`, 5); return; }
+  if (store.get('ft-star-asked')) return;
+  setTimeout(() => {   // once the fireworks have had their moment
+    if (document.querySelector('[role=dialog]:not([hidden])')) return;
+    store.set('ft-star-asked', '1');
+    ask(tr('You beat expert'), tr`Would you like a place on the leaderboard? Everyone who plays Seven can see it. You’d be ${myStarName()}.`, tr('Join the leaderboard'), false, () => { $('ask').hidden = true; joinRanks(); });
+  }, 4000);
+}
+function joinRanks() { store.set('ft-star', JSON.stringify({ ...myStar(), on: true })); openRanks(); }
+let ranksAsk = 0;
+async function openRanks(what) {
+  const id = ++ranksAsk;
+  if ($('ranks').hidden) { $('ranks-list').replaceChildren(); $('ranks-text').textContent = ''; $('ranks-join').hidden = $('ranks-off').hidden = true; $('ranks').hidden = false; $('ranks').scrollTop = 0; }
+  const a = await ranks(what);
+  if (id !== ranksAsk) return;
+  if (!a) { $('ranks-text').textContent = tr('The leaderboard won’t load just now. Try again in a moment.'); return; }
+  if (what === '/off') store.set('ft-star', JSON.stringify({ ...myStar(), on: false }));
+  const on = myStar().on, mine = a.list.find(r => r.me), won = expertWins().length;
+  const row = r => {
+    const li = document.createElement('li'), place = document.createElement('span'), i = document.createElement('i'), b = document.createElement('b'), small = document.createElement('small');
+    place.className = 'place' + (r.place > 99 ? ' long' : ''); place.textContent = r.place; i.style.background = glow(paint(r.colour) === null ? 0 : r.colour, true); b.textContent = r.name; const n = document.createElement('span'), aloud = document.createElement('s'); n.textContent = r.wins; n.ariaHidden = 'true'; aloud.textContent = r.wins === 1 ? tr('1 win') : tr`${r.wins} wins`; small.append(n, aloud);   // the line at the top says what they are. A screen reader hears it each time
+    if (r.me) { li.className = 'me'; li.setAttribute('aria-current', 'true'); const you = document.createElement('em'); you.textContent = tr('You'); b.append(you); }
+    li.append(place, i, b, small); return li;
+  };
+  const gap = () => { const li = document.createElement('li'); li.className = 'gap'; li.ariaHidden = 'true'; li.textContent = '⋯'; return li; };
+  $('ranks-list').replaceChildren(...a.list.flatMap((r, k) => k && r.place > a.list[k - 1].place + 1 ? [gap(), row(r)] : [row(r)]));
+  $('ranks-text').textContent = mine ? tr`You’re number ${mine.place} of ${a.all}` : !a.list.length && !won ? tr('Nobody’s here yet. Win a game on expert and you could be first.') : !won || on ? tr('Win a game on expert to get a place.') : tr('You’ve won on expert, so there’s a place for you. Everyone who plays Seven can see the leaderboard.');
+  $('ranks-join').hidden = on || !won; $('ranks-join').textContent = tr`Join as ${myStarName()}`; $('ranks-off').hidden = !on;
+}
+$('ranks-open').onclick = () => openRanks();
+$('ranks-join').onclick = joinRanks;
+$('ranks-off').onclick = () => openRanks('/off');
+$('ranks-done').onclick = () => { ranksAsk++; $('ranks').hidden = true; };
 $('bot').onclick = () => { location.href = location.pathname + '?bot'; };
 
 /* ---------- Leaving things for each other ----------
@@ -4066,7 +4143,7 @@ const BOTH = {
   'ft-gifts': (w, m, t) => pickList(w, m, t), 'ft-praise': (w, m, t) => pickList(w, m, t, JSON.stringify),
   'ft-given': (w, m, t) => pickAll(w, m, t), 'ft-host': (w, m, t) => m.code === t.code ? pickAll(w, m, t) : m, 'ft-crowd-called': (w, m, t) => pickAll(w, m, t),
   'ft-crowd-seen': (w, m, t) => pickAll(w, m, t, (_, a, b) => parseInt(a, 36) > parseInt(b, 36) ? a : b),
-  'ft-unlocked': every(99), 'ft-gifts-sent': every(200), 'ft-used': every(200), 'ft-found': every(99), 'ft-gone': every(100), 'ft-invited': every(30), 'ft-finished': every(20),
+  'ft-unlocked': every(99), 'ft-gifts-sent': every(200), 'ft-used': every(200), 'ft-found': every(99), 'ft-gone': every(100), 'ft-invited': every(30), 'ft-finished': every(20), 'ft-star-wins': every(50), 'ft-star': (_, m, t) => m.on ? m : t,
   'ft-gift-owed': add, 'ft-week': (_, m, t) => Math.min(Number(m), Number(t)),   // the week began when it first began
   'ft-weeks': (w, m, t) => pickAll(w, m, t, (_, a, b) => ({ at: Math.min(a.at, b.at), n: Math.max(a.n, b.n) })),
   'ft-launch': (w, m, t) => ({ ...t, ...m, at: Math.min(m.at, t.at) }),
@@ -4573,7 +4650,7 @@ function homeFingers() {
 let checkedAt = Date.now();
 async function freshen() {
   const touching = [...comets.keys()].some(k => /^L\d/.test(k));   // real fingers, not the 7 on the opening screen
-  if (document.hidden || together || touching || intro || playing || drawing || feeling || lesson || seeking || asking || agDraft.length || !$('ask').hidden || !$('menu').hidden || !$('me').hidden || !$('crowd').hidden || Date.now() - checkedAt < 5000) return;
+  if (document.hidden || together || touching || intro || playing || drawing || feeling || lesson || seeking || asking || agDraft.length || !$('ask').hidden || !$('menu').hidden || !$('me').hidden || !$('crowd').hidden || !$('ranks').hidden || Date.now() - checkedAt < 5000) return;
   checkedAt = Date.now();
   try {
     const v = (await (await fetch('version', { cache: 'no-store' })).text()).trim();
@@ -4620,7 +4697,7 @@ function carryPack(withKeep = true) {
   if (h) all.push(...Object.entries(crowdNotes()).map(([k, v]) => [k, JSON.stringify(v)]));
   // The way to an iPhone's home screen is narrower than a saved copy, which has room for a host's hundreds
   const most = JSON.stringify(all);
-  return most.length < (withKeep ? 20000 : 48000) ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gifts-sent|gift-owed|colour|picked|given|week|weeks|today|gomoku-wins|unlocked|invited|praise|found|outshine-seen3|keep|brought|gone|host|launch)$/.test(k)));
+  return most.length < (withKeep ? 20000 : 48000) ? most : JSON.stringify(all.filter(([k]) => /^ft-(people|invites|opening|used|me|device|name|paid|gifts|gifts-sent|gift-owed|colour|picked|given|week|weeks|today|gomoku-wins|unlocked|invited|praise|found|outshine-seen3|keep|brought|gone|host|launch|star|star-wins|star-asked)$/.test(k)));
 }
 async function carryUp() {
   if (!carries || Date.now() < carryAt || !carryCode()) return;
@@ -4758,7 +4835,7 @@ addEventListener('contextmenu', e => e.preventDefault());
 /* ---------- Dialogs, for keyboards and screen readers ----------
    When one opens, that's where you are, and nothing behind it can be reached. When it closes you're back where you were */
 {
-  const list = ['crowd', 'me', 'lesson', 'menu', 'ask'].map($), from = new Map(), shown = new Set(); let pressed = null;   // lowest first
+  const list = ['crowd', 'ranks', 'me', 'lesson', 'menu', 'ask'].map($), from = new Map(), shown = new Set(); let pressed = null;   // lowest first
   addEventListener('click', e => { pressed = e.target.closest && e.target.closest('button'); }, true);
   const settle = () => {
     const held = document.activeElement, orbs = () => [...$('orbs').children], top = list.filter(d => !d.hidden).pop();
@@ -4778,11 +4855,11 @@ addEventListener('contextmenu', e => e.preventDefault());
    Back, or Escape on a computer, closes whatever is open on top before it leaves Seven. Opening an invite is left alone, so back returns to
    the chat it came from. CloseWatcher is how Chrome hands over the back button; anywhere without it, only Escape works */
 {
-  const open = () => invite ? null : ['ask', 'menu', 'me', 'crowd'].map(i => $(i)).find(e => !e.hidden) || null;
+  const open = () => invite ? null : ['ask', 'menu', 'me', 'crowd', 'ranks'].map(i => $(i)).find(e => !e.hidden) || null;
   const shut = () => {
     const e = open(); if (!e) return;
     if (e.id === 'menu') { e.hidden = true; return; }
-    const b = e.id === 'me' ? $('me-done') : e.id === 'crowd' ? $('crowd-done') : $('ask-no').hidden || $('ask-no').onclick === dropKeep ? $('ask-yes') : $('ask-no');   // the bottom button nearly always means no. Deleting a saved copy is the exception
+    const b = e.id === 'me' ? $('me-done') : e.id === 'crowd' ? $('crowd-done') : e.id === 'ranks' ? $('ranks-done') : $('ask-no').hidden || $('ask-no').onclick === dropKeep ? $('ask-yes') : $('ask-no');   // the bottom button nearly always means no. Deleting a saved copy is the exception
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // a name being typed is kept
     if (!b.disabled) b.click();
   };
@@ -4791,7 +4868,7 @@ addEventListener('contextmenu', e => e.preventDefault());
     if (open() && !watcher) { watcher = new CloseWatcher(); watcher.onclose = () => { watcher = null; shut(); setTimeout(watch, 0); }; }
     else if (!open() && watcher) { watcher.destroy(); watcher = null; }
   };
-  if ('CloseWatcher' in window) { const eye = new MutationObserver(watch); for (const i of ['ask', 'menu', 'me', 'crowd']) eye.observe($(i), { attributeFilter: ['hidden'] }); watch(); }
+  if ('CloseWatcher' in window) { const eye = new MutationObserver(watch); for (const i of ['ask', 'menu', 'me', 'crowd', 'ranks']) eye.observe($(i), { attributeFilter: ['hidden'] }); watch(); }
   else addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing && open()) { e.preventDefault(); shut(); } });
 }
 
