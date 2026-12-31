@@ -588,5 +588,7 @@
   "Nobody’s here yet. Win a game on expert and you could be first.": "Aún no hay nadie. Gana una partida en modo experto y podrías ser el primer nombre.",
   "Win a game on expert to get a place.": "Gana una partida en modo experto para tener un puesto.",
   "You’ve won on expert, so there’s a place for you. Everyone who plays Seven can see the leaderboard.": "Has ganado en modo experto, así que hay un puesto para ti. Todos los que juegan a Seven pueden ver la clasificación.",
-  "Join as {0}": "Entrar como {0}"
+  "Join as {0}": "Entrar como {0}",
+  "The ones marked “Set by Seven” aren’t people, just scores to beat.": "Los marcados como «Puesto por Seven» no son personas, solo marcas que superar.",
+  "Set by Seven": "Puesto por Seven"
 }

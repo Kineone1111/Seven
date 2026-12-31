@@ -346,6 +346,7 @@
   #ranks-list b { flex: 1; min-width: 0; font-weight: 400; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #ranks-list small { flex: none; margin-left: 10px; font-size: 16px; color: var(--soft); }
   #ranks-list .me { background: #392c23; box-shadow: inset 0 0 0 1px #e47b12; } #ranks-list .me :is(b, small) { color: #fff5e8; } #ranks-list .me .place { color: #e47b12; } #ranks-list .me { min-height: 58px; } #ranks-list em { display: block; margin-top: -3px; font-style: normal; font-size: 14px; color: var(--soft); }
   #ranks-list small { position: relative; } #ranks-list s { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #ranks-list .pace { min-height: 52px; } #ranks-list .pace b { color: var(--soft); } #ranks-list .pace i { position: relative; } #ranks-list .pace i::before { content: ''; position: absolute; inset: 11px; box-sizing: border-box; border: 1px solid #a88a70; border-radius: 50%; }
   #ranks-list .gap { justify-content: center; min-height: 26px; color: var(--soft); }
   #me-version { display: inline; margin: 0; font-size: 13px; color: #8f745e; }
   #lesson { position: fixed; inset: 0; z-index: 5; text-align: center; animation: arrive .45s ease-out; touch-action: manipulation; }
@@ -459,6 +460,7 @@
 <div id="ranks" hidden role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="ranks-title"><button id="ranks-done">Back</button><div class="step">
   <p class="lead" id="ranks-title">Leaderboard</p>
   <p class="small">Games won against the computer, with expert on from start to finish.</p>
+  <p class="small" id="ranks-pace" hidden>The ones marked “Set by Seven” aren’t people, just scores to beat.</p>
   <ol id="ranks-list"></ol>
   <p class="small" id="ranks-text" role="status"></p>
   <button class="btn primary" id="ranks-join" hidden></button>
@@ -3395,10 +3397,17 @@ async function wonExpert(began) {
   }, 4000);
 }
 function joinRanks() { store.set('ft-star', JSON.stringify({ ...myStar(), on: true })); openRanks(); }
+// Scores to beat while there are fewer than ten people. They're named after real stars, always say they're set by Seven, and are never given a
+// place, so yours is only ever among people. The lowest go first as people arrive. They live here, not in the database, so they're never counted
+const PACE = [['Vega', 12], ['Rigel', 9], ['Altair', 7], ['Deneb', 5], ['Antares', 4], ['Mira', 3], ['Polaris', 2], ['Spica', 1]];
+function withPace(list) {
+  const pace = PACE.slice(0, Math.max(0, 10 - list.length)).map(([name, wins]) => ({ name, wins, pace: true }));
+  return [...list, ...pace].sort((a, b) => b.wins - a.wins || !!a.pace - !!b.pace);   // level with one is past it
+}
 let ranksAsk = 0;
 async function openRanks(what) {
   const id = ++ranksAsk;
-  if ($('ranks').hidden) { $('ranks-list').replaceChildren(); $('ranks-text').textContent = ''; $('ranks-join').hidden = $('ranks-off').hidden = true; $('ranks').hidden = false; $('ranks').scrollTop = 0; }
+  if ($('ranks').hidden) { $('ranks-list').replaceChildren(); $('ranks-text').textContent = ''; $('ranks-pace').hidden = true; $('ranks-join').hidden = $('ranks-off').hidden = true; $('ranks').hidden = false; $('ranks').scrollTop = 0; }
   const a = await ranks(what);
   if (id !== ranksAsk) return;
   if (!a) { $('ranks-text').textContent = tr('The leaderboard won’t load just now. Try again in a moment.'); return; }
@@ -3406,12 +3415,14 @@ async function openRanks(what) {
   const on = myStar().on, mine = a.list.find(r => r.me), won = expertWins().length;
   const row = r => {
     const li = document.createElement('li'), place = document.createElement('span'), i = document.createElement('i'), b = document.createElement('b'), small = document.createElement('small');
-    place.className = 'place' + (r.place > 99 ? ' long' : ''); place.textContent = r.place; i.style.background = glow(paint(r.colour) === null ? 0 : r.colour, true); b.textContent = r.name; const n = document.createElement('span'), aloud = document.createElement('s'); n.textContent = r.wins; n.ariaHidden = 'true'; aloud.textContent = r.wins === 1 ? tr('1 win') : tr`${r.wins} wins`; small.append(n, aloud);   // the line at the top says what they are. A screen reader hears it each time
+    place.className = 'place' + (r.place > 99 ? ' long' : ''); place.textContent = r.place || ''; i.style.background = r.pace ? '' : glow(paint(r.colour) === null ? 0 : r.colour, true); b.textContent = r.name; const n = document.createElement('span'), aloud = document.createElement('s'); n.textContent = r.wins; n.ariaHidden = 'true'; aloud.textContent = r.wins === 1 ? tr('1 win') : tr`${r.wins} wins`; small.append(n, aloud);   // the line at the top says what they are. A screen reader hears it each time
     if (r.me) { li.className = 'me'; li.setAttribute('aria-current', 'true'); const you = document.createElement('em'); you.textContent = tr('You'); b.append(you); }
+    if (r.pace) { li.className = 'pace'; const by = document.createElement('em'); by.textContent = tr('Set by Seven'); b.append(by); }
     li.append(place, i, b, small); return li;
   };
   const gap = () => { const li = document.createElement('li'); li.className = 'gap'; li.ariaHidden = 'true'; li.textContent = '⋯'; return li; };
-  $('ranks-list').replaceChildren(...a.list.flatMap((r, k) => k && r.place > a.list[k - 1].place + 1 ? [gap(), row(r)] : [row(r)]));
+  const all = withPace(a.list); $('ranks-pace').hidden = !all.some(r => r.pace);
+  $('ranks-list').replaceChildren(...all.flatMap((r, k) => k && r.place > all[k - 1].place + 1 ? [gap(), row(r)] : [row(r)]));
   $('ranks-text').textContent = mine ? tr`You’re number ${mine.place} of ${a.all}` : !a.list.length && !won ? tr('Nobody’s here yet. Win a game on expert and you could be first.') : !won || on ? tr('Win a game on expert to get a place.') : tr('You’ve won on expert, so there’s a place for you. Everyone who plays Seven can see the leaderboard.');
   $('ranks-join').hidden = on || !won; $('ranks-join').textContent = tr`Join as ${myStarName()}`; $('ranks-off').hidden = !on;
 }
