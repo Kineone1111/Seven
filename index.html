@@ -152,7 +152,15 @@
   @media (max-height: 500px) and (min-aspect-ratio: 3/2) and (pointer: coarse) { #upright { display: flex; } }
   @keyframes yourgo { 50% { text-shadow: 0 0 16px rgba(255,196,96,.55); } }
   @media (prefers-reduced-motion: reduce) { #trail-note.mine, #trail-note.over { animation: none; } }
-  #retire.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
+  #retire.sym, #more.sym { top: calc(64px + env(safe-area-inset-top)); bottom: auto; left: auto; right: 52px; transform: none; width: 28px !important; height: 28px; line-height: 28px; font-size: 14px; opacity: .6; }
+  /* Three dots, in the flag's place on a real person's board, and what they open. The menu covers the screen, unseen, so a tap anywhere else closes it */
+  #more svg { width: 17px; height: 17px; vertical-align: middle; } #more.sym { line-height: 0; }
+  #more::after { content: ''; position: absolute; inset: -8px -4px -8px -10px; }   /* smaller to look at, but no harder to tap */
+  #menu { position: fixed; inset: 0; z-index: 5; }
+  #menu-list { position: absolute; box-sizing: border-box; min-width: 210px; max-width: 300px; padding: 6px 0; border-radius: 18px; background: #392c23; box-shadow: 0 10px 40px 8px rgba(0,0,0,.75); animation: arrive .15s ease-out; }
+  #menu-list button { display: block; width: 100%; box-sizing: border-box; padding: 14px 20px; border: 0; background: none; color: var(--cream); font: inherit; font-size: 17px; text-align: left; line-height: 1.25; overflow-wrap: anywhere; }
+  #menu-list button:active { background: #4d3c30; } @media (hover: hover) { #menu-list button:hover { background: #4d3c30; } } #menu-list button:focus-visible { outline: 2px solid var(--cream); outline-offset: -4px; border-radius: 14px; }
+  #menu-list #menu-remove { border-top: 1px solid rgba(246,230,212,.16); }
   /* Beside Play again, across from Dance */
   #share-result.sym { left: auto; right: calc(16px + env(safe-area-inset-right)); bottom: calc(31px + env(safe-area-inset-bottom)); transform: none; width: 48px !important; height: 48px; line-height: 0; }
   @media (min-width: 1000px) { #share-result.sym { left: calc(50% + 84px); right: auto; } }
@@ -202,8 +210,8 @@
   /* A big screen is further away, so what's in the corners is bigger and brighter. The same screens as roomBeside */
   @media (min-width: 1000px) and (min-height: 501px) and (min-aspect-ratio: 5/4) {
     #fs, #leave { font-size: 18px; color: var(--cream); } #fs { right: 12px; } #leave { left: 12px; }
-    #help.sym, #retire.sym { top: calc(66px + env(safe-area-inset-top)); width: 38px !important; height: 38px; line-height: 38px; font-size: 19px; opacity: .9; }
-    #help.sym { right: 22px; } #retire.sym { right: 72px; }
+    #help.sym, #retire.sym, #more.sym { top: calc(66px + env(safe-area-inset-top)); width: 38px !important; height: 38px; line-height: 38px; font-size: 19px; opacity: .9; }
+    #help.sym { right: 22px; } #retire.sym, #more.sym { right: 72px; } #more svg { width: 22px; height: 22px; }
   }
   /* A small light that breathes at the same pace as someone who's here now, with a tiny comet wandering round it like theirs (drawn by homeFingers) */
   #bot { right: 10px; width: 56px; height: 56px; padding: 0; }
@@ -350,13 +358,13 @@
   #gate h1 { font-weight: 300; font-size: 54px; line-height: 1; margin: 0 0 12px; letter-spacing: .02em; } #gate h1 + .lead { transition: opacity .7s; font-size: 20px; color: var(--soft); margin-bottom: 30px; }
   #gate #why { margin: 30px auto 0; max-width: 290px; font-size: 14px; line-height: 1.45; opacity: .75; text-wrap: balance; }
   @media (max-height: 620px) { #gate #why { display: none; } }   /* the 7 needs the room */
-  /* Very short screens, like a small iPhone in Safari: the words go up, and the flag and ? go down beside the tick */
+  /* Very short screens, like a small iPhone in Safari: the words go up, and the dots and ? go down beside the tick */
   @media (max-height: 600px) {
     #trail-note { top: calc(56px + env(safe-area-inset-top)); } #label.low { top: calc(58px + env(safe-area-inset-top)); }
-    #retire.sym, #help.sym { top: auto; bottom: calc(49px + env(safe-area-inset-bottom)); }
+    #retire.sym, #more.sym, #help.sym { top: auto; bottom: calc(49px + env(safe-area-inset-bottom)); }
     #share-result.sym { right: 52px; bottom: calc(49px + env(safe-area-inset-bottom)); width: 28px !important; height: 28px; } #share-result svg { width: 16px; height: 16px; }
   }
-  @media (max-height: 600px) and (max-width: 359px) { #draw.sym { padding: 0 4px !important; } }   /* clear of the flag beside it */
+  @media (max-height: 600px) and (max-width: 359px) { #draw.sym { padding: 0 4px !important; } }   /* clear of the dots beside it */
   @media (max-height: 500px) { #install { display: none; } }   /* it would cover someone. It's in the profile too */
   #gate #what { margin: -22px 0 28px; }
   .step { text-align: center; color: var(--cream); width: min(320px, 84vw); }
@@ -412,7 +420,8 @@
   <button id="finish" class="btn primary sym" hidden></button>
   <button id="expert" class="btn primary sym" hidden><svg class="up" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4.6 16.2 3.2 7.6 8 11l4-6.6L16 11l4.8-3.4-1.4 8.6zM5 19.4h14"/></svg><svg class="down" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 12.2a6 6 0 0 0-8.5-8.5L5 10.5V19h8.5zM16 8 2.5 21.5M17.5 15H9"/></svg></button>
   <button id="help" class="btn primary sym" hidden aria-label="How to play">?</button>
-  <button id="retire" class="btn primary sym" hidden aria-label="Give up this board">⚑</button>
+  <button id="retire" class="btn primary sym" hidden aria-label="Give up this game">⚑</button>
+  <button id="more" class="btn primary sym" hidden aria-label="More options" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="4.5" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="12" cy="19.5" r="2.2"/></svg></button>
   <button id="share-result" class="btn primary sym" hidden aria-label="Share the result"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14.5V3.5M8 7l4-4 4 4M7.5 10.5H6A1.5 1.5 0 0 0 4.5 12v7A1.5 1.5 0 0 0 6 20.5h12a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5h-1.5"/></svg></button>
 </div>
 <div id="home" hidden>
@@ -455,6 +464,7 @@
   <button id="lesson-skip" class="corner">Skip</button>
   <div id="lesson-foot"><div id="lesson-dots"></div><button id="lesson-next" class="btn primary"></button></div>
 </div>
+<div id="menu" hidden role="dialog" aria-modal="true" aria-label="More options" tabindex="-1"><div id="menu-list"><button id="menu-rename"></button><button id="menu-retire">Give up this game</button><button id="menu-remove"></button></div></div>
 <div id="ask" hidden role="dialog" aria-modal="true" aria-labelledby="ask-title" tabindex="-1"><div class="step">
   <p class="lead" id="ask-title"></p>
   <div class="note" id="ask-note" hidden><img src="icon-192.png?v=3" alt=""><div><b>Your go</b><span id="note-who"></span></div></div>
@@ -2449,13 +2459,13 @@ function openGo() {
   });
   $('ask-no').textContent = tr('I’m someone else'); $('ask').classList.add('soft');
 }
-// On a short phone the flag and ? are down here too, so the two of them sit to the left of those. Where even that's too tight, the link is the one that stays
+// On a short phone the dots (or flag) and ? are down here too, so the two of them sit to the left of those. Where even that's too tight, the link is the one that stays
 function sideBySide() {
   const bar = $('reachbar'), link = $('link'), other = ['draw', 'nudge'].map(i => $(i)).find(b => !b.hidden);
   bar.classList.remove('two', 'snug');
   if (link.hidden || !other) return;
   bar.classList.add('two');
-  const gap = 6, low = ['help', 'retire'].map(i => $(i)).filter(b => !b.hidden).map(b => b.getBoundingClientRect()).filter(r => r.bottom > link.getBoundingClientRect().top);
+  const gap = 6, low = ['help', 'retire', 'more'].map(i => $(i)).filter(b => !b.hidden).map(b => b.getBoundingClientRect()).filter(r => r.bottom > link.getBoundingClientRect().top);
   const end = Math.min(w - 12, ...low.map(r => r.left - 8)), wide = () => other.offsetWidth + gap + link.offsetWidth;
   if (wide() > end - 12) bar.classList.add('snug');
   if (wide() > end - 12) { other.hidden = true; return bar.classList.remove('two', 'snug'); }
@@ -2467,7 +2477,7 @@ function offerFinish() {
   const b = $('finish');
   if (b.hidden = !canFinish() || !$('draw').hidden) return;
   b.textContent = tr('Finish it and play again');
-  const r = b.getBoundingClientRect(), near = ['help', 'retire', 'expert', 'dance'].map(i => $(i)).filter(e => !e.hidden).map(e => e.getBoundingClientRect());
+  const r = b.getBoundingClientRect(), near = ['help', 'retire', 'more', 'expert', 'dance'].map(i => $(i)).filter(e => !e.hidden).map(e => e.getBoundingClientRect());
   if (r.left < 12 || near.some(o => o.top < r.bottom && o.bottom > r.top && o.left < r.right + 8 && o.right > r.left - 8)) b.textContent = tr('Finish it');
 }
 function agShowAll() {
@@ -2485,7 +2495,10 @@ function agShowAll() {
   $('help').hidden = idle || agHome || !on;
   $('skip').hidden = !drawing || (!!drawing.start && !drawing.preview); $('skip').classList.toggle('low', !!drawing && drawing.preview);
   $('send').hidden = $('again').hidden = !drawing || !drawing.preview;
-  $('retire').hidden = idle || !on || ag.phase === 'done' || ag.phase === 'fill';
+  // With someone real it's the three dots, which stay once a game's over. The computer, or someone who hasn't joined yet, just has the flag
+  const real = !!person && !bot, canRetire = !idle && on && ag.phase !== 'done' && ag.phase !== 'fill';
+  $('more').hidden = idle || !on || !real || ag.phase === 'fill'; $('retire').hidden = real || !canRetire; $('menu-retire').hidden = !canRetire;
+  if ($('more').hidden) $('menu').hidden = true;   // the board's gone from behind it
   sideBySide(); offerFinish();
   $('expert').hidden = !bot || !on; $('expert').classList.toggle('on', expertOn()); $('expert').ariaLabel = expertOn() ? tr('Easier game') : tr('Expert game');
   $('share-result').hidden = !over || !!bot || ag.gaveUp === me;
@@ -2921,11 +2934,23 @@ $('again').onclick = startDraw;
 $('confirm').onclick = confirmMove;
 $('help').onclick = startLesson;
 $('finish').onclick = () => ask(tr('Finish this game?'), tr`The last squares fill in by themselves and ${shownName()} wins this one. Then a new game starts.`, tr('Finish it'), false, () => { $('ask').hidden = true; finishBoard(); });
+// The three dots. The menu opens beside them, upwards where they're at the bottom
+function openMenu() {
+  const at = $('more').getBoundingClientRect(), s = $('menu-list').style, low = at.top > innerHeight / 2;
+  const right = Math.max(12, innerWidth - at.right); s.right = right + 'px'; s.maxWidth = Math.min(300, innerWidth - right - 12) + 'px'; s.top = low ? '' : at.bottom + 8 + 'px'; s.bottom = low ? innerHeight - at.top + 8 + 'px' : '';
+  $('menu-rename').textContent = tr`Rename ${shownName()}`; $('menu-remove').textContent = tr`Remove ${shownName()}`;
+  $('menu').hidden = false;
+}
+$('more').onclick = openMenu;
+$('menu').onclick = () => { $('menu').hidden = true; };   // whatever was tapped, or nothing
+$('menu-rename').onclick = () => { if (person) rename({ p: person, text: shownName() }); };
+$('menu-retire').onclick = () => $('retire').onclick();
+$('menu-remove').onclick = () => { if (person) remove({ p: person, text: shownName() }); };
 $('retire').onclick = () => {
-  if (!ag) return;
-  if (bot) return ask(tr('Give up this board?'), tr`${shownName()} wins this one, and the board is cleared.`, tr('Give up'), false, () => { if (!ag.expert) botLevel(false); store.del('ft-bot'); location.href = location.pathname; });
+  if (!ag || ag.phase === 'done') return;
+  if (bot) return ask(tr('Give up this game?'), tr`${shownName()} wins this one, and the board is cleared.`, tr('Give up'), false, () => { if (!ag.expert) botLevel(false); store.del('ft-bot'); location.href = location.pathname; });
   // Once you've both had a go, giving up hands them the win. Before that there's nothing to win, so it's just cleared
-  if (ag.stones.length > AG_OPENING) return ask(tr('Give up this board?'), tr`${shownName()} wins this one.`, tr('Give up'), false, () => {
+  if (ag.stones.length > AG_OPENING) return ask(tr('Give up this game?'), tr`${shownName()} wins this one.`, tr('Give up'), false, () => {
     $('ask').hidden = true; agDrag = null; agDraft = []; tick('board_given_up');
     agAct({ phase: 'done', winner: agOther() || 'them', gaveUp: me, shape: null }, false, 'gaveup');
   });
@@ -3696,20 +3721,25 @@ function drawSeven() {
   });
   if (el.hidden) places(true);
 }
-// Tapping someone's light opens your board. Holding it is for changing it, or letting go
+// Tapping someone's light opens your board. Holding it is for changing it, or letting go, which the three dots on their board do too
 function about(o) {
   if (o.i) {
     ask(o.i.name ? tr`Waiting for ${o.i.name}` : tr('Waiting for them'), inviteDays(o.i) > 1 ? tr`They haven’t joined yet. The link works for ${inviteDays(o.i)} more days, then their place opens up.` : tr('They haven’t joined yet. This is the link’s last day, then their place opens up.'), tr('Send it again'), false, () => lightFirst(o.i) || offer(o.i));
   } else {
-    ask(o.text, tr('What you call them. Only you see this.'), tr('Save'), true, () => {
-      const v = $('ask-name').value.trim();
-      if (v && v !== nameOf(o.p)) { o.p.called = v; save(); }
-      $('ask').hidden = true; showHome();
-    });
-    $('ask-name').placeholder = tr('Their name'); $('ask-name').autocomplete = 'off'; $('ask-name').value = nameOf(o.p);
+    rename(o);
   }
   $('ask-alt').textContent = o.p ? tr('Remove') : tr('Cancel invite'); $('ask-alt').hidden = false; $('ask-alt').onclick = () => remove(o);
   $('ask-no').textContent = tr('Close');
+}
+// Someone's details are replaced when they arrive, which can happen while a question about them is open
+const latest = p => people.find(q => q.room === p.room) || p;
+function rename(o) {
+  ask(o.text, tr('What you call them. Only you see this.'), tr('Save'), true, () => {
+    const v = $('ask-name').value.trim(), p = latest(o.p);
+    if (v && v !== nameOf(p)) { p.called = v; save(); }
+    $('ask').hidden = true; showHome(); if (!atHome) showReach();
+  });
+  $('ask-name').placeholder = tr('Their name'); $('ask-name').autocomplete = 'off'; $('ask-name').value = nameOf(o.p); $('ask-no').textContent = tr('Close');
 }
 // Taking someone off your list ends any board you're playing, so they aren't left waiting for a go that never comes. They see that you gave up
 async function endBoardWith(p) {
@@ -3722,12 +3752,17 @@ async function endBoardWith(p) {
 }
 function remove(o) {
   const gone = () => {
+    if (o.p) o.p = latest(o.p);
+    // From their board, you go home first. If they're there too, the line stays open just long enough to show them how it ended
+    let line = null;
+    if (o.p && !atHome && o.p.room === roomKey) { if (together && ws) { line = ws; line.onmessage = null; ws = null; } agDrag = null; agDraft = []; agGoHome(); person = null; }
     // Take them off the screen first. Noting it for the notifications can follow behind
     if (o.p) { people = people.filter(p => p !== o.p); delete given[o.p.room]; store.set('ft-gone', JSON.stringify([...(load('ft-gone') || []), o.p.room].slice(-100))); online.delete(o.p.room); if (o.p.open) dropFromCrowd(o.p); if (store.get('ft-room') === o.p.room) store.del('ft-room'); }
     else invites = invites.filter(i => i !== o.i);
     $('ask').hidden = true;
     save(); showHome();
-    if (o.p && o.p.room && o.p.who) endBoardWith(o.p);
+    const ended = o.p && o.p.room && o.p.who ? endBoardWith(o.p) : Promise.resolve();
+    if (line) ended.catch(() => {}).then(() => { if (line.readyState === 1) line.send(JSON.stringify({ type: 'game', g: 'outshine', act: 'move' })); line.close(); });
     if (o.p && o.p.room && o.p.who) boxed([], [], [`touch:${o.p.room}:${me}`, `touch:${o.p.room}:${o.p.who}`]);
     if (o.p && o.p.room) store.del('ft-hello-' + o.p.room), box('blocked', 'readwrite', s => s.put(1, o.p.room)).catch(() => {});
     endInvite(o.i);
@@ -4529,7 +4564,7 @@ function homeFingers() {
 let checkedAt = Date.now();
 async function freshen() {
   const touching = [...comets.keys()].some(k => /^L\d/.test(k));   // real fingers, not the 7 on the opening screen
-  if (document.hidden || together || touching || intro || playing || drawing || feeling || lesson || seeking || asking || agDraft.length || !$('ask').hidden || !$('me').hidden || !$('crowd').hidden || Date.now() - checkedAt < 5000) return;
+  if (document.hidden || together || touching || intro || playing || drawing || feeling || lesson || seeking || asking || agDraft.length || !$('ask').hidden || !$('menu').hidden || !$('me').hidden || !$('crowd').hidden || Date.now() - checkedAt < 5000) return;
   checkedAt = Date.now();
   try {
     const v = (await (await fetch('version', { cache: 'no-store' })).text()).trim();
@@ -4714,7 +4749,7 @@ addEventListener('contextmenu', e => e.preventDefault());
 /* ---------- Dialogs, for keyboards and screen readers ----------
    When one opens, that's where you are, and nothing behind it can be reached. When it closes you're back where you were */
 {
-  const list = ['crowd', 'me', 'lesson', 'ask'].map($), from = new Map(), shown = new Set(); let pressed = null;   // lowest first
+  const list = ['crowd', 'me', 'lesson', 'menu', 'ask'].map($), from = new Map(), shown = new Set(); let pressed = null;   // lowest first
   addEventListener('click', e => { pressed = e.target.closest && e.target.closest('button'); }, true);
   const settle = () => {
     const held = document.activeElement, orbs = () => [...$('orbs').children], top = list.filter(d => !d.hidden).pop();
@@ -4734,9 +4769,10 @@ addEventListener('contextmenu', e => e.preventDefault());
    Back, or Escape on a computer, closes whatever is open on top before it leaves Seven. Opening an invite is left alone, so back returns to
    the chat it came from. CloseWatcher is how Chrome hands over the back button; anywhere without it, only Escape works */
 {
-  const open = () => invite ? null : ['ask', 'me', 'crowd'].map(i => $(i)).find(e => !e.hidden) || null;
+  const open = () => invite ? null : ['ask', 'menu', 'me', 'crowd'].map(i => $(i)).find(e => !e.hidden) || null;
   const shut = () => {
     const e = open(); if (!e) return;
+    if (e.id === 'menu') { e.hidden = true; return; }
     const b = e.id === 'me' ? $('me-done') : e.id === 'crowd' ? $('crowd-done') : $('ask-no').hidden || $('ask-no').onclick === dropKeep ? $('ask-yes') : $('ask-no');   // the bottom button nearly always means no. Deleting a saved copy is the exception
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();   // a name being typed is kept
     if (!b.disabled) b.click();
@@ -4746,7 +4782,7 @@ addEventListener('contextmenu', e => e.preventDefault());
     if (open() && !watcher) { watcher = new CloseWatcher(); watcher.onclose = () => { watcher = null; shut(); setTimeout(watch, 0); }; }
     else if (!open() && watcher) { watcher.destroy(); watcher = null; }
   };
-  if ('CloseWatcher' in window) { const eye = new MutationObserver(watch); for (const i of ['ask', 'me', 'crowd']) eye.observe($(i), { attributeFilter: ['hidden'] }); watch(); }
+  if ('CloseWatcher' in window) { const eye = new MutationObserver(watch); for (const i of ['ask', 'menu', 'me', 'crowd']) eye.observe($(i), { attributeFilter: ['hidden'] }); watch(); }
   else addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing && open()) { e.preventDefault(); shut(); } });
 }
 

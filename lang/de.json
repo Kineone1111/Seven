@@ -58,7 +58,7 @@
  "Play a board": "Eine Partie spielen",
  "Confirm your go": "Zug bestätigen",
  "How to play": "So wird gespielt",
- "Give up this board": "Diese Partie aufgeben",
+ "Give up this game": "Diese Partie aufgeben",
  "Share the result": "Ergebnis teilen",
  "Practise": "Üben",
  "Everyone playing you": "Alle, die gegen dich spielen",
@@ -258,7 +258,7 @@
  "Tap an empty square to place a light": "Tippe auf ein leeres Feld, um ein Licht zu setzen",
  "Pick an empty square": "Nimm ein leeres Feld",
  "That’s all your lights. Tap one to take it back.": "Das sind alle deine Lichter. Tippe auf eins, um es zurückzunehmen.",
- "Give up this board?": "Diese Partie aufgeben?",
+ "Give up this game?": "Diese Partie aufgeben?",
  "{0} wins this one, and the board is cleared.": "{0} gewinnt diese Partie, und das Brett wird geleert.",
  "Give up": "Aufgeben",
  "{0} wins this one.": "{0} gewinnt diese Partie.",
@@ -570,5 +570,8 @@
   "Finish this game?": "Diese Partie beenden?",
   "The last squares fill in by themselves and {0} wins this one. Then a new game starts.": "Die letzten Felder füllen sich von selbst und {0} gewinnt diese Partie. Dann beginnt eine neue.",
   "Filling in the last squares…": "Die letzten Felder füllen sich…",
-  "New game soon · Tap to stay": "Gleich geht’s weiter · Tippe, um zu bleiben"
+  "New game soon · Tap to stay": "Gleich geht’s weiter · Tippe, um zu bleiben",
+  "More options": "Weitere Optionen",
+  "Rename {0}": "{0} umbenennen",
+  "Remove {0}": "{0} entfernen"
 }

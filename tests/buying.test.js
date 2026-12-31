@@ -37,7 +37,7 @@ const D = JSON.stringify({ c: 4, s: [[0, Array.from({ length: 40 }, (_, i) => 'A
 
   // The smallest phones, where the flag is on the same line
   for (const lang of ['en', 'de', 'pt']) { const q = await make({ mine: false, name: 'Christopher', view: { width: 320, height: 568 }, seed: { 'ft-lang': lang } }); await q.board(); await until(q, () => boardOn() && !$('draw').hidden);
-    const gap = await q.evaluate(() => $('retire').getBoundingClientRect().left - $('draw').getBoundingClientRect().right); ok(`drawing is clear of the flag on a small phone (${lang})`, gap >= 0, gap); await q.context().close(); }
+    const gap = await q.evaluate(() => $('more').getBoundingClientRect().left - $('draw').getBoundingClientRect().right); ok(`drawing is clear of the dots on a small phone (${lang})`, gap >= 0, gap); await q.context().close(); }
 
   // After the week, with today's gone
   const spent = { 'ft-recap-shown': '1', 'ft-pay-try': 'x' }, use = p => p.evaluate(() => countUse('draw'));
