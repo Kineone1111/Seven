@@ -14,10 +14,11 @@ const { launch, U } = require('./lib'), SHOTS = process.env.SHOTS, H = 36e5;
     return p; };
   const settle = async p => { for (let i = 0; i < 50 && !await p.evaluate(() => boardOn() && !!ag.stones.length).catch(() => false); i++) await p.waitForTimeout(200); await p.waitForTimeout(400); };
   // ago: hours since Tom's go. nudged: hours since he last nudged. reach: whether Libby's notifications are on
-  const tom = async ({ ago = 3, nudged, reach = false, mine = false, name = 'Libby', person = {}, ...more } = {}) => {
+  const tom = async ({ ago = 3, nudged, reach = false, mine = false, name = 'Libby', person = {}, went = false, ...more } = {}) => {
     const room = freshRoom(), at = Date.now() - ago * H, stones = [[3, 3, WHO], [2, 3, WHO], [4, 3, ME], [1, 3, ME], [5, 3, ME]].map(([x, y, who]) => ({ x, y, who, c: who === ME ? 0 : 4 }));
     await fetch(U + '/box', { method: 'POST', body: JSON.stringify({ put: [{ k: ('game:' + room + ':outshine').padEnd(26, '.'), v: JSON.stringify({ g: 'outshine', v: 2, began: at - H, lastAt: at, starter: WHO, turn: mine ? ME : WHO, phase: 'place', head: 2, middle: true, stones, last: [], bright: [] }) }] }) });
     const p = await phone({ 'ft-me': ME, 'ft-name': 'Tom', 'ft-outshine-seen3': '1', 'ft-lamp-asked': '1', 'ft-people': JSON.stringify([{ name, room, who: WHO, colour: 4, ...(reach ? { sub, key: 'k' } : {}), ...person }]), ...(nudged === undefined ? {} : { ['ft-nudge-' + room]: String(Date.now() - nudged * H) }) }, more);
+    if (went) await p.addInitScript(r => sessionStorage.setItem('ft-went', r + ' ' + Date.now()), room);   // as if his go was a moment ago, when drawing is offered too
     p.room = room; await p.goto(U + '/?room=' + room); await settle(p); return p; };
   const see = p => p.evaluate(() => { const t = $('trail-note'), on = [...document.querySelectorAll('#reachbar button, #leave, #fs, #retire, #more, #help')].filter(e => !e.hidden && e.offsetWidth && getComputedStyle(e).visibility !== 'hidden').map(e => ({ id: e.id, r: e.getBoundingClientRect() })), low = on.filter(e => ['draw', 'nudge', 'link'].includes(e.id));
     const hit = low.flatMap(a => on.filter(c => c.id !== a.id && a.r.left < c.r.right && c.r.left < a.r.right && a.r.top < c.r.bottom && c.r.top < a.r.bottom).map(c => a.id + '/' + c.id));
@@ -28,7 +29,7 @@ const { launch, U } = require('./lib'), SHOTS = process.env.SHOTS, H = 36e5;
   const tidy = s => s.link && !s.hit.length && s.inside && s.clear;
   let p, s;
   // When it's offered
-  p = await tom(); s = await see(p); ok('notifications off: there straight after your go', tidy(s) && s.says === 'Draw for Libby | Send a link' && /Their notifications are off/.test(s.words), s); await shot(p, 'off');
+  p = await tom(); s = await see(p); ok('notifications off: there straight after your go', tidy(s) && s.says === 'Send a link' && /Their notifications are off/.test(s.words), s); await shot(p, 'off');
   await p.evaluate(() => { online.add(roomKey); agShowAll(); }); ok('not while they have Seven open', !(await see(p)).link); await done(p);
   p = await tom({ reach: true, ago: 25 }); s = await see(p); ok('notifications on: the nudge comes first', !s.link && s.says === 'Nudge', s); await done(p);
   p = await tom({ reach: true, ago: 50, nudged: 20 }); ok('not straight after a nudge', !(await see(p)).link); await done(p);
@@ -37,8 +38,8 @@ const { launch, U } = require('./lib'), SHOTS = process.env.SHOTS, H = 36e5;
   p = await tom({ mine: true }); ok('not on your own go', !(await see(p)).link); await done(p);
   p = await tom({ reach: true, person: { off: 'x' } }); ok('there once a nudge has found their notifications off', (await see(p)).link); await done(p);
   // It fits
-  for (const [w, h] of [[320, 460], [320, 568], [360, 600], [375, 553], [390, 844], [1440, 900]]) for (const more of [{}, { reach: true, ago: 200, nudged: 100 }]) { p = await tom({ size: { width: w, height: h }, name: 'Maximiliana Rose', ...more }); s = await see(p); ok(`fits ${w}×${h}${more.nudged ? ', nudged' : ''}`, tidy(s) && / \| /.test(s.says), s); if (w === 1440 && !more.nudged) await shot(p, 'computer'); await done(p); }
-  for (const lang of ['de', 'es', 'fr', 'pt']) for (const more of [{}, { reach: true, ago: 50, nudged: 25 }]) { p = await tom({ lang, size: { width: 320, height: 568 }, ...more }); s = await see(p); ok(`fits a small phone in ${lang}${more.nudged ? ', nudged' : ''}`, tidy(s), s.says); console.log('  ', s.says); if (!more.nudged) await shot(p, lang); await done(p); }
+  for (const [w, h] of [[320, 460], [320, 568], [360, 600], [375, 553], [390, 844], [1440, 900]]) for (const more of [{ went: true }, { reach: true, ago: 200, nudged: 100 }]) { p = await tom({ size: { width: w, height: h }, name: 'Maximiliana Rose', ...more }); s = await see(p); ok(`fits ${w}×${h}${more.nudged ? ', nudged' : ''}`, tidy(s) && / \| /.test(s.says), s); if (w === 1440 && !more.nudged) await shot(p, 'computer'); await done(p); }
+  for (const lang of ['de', 'es', 'fr', 'pt']) for (const more of [{ went: true }, { reach: true, ago: 50, nudged: 25 }]) { p = await tom({ lang, size: { width: 320, height: 568 }, ...more }); s = await see(p); ok(`fits a small phone in ${lang}${more.nudged ? ', nudged' : ''}`, tidy(s), s.says); console.log('  ', s.says); if (!more.nudged) await shot(p, lang); await done(p); }
   // Sending it
   p = await tom({ person: { called: 'My sister' } }); await p.click('#link'); await p.waitForTimeout(800); const got = (await p.evaluate(() => shared))[0] || {}, room = p.room;
   ok('it opens the share menu with a short link', got.text === 'It’s your go in Seven.' && /\/i\/\w+$/.test(got.url) && p.sent.includes('link_sent'), got);

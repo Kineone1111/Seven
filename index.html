@@ -1475,8 +1475,12 @@ function startDraw(kind) {
   drawing = { start: 0, now: new Map(), all: [], preview: false, hello: as.hello, forAll: as.forAll, back: as.back, alone: as.alone };
   showReach();
 }
-/* You can also draw for them outside a go: back, once theirs has played, or while you wait for their go. One drawing waits for them at a
-   time, so it isn't offered again until they've seen it. 'alone' means there was no go with it, so you come back to the board after */
+/* Drawing for them is only offered straight after your go: the sky opens by itself, and if you skip it that's that until your next one.
+   When today's is already gone you stay on the board instead, with the button dimmed, until you leave (or ten minutes, which is time to pay
+   and come back). Theirs can also be answered with one back, once it's played. One drawing waits for them at a time, so it isn't offered
+   again until they've seen it. 'alone' means there was no go with it, so you come back to the board after */
+const noteWent = on => { try { on ? sessionStorage.setItem('ft-went', room + ' ' + Date.now()) : sessionStorage.removeItem('ft-went'); } catch (e) {} };
+const justWent = () => { try { const [r, at] = (sessionStorage.getItem('ft-went') || '').split(' '); return r === room && Date.now() - at < 6e5; } catch (e) { return false; } };
 let drewMe = '';                         // the room whose drawing you've just been shown, until you draw one back
 const lastLeft = () => (people.find(p => p.room === roomKey) || {}).left || 0;   // when you left the one they haven't seen yet
 function canDraw() {
@@ -1485,7 +1489,7 @@ function canDraw() {
   if (playing) return back && !!playing.hold;   // it's only ever seen once, so nothing cuts it short
   if (!boardOn()) return back && !ag && agLoaded && !seeking && !waiting();
   if (ag.phase === 'done') return back && h > 600 && !wordsBeside();   // there's no room above Play again
-  return !agDraft.length && !canNudge() && (back || !person.open && !agMyTurn());
+  return !agDraft.length && !canNudge() && (back || !person.open && !agMyTurn() && justWent());
 }
 function drawNow() {
   if (!canDraw()) return;
@@ -2808,7 +2812,7 @@ function startBoard(found, quietly) {
 // Going home really leaves the room, so they're told you've gone, their next go notifies you, and nothing draws over your first screen
 function agGoHome() {
   if (room && ag) learnGo(room, ag);
-  atHome = true; agHome = true; agPlaying = false; agMode = '';
+  atHome = true; agHome = true; agPlaying = false; agMode = ''; noteWent(false);
   clearTimeout(again);
   const s = ws; ws = null; if (s) s.close();
   dropRemote(); together = false; here = ''; agLost = '';
@@ -2922,7 +2926,7 @@ function agCommit() {
   const seen = 'ft-hello-' + room, first = apart && store.get(seen) === 'seen', back = first || drewMe === roomKey;
   if (first) store.del(seen);
   if (draw) { agTell = true; startDraw({ back }); }
-  if (stay) countUse('asked');
+  if (stay) { countUse('asked'); noteWent(true); }
   agAct({ stones, last, phase: 'place', shape: null }, true, undefined, apart && !draw && !stay);
 }
 function agUp(e) {
