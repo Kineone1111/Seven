@@ -759,6 +759,10 @@ wss.on('connection', (ws, req) => {
     } else if (d.type === 'game') {
       // Tells the other phone the board has changed. Only two short names are passed on
       pass({ type: 'game', g: String(d.g || '').slice(0, 8), act: String(d.act || '').slice(0, 8) });
+    } else if (d.type === 'lights') {
+      // The lights someone's laid out but not confirmed, as squares from 0 to 48. Never more than a go's worth
+      const at = Array.isArray(d.at) ? d.at.slice(0, 3) : [];
+      if (at.every(n => Number.isInteger(n) && n >= 0 && n < 49)) pass({ type: 'lights', began: Number(d.began) || 0, n: Number(d.n) || 0, at });
     } else if (d.type === 'card') {
       pass({ type: 'card', card: d.card });
     }
