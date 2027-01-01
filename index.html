@@ -345,16 +345,19 @@
   #ranks { position: fixed; inset: 0; z-index: 5; background: #000; overflow-y: auto; touch-action: pan-y pinch-zoom; animation: arrive .45s ease-out; }
   #ranks .step { margin: 0 auto; padding: calc(64px + env(safe-area-inset-top)) 0 calc(28px + env(safe-area-inset-bottom)); }
   #ranks-done { position: fixed; z-index: 1; top: calc(10px + env(safe-area-inset-top)); left: 8px; padding: 12px; border: 0; border-radius: 999px; background: #000; color: var(--soft); font: inherit; font-size: 14px; }
-  #ranks .lead { margin-bottom: 26px; } #ranks-list { list-style: none; margin: 0 -10px 18px; padding: 0; font-size: 18px; font-variant-numeric: tabular-nums; }
+  #ranks .lead { margin-bottom: 14px; } #ranks-text { margin: 0 0 20px; line-height: 1.45; white-space: pre-line; } #ranks-text:empty { display: none; } #ranks-text::first-line { color: var(--cream); } #ranks-list { list-style: none; margin: 0 -10px 18px; padding: 0; font-size: 18px; font-variant-numeric: tabular-nums; }
   #ranks-list li { display: flex; align-items: center; min-height: 44px; padding: 0 12px 0 6px; border-radius: 14px; }
   #ranks-list .place { flex: none; width: 34px; padding-right: 6px; text-align: right; color: var(--soft); } #ranks-list .place.long { width: auto; min-width: 34px; font-size: 15px; } #ranks-list i { flex: none; width: 34px; height: 34px; margin-right: 6px; border-radius: 50%; }
   #ranks-list b { flex: 1; min-width: 0; font-weight: 400; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #ranks-list small { flex: none; margin-left: 10px; font-size: 16px; color: var(--soft); }
   #ranks-list .me { background: #392c23; box-shadow: inset 0 0 0 1px #e47b12; } #ranks-list .me :is(b, small) { color: #fff5e8; } #ranks-list .me .place { color: #e47b12; } #ranks-list .me { min-height: 58px; } #ranks-list em { display: block; margin-top: -3px; font-style: normal; font-size: 14px; color: var(--soft); }
   #ranks-list small { position: relative; } #ranks-list s { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  #ranks-list .head { justify-content: center; min-height: 30px; margin-bottom: 4px; font-size: 16px; color: var(--soft); } #ranks-list * + .head { margin-top: 20px; }
+  #ranks-list .head { min-height: 28px; margin-bottom: 2px; padding-left: 12px; font-size: 14px; color: var(--soft); } #ranks-list .head small { margin-left: auto; padding-left: 10px; font-size: 14px; } #ranks-list * + .head { margin-top: 14px; padding-top: 12px; border-top: 1px solid #392c23; border-radius: 0; }
+  #ranks-list .next { box-shadow: inset 0 0 0 1px #6b5442; } #ranks-list .next small { color: var(--cream); }
+  /* What to do next stays in reach at the bottom while the list goes by behind it */
+  #ranks-foot { position: sticky; bottom: 0; margin: 0 -10px; padding: 18px 10px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(0,0,0,0), #000 18px); } #ranks-foot .btn { margin: 0; } #ranks .btn#ranks-off { width: auto; margin: 6px auto 0; font-size: 14px; }
   /* The light from the first screen, with its comet going round it. The one there is drawn on the canvas, which is behind this */
-  #ranks-follow { display: block; width: 100%; margin: 20px 0 0; padding: 6px 0 10px; border: 0; background: none; color: var(--cream); font: inherit; font-size: 18px; line-height: 1.35; } #ranks-follow[hidden] { display: none; } #ranks-follow span { display: block; text-wrap: balance; }
-  #ranks-follow i { position: relative; display: block; width: 76px; height: 76px; margin: 12px auto 0; } #ranks-follow:active i { transform: scale(1.12); transition: transform .15s; }
+  #ranks-follow { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: var(--cream); font: inherit; font-size: 18px; line-height: 1.3; text-align: left; } #ranks-follow[hidden] { display: none; } #ranks-follow span { display: block; text-wrap: balance; }
+  #ranks-follow i { position: relative; flex: none; width: 68px; height: 68px; } #ranks-follow:active i { transform: scale(1.12); transition: transform .15s; }
   #ranks-follow i::before { content: ''; position: absolute; inset: 9px; border-radius: 50%; background: radial-gradient(circle, rgba(255,196,96,.5) 0, rgba(228,123,18,.32) 28%, rgba(150,58,10,.16) 50%, rgba(57,44,35,0) 71%); animation: breathe 2.4s ease-in-out infinite; }
   #ranks-follow b { position: absolute; inset: 10px; border-radius: 50%; animation: circle 3.2s linear infinite; }
   #ranks-follow b::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(rgba(228,123,18,0) 62%, rgba(228,123,18,.55) 86%, #ffd48a); -webkit-mask: radial-gradient(circle closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); mask: radial-gradient(circle closest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); }
@@ -473,10 +476,9 @@
 </div></div>
 <div id="ranks" hidden role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="ranks-title"><button id="ranks-done">Back</button><div class="step">
   <p class="lead" id="ranks-title">Leaderboard</p>
-  <ol id="ranks-list"></ol>
   <p class="small" id="ranks-text" role="status"></p>
-  <button id="ranks-follow" hidden><span>Follow the light and beat expert to rank on the leaderboard</span><i><b></b></i></button>
-  <button class="btn primary" id="ranks-join" hidden></button>
+  <ol id="ranks-list"></ol>
+  <div id="ranks-foot"><button id="ranks-follow" hidden><i><b></b></i><span></span></button><button class="btn primary" id="ranks-join" hidden></button></div>
   <button class="btn text" id="ranks-off" hidden>Take me off the leaderboard</button>
 </div></div>
 <div id="install" hidden><img src="icon-192.png?v=3" alt=""><span id="install-text"></span><button id="install-yes"></button><button id="install-no" aria-label="Not now">×</button></div>
@@ -3416,9 +3418,9 @@ async function wonExpert(began) {
 }
 function joinRanks() { store.set('ft-star', JSON.stringify({ ...myStar(), on: true })); openRanks(); }
 // Scores to beat while there are fewer than ten people. They're named after real stars and have a heading of their own, under everyone who's
-// really played, so nobody takes them for players. They've no place and aren't counted. They go from the lowest as people arrive, and once you've matched them
+// really played, so nobody takes them for players. They've no place and aren't counted. They go from the lowest as people arrive, and once you've matched them. Lowest first, so they read as the next one and the one after, not as people above whoever's first
 const PACE = [['Vega', 24, 4], ['Rigel', 20, 5], ['Altair', 17, 0], ['Deneb', 14, 3], ['Antares', 11, 1], ['Mira', 8, 2], ['Polaris', 6, 6], ['Spica', 4, BLUSH]];   // the last number is its colour
-const paceFor = list => PACE.slice(0, Math.max(0, 10 - list.length)).map(([name, wins, colour]) => ({ name, wins, colour, pace: true })).filter(r => r.wins > (list.find(o => o.me) || { wins: 0 }).wins);
+const paceFor = list => PACE.slice(0, Math.max(0, 10 - list.length)).map(([name, wins, colour]) => ({ name, wins, colour, pace: true })).filter(r => r.wins > (list.find(o => o.me) || { wins: 0 }).wins).reverse();
 let ranksAsk = 0;
 async function openRanks(what) {
   const id = ++ranksAsk;
@@ -3431,14 +3433,16 @@ async function openRanks(what) {
   const row = r => {
     const li = document.createElement('li'), place = document.createElement('span'), i = document.createElement('i'), b = document.createElement('b'), small = document.createElement('small');
     place.className = 'place' + (r.place > 99 ? ' long' : ''); place.textContent = r.place || ''; i.style.background = glow(r.pace ? r.colour : paint(r.colour) === null ? 0 : r.colour, true); b.textContent = r.name; const n = document.createElement('span'), aloud = document.createElement('s'); n.textContent = r.wins; n.ariaHidden = 'true'; aloud.textContent = r.wins === 1 ? tr('1 win') : tr`${r.wins} wins`; small.append(n, aloud);   // the line at the top says what they are. A screen reader hears it each time
-    if (r.me) { li.className = 'me'; li.setAttribute('aria-current', 'true'); const you = document.createElement('em'); you.textContent = tr('You'); b.append(you); }
+    if (r === next) li.className = 'next'; if (r.me) { li.className = 'me'; li.setAttribute('aria-current', 'true'); const you = document.createElement('em'); you.textContent = tr('You'); b.append(you); }
     li.append(place, i, b, small); return li;
   };
   const gap = () => { const li = document.createElement('li'); li.className = 'gap'; li.ariaHidden = 'true'; li.textContent = '⋯'; return li; };
-  const pace = paceFor(a.list), head = document.createElement('li'); head.className = 'head'; head.textContent = tr('Scores to beat');
-  $('ranks-list').replaceChildren(...a.list.flatMap((r, k) => k && r.place > a.list[k - 1].place + 1 ? [gap(), row(r)] : [row(r)]), ...(pace.length ? [head, ...pace.map(row)] : []));
-  $('ranks-text').textContent = mine ? tr`You rank ${mine.place} on the leaderboard` : !won || on ? '' : tr('You’ve won on expert, so there’s a place for you. Everyone who plays Seven can see the leaderboard.');
-  $('ranks-follow').hidden = !!mine || !on && !!won;
+  const head = (text, count) => { const li = document.createElement('li'); li.className = 'head'; li.textContent = text; if (count) { const small = document.createElement('small'); small.textContent = count; li.append(small); } return li; };
+  // The nearest score above yours, a person's or one to beat
+  const pace = paceFor(a.list), next = mine && [...a.list, ...pace].filter(r => r.wins > mine.wins).sort((x, y) => x.wins - y.wins)[0], more = next && next.wins - mine.wins;
+  $('ranks-list').replaceChildren(...(a.list.length ? [head(tr('Players'), tr('Expert wins'))] : []), ...a.list.flatMap((r, k) => k && r.place > a.list[k - 1].place + 1 ? [gap(), row(r)] : [row(r)]), ...(pace.length ? [head(tr('Scores to beat'), a.list.length ? '' : tr('Expert wins')), ...pace.map(row)] : []));
+  $('ranks-text').textContent = mine ? tr`You rank ${mine.place} on the leaderboard` + (!next ? '' : '\n' + (more === 1 ? tr`1 more win to match ${next.name}` : tr`${more} more wins to match ${next.name}`)) : !won || on ? '' : tr('You’ve won on expert, so there’s a place for you. Everyone who plays Seven can see the leaderboard.');
+  $('ranks-follow').hidden = !on && !!won; $('ranks-follow').lastElementChild.textContent = mine ? tr('Follow the light to your next win') : tr('Follow the light and beat expert to rank on the leaderboard');
   $('ranks-join').hidden = on || !won; $('ranks-join').textContent = tr`Join as ${myStarName()}`; $('ranks-off').hidden = !on;
 }
 $('ranks-home').innerHTML = $('ranks-open').innerHTML;
