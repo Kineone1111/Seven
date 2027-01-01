@@ -575,7 +575,6 @@
   "Rename {0}": "{0} umbenennen",
   "Remove {0}": "{0} entfernen",
   "Leaderboard": "Bestenliste",
-  "Games won against the computer, with expert on from start to finish.": "Gewonnene Spiele gegen den Computer, von Anfang bis Ende im Expertenspiel.",
   "Take me off the leaderboard": "Mich von der Bestenliste nehmen",
   "You’re number {0} on the leaderboard": "Du bist Nummer {0} auf der Bestenliste",
   "You beat expert": "Du hast den Experten geschlagen",
@@ -585,10 +584,7 @@
   "1 win": "1 Sieg",
   "{0} wins": "{0} Siege",
   "You’re number {0} of {1}": "Du bist Nummer {0} von {1}",
-  "Nobody’s here yet. Win a game on expert and you could be first.": "Hier ist noch niemand. Gewinn ein Expertenspiel und du könntest vorne stehen.",
-  "Win a game on expert to get a place.": "Gewinn ein Expertenspiel, um einen Platz zu bekommen.",
   "You’ve won on expert, so there’s a place for you. Everyone who plays Seven can see the leaderboard.": "Du hast ein Expertenspiel gewonnen, also gibt es einen Platz für dich. Alle, die Seven spielen, können die Bestenliste sehen.",
   "Join as {0}": "Als {0} mitmachen",
-  "The ones marked “Set by Seven” aren’t people, just scores to beat.": "Die mit „Von Seven gesetzt“ sind keine Menschen, nur Ergebnisse zum Übertreffen.",
-  "Set by Seven": "Von Seven gesetzt"
+  "Scores to beat": "Zu schlagende Ergebnisse"
 }

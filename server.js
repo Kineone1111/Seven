@@ -353,7 +353,7 @@ const RANKS = {
   '/ranks/me': (req, res) => readJson(req, res, async (d, answer) => {
     if (!pool) return answer(501, {});
     if (tooMany(req, 'ranks me', 300)) return answer(429, {});
-    if (!okToken(d.token) || !Number.isInteger(d.n) || d.n < 100 || d.n > 9999 || !Array.isArray(d.games)) return answer(400, {});
+    if (!okToken(d.token) || !Number.isInteger(d.n) || d.n < 100 || d.n > 99999 || !Array.isArray(d.games)) return answer(400, {});
     const id = idOf(d.token), now = Date.now();
     await query("DELETE FROM stars WHERE won_at < now() - interval '1 year'");
     await query('INSERT INTO stars (id, name, n, colour) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO UPDATE SET name = excluded.name, n = excluded.n, colour = excluded.colour', [id, starName(d.name), d.n, colourOf(d.colour)]);
