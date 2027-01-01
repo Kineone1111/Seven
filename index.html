@@ -163,6 +163,13 @@
   #menu-list #menu-remove { border-top: 1px solid rgba(246,230,212,.16); }
   /* Beside Play again, across from Dance */
   #share-result.sym { left: auto; right: calc(16px + env(safe-area-inset-right)); bottom: calc(31px + env(safe-area-inset-bottom)); transform: none; width: 48px !important; height: 48px; line-height: 0; }
+  /* And bottom right on the first screen. On a phone your seven sit above it, or on a short one beside it */
+  #ranks-home { position: fixed; z-index: 4; right: calc(16px + env(safe-area-inset-right)); bottom: calc(14px + env(safe-area-inset-bottom)); width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: rgba(var(--umber),.7); color: var(--cream); line-height: 0; transition: opacity .6s; }
+  #ranks-home::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; } #ranks-home svg { width: 18px; height: 18px; vertical-align: middle; }
+  .quiet #ranks-home { opacity: 0; pointer-events: none; } #home.intro ~ #ranks-home { opacity: var(--rest, 0); pointer-events: none; transition: none; }
+  @media (max-width: 559px) { body.nudge #ranks-home { bottom: calc(92px + env(safe-area-inset-bottom)); } }
+  @media (max-width: 559px) { body:has(#ranks-home:not([hidden])) #gate { padding-bottom: calc(max(7vh, 66px) + env(safe-area-inset-bottom)); } }
+  @media (max-width: 559px) and (min-height: 740px) { body.nudge:has(#ranks-home:not([hidden])) #gate { padding-bottom: calc(138px + env(safe-area-inset-bottom)); } }
   @media (min-width: 1000px) { #share-result.sym { left: calc(50% + 84px); right: auto; } }
   /* Against the computer, bottom left: a crown for expert, and a feather to go back to the easier game */
   #expert.sym { left: calc(16px + env(safe-area-inset-left)); bottom: calc(37px + env(safe-area-inset-bottom)); transform: none; width: 36px !important; height: 36px; line-height: 0; }
@@ -286,6 +293,7 @@
   /* Your seven, joined by a line of light. drawSeven makes it smaller, or leaves it out, where there isn't room */
   #seven { position: absolute; left: 20px; right: 20px; bottom: calc(30px + env(safe-area-inset-bottom)); text-align: center; } #seven.low { bottom: calc(12px + env(safe-area-inset-bottom)); }
   body.nudge #seven { bottom: calc(92px + env(safe-area-inset-bottom)); } #home.intro #seven { opacity: var(--rest, 0); }
+  @media (max-width: 559px) { #seven { bottom: calc(58px + env(safe-area-inset-bottom)); } body.nudge #seven:not(.low) { bottom: calc(136px + env(safe-area-inset-bottom)); } #seven.low { left: 60px; right: 60px; } }
   #seven p { margin: 2px auto 0; max-width: 420px; font-size: 16px; line-height: 1.3; color: var(--cream); text-wrap: balance; } #seven.bare p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #seven-row { position: relative; width: min(100%, 329px); height: 40px; margin: 0 auto; }
   #seven-row > * { position: absolute; top: 50%; left: calc((var(--k) + .5) * 100% / 7); }
@@ -445,6 +453,7 @@
   <div id="seven" hidden><div id="seven-row" aria-hidden="true"></div><p id="seven-text"></p></div>
 </div>
 <button id="bot" class="corner" hidden aria-label="Practise"></button>
+<button id="ranks-home" hidden aria-label="Leaderboard" aria-haspopup="dialog"></button>
 <button id="crowd-open" hidden></button>
 <div id="crowd" hidden role="dialog" aria-modal="true" tabindex="-1" aria-label="Everyone playing you"><button id="crowd-done">Back</button><div class="step">
   <p class="lead" id="crowd-title"></p>
@@ -1343,7 +1352,7 @@ function remember(what, began) {
 }
 let recapTimer = 0;
 function showRecap() {
-  const can = () => atHome && people.length && !isPaid() && !store.get('ft-recap-shown') && weekLeft() <= 0 && $('ask').hidden && $('me').hidden && $('crowd').hidden && !lesson && !document.hidden;
+  const can = () => atHome && people.length && !isPaid() && !store.get('ft-recap-shown') && weekLeft() <= 0 && $('ask').hidden && $('me').hidden && $('crowd').hidden && $('ranks').hidden && !lesson && !document.hidden;
   if (recapTimer || !can()) return;
   recapTimer = setTimeout(() => {
     recapTimer = 0;
@@ -1883,7 +1892,7 @@ function earnByInvite(p) {
 // Tell them once nothing else is going on, even if that's the next time Seven opens
 function praise() {
   const [now, ...rest] = load('ft-praise') || [];
-  if (!now || !atHome || document.hidden || intro || lesson || drawing || playing || agDraft.length || !$('ask').hidden || !$('me').hidden || !$('crowd').hidden) return;
+  if (!now || !atHome || document.hidden || intro || lesson || drawing || playing || agDraft.length || !$('ask').hidden || !$('me').hidden || !$('crowd').hidden || !$('ranks').hidden) return;
   store.set('ft-praise', JSON.stringify(rest));
   if (paint(now.c) === null) return;
   agFireworks(now.c);
@@ -2730,7 +2739,7 @@ function tellBack() {
 const justAsked = () => store.set('ft-asked-at', String(Date.now()));
 let homeSince = 0;
 function askLater() {
-  if (!atHome || intro || lesson || document.hidden || drawing || playing || !$('ask').hidden || !$('me').hidden || !$('crowd').hidden) { homeSince = 0; return; }
+  if (!atHome || intro || lesson || document.hidden || drawing || playing || !$('ask').hidden || !$('me').hidden || !$('crowd').hidden || !$('ranks').hidden) { homeSince = 0; return; }
   if (!homeSince) homeSince = Date.now();
   if (Date.now() - homeSince > 1200 && tellBack()) return;
   if (Date.now() - homeSince < 2500 || Date.now() - (Number(store.get('ft-asked-at')) || 0) < 6e5 || (load('ft-praise') || []).length) return;
@@ -3431,7 +3440,8 @@ async function openRanks(what) {
   $('ranks-text').textContent = mine ? tr`You’re number ${mine.place} of ${a.all}` : !a.list.length && !won ? tr('Nobody’s here yet. Win a game on expert and you could be first.') : !won || on ? tr('Win a game on expert to get a place.') : tr('You’ve won on expert, so there’s a place for you. Everyone who plays Seven can see the leaderboard.');
   $('ranks-join').hidden = on || !won; $('ranks-join').textContent = tr`Join as ${myStarName()}`; $('ranks-off').hidden = !on;
 }
-$('ranks-open').onclick = () => openRanks();
+$('ranks-home').innerHTML = $('ranks-open').innerHTML;
+$('ranks-open').onclick = $('ranks-home').onclick = () => openRanks();
 $('ranks-join').onclick = joinRanks;
 $('ranks-off').onclick = () => openRanks('/off');
 $('ranks-done').onclick = () => { ranksAsk++; $('ranks').hidden = true; };
@@ -3567,7 +3577,7 @@ function thenNotify(inv) {
 }
 // The other side of it: once you've had a go and you're waiting for theirs, there's something to hear about. Asked once
 function afterGo() {
-  if (!atHome || lamp || intro || lesson || document.hidden || !$('ask').hidden || !$('me').hidden || !$('crowd').hidden || !canNotify() || Notification.permission === 'denied' || store.get('ft-lamp-asked') || recently('ft-lamp-no', 7)) return;
+  if (!atHome || lamp || intro || lesson || document.hidden || !$('ask').hidden || !$('me').hidden || !$('crowd').hidden || !$('ranks').hidden || !canNotify() || Notification.permission === 'denied' || store.get('ft-lamp-asked') || recently('ft-lamp-no', 7)) return;
   const p = people.find(p => goes.has(p.room) && goes.get(p.room).is === 'theirs');
   if (!p) return;
   store.set('ft-lamp-asked', '1'); justAsked();
@@ -3788,7 +3798,18 @@ function showHome() {
    place nobody has is a small ring. People from an open link aren't in it. Drawn again only when something in it changes, so a new
    light can come on in its own time */
 let sevenWas = '', sevenLit = null;
-function drawSeven() {
+function drawSeven() { fitSeven(); placeRanks(); }
+// The leaderboard's button. Before you have anyone it waits until you've finished a game, and it's never over someone or any words
+function placeRanks() {
+  const b = $('ranks-home');
+  b.hidden = !atHome || !GAMES_ON || !settled() && !store.get('ft-bot-done');
+  if (b.hidden) return;
+  const r = b.getBoundingClientRect(), hits = o => o.width && o.left < r.right + 4 && o.right > r.left - 4 && o.top < r.bottom + 2 && o.bottom > r.top - 2;
+  const words = e => { const a = document.createRange(); a.selectNodeContents(e); return [...a.getClientRects()]; };
+  b.hidden = [...document.querySelectorAll('#orbs i')].some(e => { const o = e.getBoundingClientRect(), far = o.width * .3; return hits({ width: o.width, left: o.left + far, right: o.right - far, top: o.top + far, bottom: o.bottom - far }); })   // a light fades out well inside its box
+    || [...document.querySelectorAll('#orbs :is(b, small), #step-start > *')].some(e => e.offsetWidth && words(e).some(hits)) || [...document.querySelectorAll('#step-start .primary')].some(e => hits(e.getBoundingClientRect()));
+}
+function fitSeven() {
   const el = $('seven'), mine = people.filter(p => !p.open).slice(0, PLACES), asked = invites.slice(0, PLACES - mine.length), free = PLACES - mine.length - asked.length;
   el.hidden = !atHome || !settled();
   if (el.hidden) return;
@@ -3814,11 +3835,11 @@ function drawSeven() {
   // Under your people, never over them. Names that don’t fit on one line give way first, as they’re by the lights already, then the words, then all of it
   const text = $('seven-text'), small = busyHost() ? null : document.querySelector('.orb.add small');
   const lowest = () => Math.max(...[...document.querySelectorAll('#orbs span')].flatMap(e => [...e.children]).filter(e => e.textContent).map(e => e.getBoundingClientRect().bottom));
-  text.textContent = free ? listed([...names, more]) : tr('This is your seven.');
-  if (free && text.offsetHeight > 26) text.textContent = more.replace(/^./, c => c.toUpperCase());
   const places = on => { if (small) small.textContent = on ? placesLeft() : ''; };   // said under "Someone new" when it isn't said here
   el.hidden = !['', 'low', 'low bare'].some(c => {
     el.classList.remove('low', 'bare'); if (c) el.classList.add(...c.split(' '));
+    text.textContent = free ? listed([...names, more]) : tr('This is your seven.');
+    if (free && text.offsetHeight > 26) text.textContent = more.replace(/^./, c => c.toUpperCase());
     places(c === 'low bare'); return el.getBoundingClientRect().top >= lowest() + (c ? 2 : 10);
   });
   if (el.hidden) places(true);
