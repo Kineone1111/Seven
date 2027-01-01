@@ -587,5 +587,10 @@
   "Scores to beat": "Zu schlagende Ergebnisse",
   "Follow the light and beat expert to rank on the leaderboard": "Folge dem Licht und schlag den Experten, um auf die Bestenliste zu kommen",
   "You rank {0} on the leaderboard": "Du bist auf Platz {0} der Bestenliste",
+  "Players": "Spieler",
+  "Expert wins": "Siege gegen den Experten",
+  "1 more win to match {0}": "Noch 1 Sieg, um mit {0} gleichzuziehen",
+  "{0} more wins to match {1}": "Noch {0} Siege, um mit {1} gleichzuziehen",
+  "Follow the light to your next win": "Folge dem Licht zu deinem nächsten Sieg",
   "This one began on the easier game, so the next one counts": "Dieses begann als leichteres Spiel, also zählt erst das nächste"
 }
