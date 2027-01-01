@@ -576,15 +576,16 @@
   "Remove {0}": "Remover {0}",
   "Leaderboard": "Classificação",
   "Take me off the leaderboard": "Me tirar da classificação",
-  "You’re number {0} on the leaderboard": "Você é o número {0} da classificação",
   "You beat expert": "Você venceu o especialista",
   "Would you like a place on the leaderboard? Everyone who plays Seven can see it. You’d be {0}.": "Quer um lugar na classificação? Todos que jogam Seven podem ver. Você seria {0}.",
   "Join the leaderboard": "Entrar na classificação",
   "The leaderboard won’t load just now. Try again in a moment.": "A classificação não carregou agora. Tente de novo daqui a pouco.",
   "1 win": "1 vitória",
   "{0} wins": "{0} vitórias",
-  "You’re number {0} of {1}": "Você é o número {0} de {1}",
   "You’ve won on expert, so there’s a place for you. Everyone who plays Seven can see the leaderboard.": "Você venceu no modo especialista, então há um lugar para você. Todos que jogam Seven podem ver a classificação.",
   "Join as {0}": "Entrar como {0}",
-  "Scores to beat": "Marcas para superar"
+  "Scores to beat": "Marcas para superar",
+  "Follow the light and beat expert to rank on the leaderboard": "Siga a luz e vença o especialista para entrar na classificação",
+  "You rank {0} on the leaderboard": "Você está em {0}º lugar na classificação",
+  "This one began on the easier game, so the next one counts": "Este começou no modo mais fácil, então o próximo é que conta"
 }

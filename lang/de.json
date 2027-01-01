@@ -576,15 +576,16 @@
   "Remove {0}": "{0} entfernen",
   "Leaderboard": "Bestenliste",
   "Take me off the leaderboard": "Mich von der Bestenliste nehmen",
-  "You’re number {0} on the leaderboard": "Du bist Nummer {0} auf der Bestenliste",
   "You beat expert": "Du hast den Experten geschlagen",
   "Would you like a place on the leaderboard? Everyone who plays Seven can see it. You’d be {0}.": "Möchtest du einen Platz auf der Bestenliste? Alle, die Seven spielen, können sie sehen. Du wärst {0}.",
   "Join the leaderboard": "Auf die Bestenliste",
   "The leaderboard won’t load just now. Try again in a moment.": "Die Bestenliste lädt gerade nicht. Versuch es gleich noch mal.",
   "1 win": "1 Sieg",
   "{0} wins": "{0} Siege",
-  "You’re number {0} of {1}": "Du bist Nummer {0} von {1}",
   "You’ve won on expert, so there’s a place for you. Everyone who plays Seven can see the leaderboard.": "Du hast ein Expertenspiel gewonnen, also gibt es einen Platz für dich. Alle, die Seven spielen, können die Bestenliste sehen.",
   "Join as {0}": "Als {0} mitmachen",
-  "Scores to beat": "Zu schlagende Ergebnisse"
+  "Scores to beat": "Zu schlagende Ergebnisse",
+  "Follow the light and beat expert to rank on the leaderboard": "Folge dem Licht und schlag den Experten, um auf die Bestenliste zu kommen",
+  "You rank {0} on the leaderboard": "Du bist auf Platz {0} der Bestenliste",
+  "This one began on the easier game, so the next one counts": "Dieses begann als leichteres Spiel, also zählt erst das nächste"
 }
