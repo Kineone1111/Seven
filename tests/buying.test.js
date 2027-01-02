@@ -1,4 +1,4 @@
-// Asking people to buy without nagging: drawing one back, one line on the free week's last day, and a dimmed button after it
+// Asking people to buy without nagging: when drawing is offered, one line on the free week's last day, and a dimmed button after it
 const { launch, U } = require('./lib'), SHOTS = process.env.SHOTS, DAY = 864e5;
 const D = JSON.stringify({ c: 4, s: [[0, Array.from({ length: 40 }, (_, i) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn'[i] + 'AgA').join('')]] });
 (async () => {
@@ -22,19 +22,20 @@ const D = JSON.stringify({ c: 4, s: [[0, Array.from({ length: 40 }, (_, i) => 'A
     await p.goto(U + '/'); await p.waitForTimeout(1200); p.board = () => p.goto(U + '/?room=' + ROOM); p.touch = async () => (await fetch(U + '/box', { method: 'POST', body: JSON.stringify({ get: [`touch:${ROOM}:${ME}`] }) }).then(r => r.json())).got[`touch:${ROOM}:${ME}`];
     return p;
   };
-  const see = p => p.evaluate(() => { const d = $('draw'), r = d.getBoundingClientRect(), shown = !!r.width && !$('reachbar').hidden; return { draw: shown ? d.textContent : '', spent: d.classList.contains('spent'), ask: $('ask').hidden ? '' : $('ask-title').textContent + ' | ' + $('ask-text').textContent, sky: !!drawing, board: boardOn(), home: atHome, say: $('label').classList.contains('on') ? $('label').textContent : '' }; });
+  const see = p => p.evaluate(() => { const d = $('draw'), r = d.getBoundingClientRect(), shown = !!r.width && !$('reachbar').hidden; const mv = $('your-move'); return { move: mv.getBoundingClientRect().width && !$('reachbar').hidden ? mv.textContent : '', draw: shown ? d.textContent : '', spent: d.classList.contains('spent'), ask: $('ask').hidden ? '' : $('ask-title').textContent + ' | ' + $('ask-text').textContent, sky: !!drawing, board: boardOn(), home: atHome, say: $('label').classList.contains('on') ? $('label').textContent : '' }; });
   const ink = async p => { await p.mouse.move(120, 400); await p.mouse.down(); for (let i = 0; i < 12; i++) await p.mouse.move(120 + i * 12, 400 + i * 6); await p.mouse.up(); await until(p, () => drawing && drawing.preview, 15000); await p.click('#send'); await until(p, () => !drawing); };
   const go = p => p.evaluate(() => { agDraft = agOpen(ag.stones).slice(0, agDue()).map(({ x, y }) => ({ x, y })); agDraft = []; while (agDraft.length < agDue()) { const o = agOpen(agView())[0]; agDraft = [...agDraft, { x: o.x, y: o.y }]; } agCommit(); });
   let s;
 
-  // Draw one back, in the free week
-  let p = await make({ drawn: true }); await p.board(); await until(p, () => !!playing);
-  ok('nothing over the drawing while it plays', !(await see(p)).draw); await until(p, () => playing && playing.hold); s = await see(p); ok('then a line under it', s.draw === 'Draw one back' && !s.spent, s); await shot(p, 'back');
-  await until(p, () => boardOn()); s = await see(p); ok('which stays on the board', s.draw === 'Draw one back' && !/already gone/.test(s.say), s); await shot(p, 'back-board');
-  await p.click('#draw'); s = await see(p); ok('it opens the sky', s.sky && /Draw something back for Libby/.test(await p.evaluate(() => $('trail-note').textContent)), s);
-  await p.click('#skip'); s = await see(p); ok('Skip goes back to the board, still your go', s.board && await p.evaluate(() => agMyTurn()) && s.draw === 'Draw one back', s);
-  await p.click('#draw'); await ink(p); s = await see(p); ok('sending does too', s.board && !s.home && !s.draw && s.say === 'Your light drawing is waiting for Libby', s); const first = await p.touch(); ok('and it’s waiting for them', !!first);
-  await go(p); await until(p, () => atHome); s = await see(p); ok('the go after it doesn’t ask for another, which would replace it', s.home && !s.sky && await p.touch() === first, s);
+  // They went and drew something: once it's played it says it's your move, and drawing waits until that's down
+  let p = await make({ drawn: true }); await p.board(); await until(p, () => !!playing); s = await see(p);
+  ok('nothing over the drawing while it plays', !s.draw && !s.move, s); await until(p, () => playing && playing.hold); s = await see(p); ok('then it says it’s your move', s.move === 'Your move' && !s.draw, s); await shot(p, 'move');
+  await until(p, () => boardOn()); s = await see(p); ok('which stays on the board, with nothing to draw', s.move === 'Your move' && !s.draw && !/already gone/.test(s.say), s); await shot(p, 'move-board');
+  await p.evaluate(() => { const o = agOpen(agView())[0]; agTap({ x: o.x, y: o.y }); }); s = await see(p); ok('until your first light is down', !s.move && !s.draw, s); await p.evaluate(() => { agDraft = []; agShowAll(); });
+  await go(p); await until(p, () => !!drawing); s = await see(p); ok('then the sky opens', s.sky && !s.move && await p.evaluate(() => /^Draw something for Libby/.test($('trail-note').textContent)), s);
+  await ink(p); await until(p, () => atHome); s = await see(p); ok('and it’s waiting for them', s.home && s.say === 'Your light drawing is waiting for Libby' && !!await p.touch(), s);
+  for (const lang of ['de', 'es', 'fr', 'pt']) { const q = await make({ drawn: true, view: { width: 320, height: 568 }, seed: { 'ft-lang': lang } }); await q.board(); await until(q, () => boardOn() && !$('your-move').hidden);
+    const t = await q.evaluate(() => { const a = $('your-move').getBoundingClientRect(), g = agGeom(); return { gap: Math.min($('more').getBoundingClientRect().left - a.right, a.top - g.top - 7 * g.cell), words: $('your-move').textContent }; }); ok(`it fits a small phone (${lang})`, t.gap >= 0 && t.words !== 'Your move', t); }
 
   // The smallest phones, where the flag is on the same line
   for (const lang of ['en', 'de', 'pt']) { const q = await make({ mine: false, went: true, name: 'Christopher', view: { width: 320, height: 568 }, seed: { 'ft-lang': lang } }); await q.board(); await until(q, () => boardOn() && !$('draw').hidden);
@@ -42,10 +43,10 @@ const D = JSON.stringify({ c: 4, s: [[0, Array.from({ length: 40 }, (_, i) => 'A
 
   // After the week, with today's gone
   const spent = { 'ft-recap-shown': '1', 'ft-pay-try': 'x' }, use = p => p.evaluate(() => countUse('draw'));
-  p = await make({ daysIn: 9, drawn: true, seed: spent }); await use(p); await p.board(); await until(p, () => playing && playing.hold); s = await see(p); ok('after the week you still see theirs, and the line is dimmed', s.draw === 'Draw one back' && s.spent, s); await until(p, () => boardOn()); await shot(p, 'back-spent');
+  p = await make({ daysIn: 9, drawn: true, seed: spent }); await use(p); await p.board(); await until(p, () => playing && playing.hold); s = await see(p); ok('after the week you still see theirs, then it’s your move', s.move === 'Your move' && !s.draw, s); await until(p, () => boardOn());
+  await go(p); await p.waitForTimeout(2500); s = await see(p); ok('a go with none left asks nothing, and the button’s dimmed', !s.ask && !s.sky && s.board && s.draw === 'Draw for Libby' && s.spent && !s.move, s); await shot(p, 'after-go');
   await p.click('#draw'); s = await see(p); ok('tapping it shows the offer, as a gift for two', /^Draw for Libby\? \| .*\$7 for you and Libby, once\. You both get unlimited light drawing/s.test(s.ask), s); await shot(p, 'offer');
   await p.click('#ask-no'); s = await see(p); ok('closing it goes back to the board', s.board && !s.ask && s.draw, s); await p.waitForTimeout(2500); ok('and it stays closed', !(await see(p)).ask);
-  await go(p); await p.waitForTimeout(2500); s = await see(p); ok('a go with none left asks nothing', !s.ask && !s.sky && s.board && s.draw === 'Draw one back' && s.spent, s); await shot(p, 'after-go');
   // Before paying is switched on there's no price, and a gift code still works
   await p.evaluate(() => { store.del('ft-pay-try'); agShowAll(); }); await p.click('#draw'); s = await see(p); ok('with paying off it only says when the next one is', /^Draw for Libby\? \| You’ve had today’s free light drawing, and there’s another tomorrow\.$/.test(s.ask) && await p.evaluate(() => $('ask-yes').textContent === 'Wait until tomorrow' && $('ask-no').hidden), s); await shot(p, 'off');
   await p.click('#ask-yes'); s = await see(p); ok('and closes', s.board && !s.ask && !await p.evaluate(() => isPaid()), s);

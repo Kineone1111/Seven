@@ -14,7 +14,7 @@ const { launch, U } = require('./lib'), SHOTS = process.env.SHOTS;
   const sees = async (p, who, tag) => { await p.click('#ask-yes'); ok(`${who} sees the drawing first`, await until(p, () => !!playing && !lesson && !boardOn() && /drew you something/.test($('label').textContent))); await until(p, () => playing && playing.hold); await shot(p, tag + '-1-plays', 100);
     ok('then the lesson', await until(p, () => !!lesson && boardOn() && !playing)); await p.waitForTimeout(700); await p.click('#lesson-skip'); ok('and their go', await until(p, () => boardOn() && !lesson && agMyTurn())); await p.waitForTimeout(SHOTS ? 5500 : 0); await shot(p, tag + '-2-board', 100);
     await p.reload(); ok('it only plays once', await until(p, () => boardOn() && agMyTurn() && !playing && !hello)); await go(p);
-    ok('they can draw one back', await until(p, () => !!drawing && !playing && /Draw something back/.test($('trail-note').textContent))); await shot(p, tag + '-3-back', 700); ok('and nothing is left behind', await p.evaluate(() => !Object.keys(localStorage).some(k => k.startsWith('ft-hello-')))); };
+    ok('they can draw once it’s down', await until(p, () => !!drawing && !playing && /^Draw something for/.test($('trail-note').textContent))); await shot(p, tag + '-3-back', 700); ok('and nothing is left behind', await p.evaluate(() => !Object.keys(localStorage).some(k => k.startsWith('ft-hello-')))); };
 
   // The two kinds of invite have nothing in common here, so they run side by side
   const one = async () => {
@@ -29,7 +29,7 @@ const { launch, U } = require('./lib'), SHOTS = process.env.SHOTS;
 
   // Skipping it
   await tom.evaluate(() => { $('ask').hidden = true; makeInvite('Sam'); }); await until(tom, () => boardOn() && agMyTurn() && inviteSetUp()); await tom.waitForTimeout(500); await go(tom); await until(tom, () => !!drawing); await tom.click('#skip'); ok('skipping goes straight to the link', await until(tom, () => atHome && /Ready to send to Sam/.test($('ask-title').textContent)));
-  const sam = await make({ 'ft-name': 'Sam' }); await sam.goto(await tom.evaluate(() => invites.find(i => i.name === 'Sam').link)); await until(sam, () => /wants to play/.test($('ask-title').textContent)); await sam.click('#ask-yes'); await until(sam, () => !!lesson && boardOn()); await sam.click('#lesson-skip'); await until(sam, () => !lesson); await go(sam); ok('and nothing plays for them', await until(sam, () => !!drawing && !drawing.back && !playing));
+  const sam = await make({ 'ft-name': 'Sam' }); await sam.goto(await tom.evaluate(() => invites.find(i => i.name === 'Sam').link)); await until(sam, () => /wants to play/.test($('ask-title').textContent)); await sam.click('#ask-yes'); await until(sam, () => !!lesson && boardOn()); await sam.click('#lesson-skip'); await until(sam, () => !lesson); await go(sam); ok('and nothing plays for them', await until(sam, () => !!drawing && !playing));
 
   // Joining while the person who invited you is on the board
   await tom.evaluate(() => { $('ask').hidden = true; makeInvite('Kit'); }); await until(tom, () => boardOn() && agMyTurn() && inviteSetUp()); await tom.waitForTimeout(500); await go(tom); await until(tom, () => !!drawing); await heart(tom); await until(tom, () => drawing && drawing.preview); await tom.click('#send'); await until(tom, () => atHome && /Ready to send to Kit/.test($('ask-title').textContent));
