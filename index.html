@@ -247,6 +247,7 @@
   #send.sym { transform: translateX(calc(-100% - 6px)); }
   #skip.low { bottom: calc(86px + env(safe-area-inset-bottom)); background: none; color: var(--soft); }
   /* Drawing for them outside a go: a quiet line, dimmer once today's free one has gone. It sits above Play again */
+  #your-move { position: fixed; left: 50%; bottom: calc(34px + env(safe-area-inset-bottom)); transform: translateX(-50%); line-height: 42px; font-size: 16px; letter-spacing: .02em; color: var(--cream); white-space: nowrap; animation: fadein .6s ease-out; } #your-move[hidden] { display: none; }
   #draw.sym { background: none; color: var(--cream); white-space: nowrap; animation: fadein .6s ease-out; } #draw.spent { color: var(--soft); opacity: .8; } #draw.sym.up { bottom: calc(86px + env(safe-area-inset-bottom)); }
   #dance.spent svg { opacity: .6; }
   #reachbar.lift #light { margin-bottom: 72px; background: none; color: var(--soft); font-size: 16px; padding: 12px 24px; }
@@ -447,6 +448,7 @@
   <button id="skip" class="btn primary sym" hidden>Skip</button>
   <button id="nudge" class="btn primary sym" hidden>Nudge</button>
   <button id="draw" class="btn primary sym" hidden></button>
+  <div id="your-move" hidden>Your move</div>
   <button id="link" class="btn primary sym" hidden>Send a link</button>
   <button id="finish" class="btn primary sym" hidden></button>
   <button id="expert" class="btn primary sym" hidden><svg class="up" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M4.6 16.2 3.2 7.6 8 11l4-6.6L16 11l4.8-3.4-1.4 8.6zM5 19.4h14"/></svg><svg class="down" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 12.2a6 6 0 0 0-8.5-8.5L5 10.5V19h8.5zM16 8 2.5 21.5M17.5 15H9"/></svg></button>
@@ -1246,7 +1248,7 @@ const hosting = () => load('ft-host');
 const taken = () => people.length - crowd().length + invites.length;
 const settled = () => taken() > 0 || !!hosting();   // there's something to show on the first screen
 function showReach() {
-  $('reachbar').hidden = solo || (!(drawing && drawing.forAll) && (agHome || !(room || bot))) || (!!playing && !playing.preview && !canDraw()) || waiting();
+  $('reachbar').hidden = solo || (!(drawing && drawing.forAll) && (agHome || !(room || bot))) || (!!playing && !playing.preview && !moveNext()) || waiting();
   agShowAll();
   $('light').hidden = boardOn() || !(together && here && !(lamp && given[roomKey] === here));
   $('light').textContent = person && person.who === here ? tr`Let ${shownName()} notify you` : tr('Let them notify you');
@@ -1474,28 +1476,25 @@ function startDraw(kind) {
   const as = kind && !kind.type ? kind : drawing || {};   // Draw again passes a tap, and keeps whoever it was for
   if (playing) playing = null;
   clearPictures();
-  drawing = { start: 0, now: new Map(), all: [], preview: false, hello: as.hello, forAll: as.forAll, back: as.back, alone: as.alone };
+  drawing = { start: 0, now: new Map(), all: [], preview: false, hello: as.hello, forAll: as.forAll, alone: as.alone };
   showReach();
 }
 /* Drawing for them is only offered straight after your go: the sky opens by itself, and if you skip it that's that until your next one.
    When today's is already gone you stay on the board instead, with the button dimmed, until you leave (or ten minutes, which is time to pay
-   and come back). Theirs can also be answered with one back, once it's played. One drawing waits for them at a time, so it isn't offered
-   again until they've seen it. 'alone' means there was no go with it, so you come back to the board after */
+   and come back). One drawing waits for them at a time, so it isn't offered again until they've seen it. 'alone' means there was no go with it, so you come back to the board after */
 const noteWent = on => { try { on ? sessionStorage.setItem('ft-went', room + ' ' + Date.now()) : sessionStorage.removeItem('ft-went'); } catch (e) {} };
 const justWent = () => { try { const [r, at] = (sessionStorage.getItem('ft-went') || '').split(' '); return r === room && Date.now() - at < 6e5; } catch (e) { return false; } };
-let drewMe = '';                         // the room whose drawing you've just been shown, until you draw one back
+// Once theirs has played it says it's your move, where the buttons go, until your first light is down. Any button that needs the spot has it instead
+let drewMe = '';                         // the room whose drawing you've just been shown, until your go is down
+const moveNext = () => drewMe === roomKey && !bot && !solo && !together && !agHome && !drawing && agMyTurn() && ag.phase === 'place' && !agDraft.length && (playing ? !!playing.hold : boardOn());
 const lastLeft = () => (people.find(p => p.room === roomKey) || {}).left || 0;   // when you left the one they haven't seen yet
 function canDraw() {
   if (!room || bot || solo || together || agHome || drawing || hello || !person || !person.who || lastLeft() || inviteSetUp() || ag && ag.phase === 'fill') return false;
-  const back = drewMe === roomKey;
-  if (playing) return back && !!playing.hold;   // it's only ever seen once, so nothing cuts it short
-  if (!boardOn()) return back && !ag && agLoaded && !seeking && !waiting();
-  if (ag.phase === 'done') return back && h > 600 && !wordsBeside();   // there's no room above Play again
-  return !agDraft.length && !canNudge() && (back || !person.open && !agMyTurn() && justWent());
+  return boardOn() && !playing && ag.phase !== 'done' && !agDraft.length && !canNudge() && !person.open && !agMyTurn() && justWent();
 }
 function drawNow() {
   if (!canDraw()) return;
-  const back = drewMe === roomKey, go = () => { if (!together && !agHome && !drawing) { say(''); startDraw({ back, alone: true }); } };
+  const go = () => { if (!together && !agHome && !drawing) { say(''); startDraw({ alone: true }); } };
   if (!canUse('draw')) return offerDraw(go);
   buzz(8); go();
 }
@@ -1510,7 +1509,7 @@ const keepHello = (r, v) => { if (strokes(read(v || '')).length) store.set('ft-h
 let hello = null, helloAt = 0;   // it, until it's played, and when it finished
 function playHello() {
   if (paint(hello.c) !== null) theirColour = hello.c;
-  playing = { ...playable(strokes(hello), 0.9), then: () => { hello = null; helloAt = Date.now(); store.set('ft-hello-' + room, 'seen'); say(''); } };
+  playing = { ...playable(strokes(hello), 0.9), then: () => { hello = null; helloAt = Date.now(); store.del('ft-hello-' + room); say(''); } };
   say(tr`${shownName()} drew you something`); buzz([10, 60, 10]); showReach();
 }
 // Done with the invite's drawing, sent or skipped: on to sending the link
@@ -1573,7 +1572,6 @@ async function sendDraw() {
   const now = people.find(x => x.room === p.room) || p;
   now.left = Date.now(); save(); countUse('draw'); remember('draws');
   if (!tellThem(true)) notify(now, { touch: true });
-  if (drewMe === p.room) drewMe = '';
   buzz([10, 60, 10]); dropDraw(); if (o.alone) showReach(); else agGoHome();
   const ending = lastDay(); say(tr`Your light drawing is waiting for ${shownName()}` + ending, ending ? 9 : 5);
 }
@@ -2340,7 +2338,7 @@ function agPrompt() {
   if (drawing || seeking || !ag) el.classList.remove('mine');
   if (drawing) {
     el.hidden = !!drawing.start;
-    const words = drawing.forAll ? tr('Draw something for everyone who joins') : drawing.back ? tr`Draw something back for ${shownName()}` : tr`Draw something for ${shownName()}`;
+    const words = drawing.forAll ? tr('Draw something for everyone who joins') : tr`Draw something for ${shownName()}`;
     const small = drawing.hello || drawing.forAll ? tr('They’ll see it when they join. You have seven seconds, from when you touch') : tr('You have seven seconds, from when you touch');
     if (el.textContent !== words + small) { el.textContent = words; const d = document.createElement('div'); d.className = 'days'; d.textContent = small; el.append(d); }
     return;
@@ -2554,7 +2552,7 @@ function agShowAll() {
   $('stars').textContent = over ? tr('Play again') : tr('Play'); $('stars').classList.toggle('again', over || together);
   $('nudge').hidden = !canNudge(); $('nudge').textContent = nudgedInVain() ? tr('Nudge again') : tr('Nudge'); $('link').hidden = !canLink();
   $('draw').hidden = !canDraw(); $('draw').classList.toggle('spent', !canUse('draw')); $('draw').classList.toggle('up', !$('stars').hidden);
-  $('draw').textContent = drewMe === roomKey ? tr('Draw one back') : shownName().length > 12 || w < 360 && h <= 600 ? tr('Draw something') : tr`Draw for ${shownName()}`;
+  $('draw').textContent = shownName().length > 12 || w < 360 && h <= 600 ? tr('Draw something') : tr`Draw for ${shownName()}`;
   $('dance').classList.toggle('spent', !canUse('dance'));
   $('help').hidden = idle || agHome || !on;
   $('skip').hidden = !drawing || (!!drawing.start && !drawing.preview); $('skip').classList.toggle('low', !!drawing && drawing.preview);
@@ -2574,6 +2572,7 @@ function agShowAll() {
   $('dance').hidden = !(together ? agPlaying && !agHome : canAsk()) || !$('confirm').hidden || inviteSetUp();
   $('dance-text').textContent = !asking ? '' : over || shownName().length > 12 ? (asking.yes ? tr('Coming…') : tr('Asking…')) : asking.yes ? tr`${shownName()}’s coming…` : tr`Asking ${shownName()}…`; $('dance').disabled = !!asking; $('dance').classList.toggle('asking', !!asking);
   { const q = RAMPS[agTheirs(theirColour)], s = $('dance').style; s.setProperty('--t1', q[1].join()); s.setProperty('--t2', q[2].join()); }
+  $('your-move').hidden = !moveNext() || ['finish', 'dance', 'stars', 'nudge', 'link', 'draw'].some(i => !$(i).hidden);
   $('reachbar').classList.toggle('pair', over && !$('dance').hidden);
   $('reachbar').classList.toggle('lift', together && !on && !$('stars').hidden);
   if (on) $('light').hidden = true;   // the board's own buttons use that spot
@@ -2944,10 +2943,8 @@ function agCommit() {
   // drawing button is, dimmed. If you drew for them just before this go, that one is still waiting and a second would replace it
   const spent = apart && !canUse('draw'), drew = apart && !!ag.lastAt && lastLeft() > ag.lastAt, draw = apart && !crowded && !spent && !drew;
   const stay = spent && !crowded && !lastLeft() && !usedToday().asked;
-  // After someone's first go, the drawing that came with their invite can be answered with one back
-  const seen = 'ft-hello-' + room, first = apart && store.get(seen) === 'seen', back = first || drewMe === roomKey;
-  if (first) store.del(seen);
-  if (draw) { agTell = true; startDraw({ back }); }
+  drewMe = '';
+  if (draw) { agTell = true; startDraw({}); }
   if (stay) { countUse('asked'); noteWent(true); }
   agAct({ stones, last, phase: 'place', shape: null }, true, undefined, apart && !draw && !stay);
 }
